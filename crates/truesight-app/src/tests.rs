@@ -5826,3 +5826,79 @@ fn cli_role_command_selects_target_slot_without_moving_comfort_anchor() {
     assert_eq!(session.draft.target_role, Role::Carry);
     assert_eq!(session.draft.comfort_slot, Some(2));
 }
+
+#[test]
+fn comfort_anchor_follows_gsi_hero_across_swaps_faction_flip_and_manual_replace() {
+    use truesight_core::domain::{DraftPick, HeroId, Role, Side};
+    use truesight_core::math::evaluate_draft_5v5;
+    use truesight_core::ports::DraftEvent;
+
+    let mut session = AppSession::new().unwrap();
+    seed_personal_comfort(&mut session);
+    session.set_slot_manual(Side::Allies, 0, HeroId(1));
+    session.set_slot_manual(Side::Allies, 1, HeroId(17));
+    session.set_slot_manual(Side::Enemies, 1, HeroId(5));
+    session.apply_event(DraftEvent::LocalPlayerHeroDetected {
+        hero_slug: "npc_dota_hero_night_stalker".into(),
+    });
+    let local_slot = |s: &AppSession| {
+        s.draft
+            .allies
+            .iter()
+            .position(|p| p.map(|d| d.hero_id) == Some(HeroId(60)))
+    };
+    assert_eq!(session.draft.comfort_slot, local_slot(&session));
+    let anchor = session
+        .draft
+        .comfort_slot
+        .expect("GSI hero must anchor comfort");
+
+    // Swapping the local hero moves the anchor (and target slot) with it, including into empty slots.
+    let other = (anchor + 1) % 5;
+    session.swap_slots(Side::Allies, anchor, other);
+    assert_eq!(session.draft.comfort_slot, Some(other));
+    assert_eq!(session.draft.target_role, Role::ALL[other]);
+    session.swap_slots(Side::Allies, other, 4);
+    assert_eq!(session.draft.comfort_slot, local_slot(&session));
+
+    // Inspecting any slot keeps VIC. ALIADOS fixed and Projected Win% in parity with evaluation.
+    let mut probabilities = Vec::new();
+    for role in Role::ALL {
+        session.draft.target_role = role;
+        let (analysis, recs) = session.evaluate();
+        probabilities.push(analysis.ally_win_probability);
+        for rec in recs.iter().take(5) {
+            let mut picked = session.draft;
+            picked.allies[role.index()] = Some(DraftPick {
+                hero_id: rec.hero_id,
+                role: Some(role),
+            });
+            let evaluated =
+                evaluate_draft_5v5(&picked, &session.matrix, &session.weights).ally_win_probability;
+            assert!((evaluated - rec.projected_win_probability).abs() < 1e-9);
+        }
+    }
+    assert!(
+        probabilities
+            .iter()
+            .all(|p| (p - probabilities[0]).abs() < 1e-9),
+        "{probabilities:?}"
+    );
+
+    // Flipping factions moves the local hero off the allied side, so the anchor is dropped.
+    session.draft.target_role = Role::Carry;
+    session.set_ally_faction(session.draft.ally_faction.opposite());
+    assert_eq!(session.draft.comfort_slot, None);
+
+    // Manually replacing the GSI hero's slot drops the anchor.
+    let mut replaced = AppSession::new().unwrap();
+    replaced.apply_event(DraftEvent::LocalPlayerHeroDetected {
+        hero_slug: "npc_dota_hero_night_stalker".into(),
+    });
+    let slot = replaced
+        .draft
+        .comfort_slot
+        .expect("GSI hero must anchor comfort");
+    replaced.set_slot_manual(Side::Allies, slot, HeroId(1));
+    assert_eq!(replaced.draft.comfort_slot, None);
+}
