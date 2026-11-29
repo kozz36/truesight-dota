@@ -411,9 +411,11 @@ pub fn evaluate_draft_5v5(
     let enemy_comp = evaluate_team_composition(&draft.enemies, matrix);
     let total_composition_edge = ally_comp - enemy_comp;
 
-    // Personal comfort contribution for the user's selected role slot (`draft.target_role`)
-    let target_slot = draft.target_role.index();
-    let player_comfort_edge = draft.allies[target_slot]
+    // Personal comfort applies only to the confirmed local player's slot (`draft.comfort_slot`).
+    // Without an anchor the probability is team-only and independent of `draft.target_role`.
+    let player_comfort_edge = draft
+        .comfort_slot
+        .and_then(|slot| draft.allies.get(slot).copied().flatten())
         .and_then(|p| matrix.hero(p.hero_id))
         .map(|h| h.comfort_delta())
         .unwrap_or(0.0);
@@ -502,6 +504,8 @@ pub fn evaluate_team_composition(
 /// Evaluates all available heroes for the target slot (`draft.target_role.index()`)
 /// against the draft *without* that slot's current occupant, so `Projected Win%`
 /// and `Draft Gain` match the exact 5v5 evaluation when picked into that slot.
+/// A candidate's personal comfort moves `Projected Win%` only when the target slot is
+/// `draft.comfort_slot`; the `comfort_delta` field is always the hero's own comfort.
 pub fn recommend_heroes(
     draft: &DraftState,
     matrix: &MatchupMatrix,

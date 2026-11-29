@@ -759,17 +759,20 @@ impl AppSession {
         }
     }
 
+    /// Keeps the draft aligned with the local player's allied slot.
+    ///
+    /// The inspected slot (`target_role`) follows the local player's hero. The comfort anchor
+    /// (`comfort_slot`) is set only for a GSI-confirmed local player on an allied slot and is
+    /// `None` otherwise, so manual simulations stay team-only.
     fn sync_local_player_target_role(&mut self) {
-        let Some(local_id) = self.local_player_hero else {
-            return;
-        };
-        if let Some(slot) = self
-            .draft
-            .allies
-            .iter()
-            .position(|p| p.map(|d| d.hero_id) == Some(local_id))
-            && let Some(role) = Role::ALL.get(slot).copied()
-        {
+        let slot = self.local_player_hero.and_then(|local_id| {
+            self.draft
+                .allies
+                .iter()
+                .position(|p| p.map(|d| d.hero_id) == Some(local_id))
+        });
+        self.draft.comfort_slot = slot.filter(|_| self.local_player_hero_from_gsi);
+        if let Some(role) = slot.and_then(|s| Role::ALL.get(s).copied()) {
             self.draft.target_role = role;
         }
     }
@@ -933,6 +936,7 @@ impl AppSession {
                 }
             }
         }
+        self.sync_local_player_target_role();
         self.sync_target_item_heroes_to_cache();
         self.refresh_item_build_if_hero_changed(prev_active_hero);
     }
@@ -1294,6 +1298,7 @@ impl AppSession {
             bans: self.draft.bans,
             bracket: self.draft.bracket,
             target_role: enemy_role,
+            comfort_slot: None,
         };
         enemy_draft.target_role = enemy_role;
         let mut enemy_weights = self.weights;

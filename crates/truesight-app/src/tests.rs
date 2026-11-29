@@ -5723,3 +5723,106 @@ fn auto_overlay_dota_exit_persists_cleared_click_through_to_disk() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+/// Gives every hero a non-zero personal comfort so the anchor bug would be observable.
+fn seed_personal_comfort(session: &mut AppSession) {
+    let profiles: Vec<_> = session.matrix.heroes().cloned().collect();
+    for mut profile in profiles {
+        profile.personal_matches = 40;
+        profile.personal_wins = 28;
+        profile.comfort_decay = 1.0;
+        session.matrix.upsert_hero(profile).unwrap();
+    }
+}
+
+#[test]
+fn manual_mode_has_no_comfort_anchor_and_team_probability_ignores_target_slot() {
+    use truesight_core::domain::{HeroId, Role, Side};
+
+    let mut session = AppSession::new().unwrap();
+    seed_personal_comfort(&mut session);
+    session.set_slot_manual(Side::Allies, 0, HeroId(1));
+    session.set_slot_manual(Side::Allies, 2, HeroId(60));
+    session.set_slot_manual(Side::Enemies, 1, HeroId(17));
+
+    assert_eq!(session.local_player_hero, None);
+    assert_eq!(session.draft.comfort_slot, None);
+
+    let mut probabilities = Vec::new();
+    for role in Role::ALL {
+        session.draft.target_role = role;
+        probabilities.push(session.evaluate().0.ally_win_probability);
+    }
+    for p in &probabilities {
+        assert!(
+            (p - probabilities[0]).abs() < 1e-9,
+            "VIC. ALIADOS must not change with the inspected slot in manual mode: {probabilities:?}"
+        );
+    }
+}
+
+#[test]
+fn gsi_local_player_anchors_comfort_and_slot_clicks_never_move_it() {
+    use truesight_core::domain::{HeroId, Role, Side};
+    use truesight_core::ports::DraftEvent;
+
+    let mut session = AppSession::new().unwrap();
+    seed_personal_comfort(&mut session);
+    session.set_slot_manual(Side::Allies, 0, HeroId(1));
+    assert_eq!(session.draft.comfort_slot, None);
+
+    session.apply_event(DraftEvent::LocalPlayerHeroDetected {
+        hero_slug: "npc_dota_hero_night_stalker".into(),
+    });
+    assert_eq!(session.local_player_hero, Some(HeroId(60)));
+    assert_eq!(session.draft.comfort_slot, Some(2));
+    assert_eq!(session.draft.target_role, Role::Offlane);
+
+    // UI/CLI clicks only change the inspected slot.
+    let mut probabilities = Vec::new();
+    for role in Role::ALL {
+        session.draft.target_role = role;
+        assert_eq!(session.draft.comfort_slot, Some(2));
+        probabilities.push(session.evaluate().0.ally_win_probability);
+    }
+    for p in &probabilities {
+        assert!(
+            (p - probabilities[0]).abs() < 1e-9,
+            "VIC. ALIADOS must not change when only the inspected slot changes: {probabilities:?}"
+        );
+    }
+
+    // Suggestions for a non-anchor slot still target that slot.
+    session.draft.target_role = Role::Carry;
+    let (_, recs) = session.evaluate();
+    assert!(!recs.is_empty());
+    assert!(recs.iter().all(|r| r.role == Role::Carry));
+
+    // Losing the local player hero (cleared slot / reset) drops the anchor.
+    session.clear_slot_manual(Side::Allies, 2);
+    assert_eq!(session.local_player_hero, None);
+    assert_eq!(session.draft.comfort_slot, None);
+
+    let mut fresh = AppSession::new().unwrap();
+    fresh.apply_event(DraftEvent::LocalPlayerHeroDetected {
+        hero_slug: "npc_dota_hero_night_stalker".into(),
+    });
+    assert_eq!(fresh.draft.comfort_slot, Some(2));
+    fresh.reset_draft();
+    assert_eq!(fresh.draft.comfort_slot, None);
+}
+
+#[test]
+fn cli_role_command_selects_target_slot_without_moving_comfort_anchor() {
+    use truesight_core::domain::{HeroId, Role};
+    use truesight_core::ports::DraftEvent;
+
+    let mut session = AppSession::new().unwrap();
+    session.apply_event(DraftEvent::LocalPlayerHeroDetected {
+        hero_slug: "npc_dota_hero_night_stalker".into(),
+    });
+    assert_eq!(session.local_player_hero, Some(HeroId(60)));
+    assert!(execute_command(&mut session, "role 1").unwrap());
+    assert_eq!(session.draft.target_role, Role::Carry);
+    assert_eq!(session.draft.comfort_slot, Some(2));
+}
