@@ -36,7 +36,7 @@ eframe = { version = "0.37", default-features = false, features = [
 global-hotkey = { version = "0.10", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-smithay-client-toolkit = { version = "0.20", default-features = false, features = ["calloop"], optional = true }
+smithay-client-toolkit = { version = "0.21", default-features = false, features = ["calloop"], optional = true }
 winit = { version = "0.30", optional = true }
 zbus = { version = "4", optional = true }
 
