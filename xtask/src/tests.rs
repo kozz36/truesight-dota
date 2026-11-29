@@ -1,0 +1,487 @@
+use crate::catalog::{self, CatalogRow};
+use crate::fetch::{latest_patch, matchups_text, slim_matchups, trim_items, utc_date};
+use crate::generate::{check_all, generate, validate_pairs};
+use crate::heroes::{self, role_offsets};
+use crate::inputs::{Matchup, PairPriors, RawItem, workspace_root};
+use crate::pairs::{self, PairRow, build_pairs, counter_bp};
+use serde_json::json;
+use std::collections::BTreeMap;
+
+fn strings(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| (*s).to_owned()).collect()
+}
+
+/// `(opponent, games, wins)` rows of one hero's capture.
+type Rows<'a> = &'a [(u16, u32, u32)];
+
+fn matchups(rows: &[(u16, Rows)]) -> BTreeMap<u16, Vec<Matchup>> {
+    rows.iter()
+        .map(|(hero, list)| {
+            (
+                *hero,
+                list.iter()
+                    .map(|&(opponent, games, wins)| Matchup {
+                        opponent,
+                        games,
+                        wins,
+                    })
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn committed_snapshots_match_the_generator_byte_for_byte() {
+    check_all(&workspace_root())
+        .expect("embedded tables must equal `cargo xtask snapshots generate`");
+}
+
+#[test]
+fn generated_pair_table_keeps_the_statistical_invariants() {
+    let generated = generate(&workspace_root()).expect("generate");
+    let (_, content) = generated
+        .files
+        .iter()
+        .find(|(p, _)| p.ends_with("snapshot_pairs.rs"))
+        .unwrap();
+    let rows: Vec<PairRow> = content
+        .lines()
+        .filter_map(|l| {
+            let nums: Vec<i64> = l
+                .trim()
+                .strip_prefix('(')?
+                .strip_suffix("),")?
+                .split(',')
+                .map(|n| n.trim().parse().unwrap())
+                .collect();
+            Some(PairRow {
+                a: nums[0] as u16,
+                b: nums[1] as u16,
+                counter_bp: nums[2] as i16,
+                synergy_bp: nums[3] as i16,
+                vs_matches: nums[4] as u32,
+            })
+        })
+        .collect();
+    assert!(
+        rows.len() >= 127 * 126,
+        "every ordered hero pair needs a row"
+    );
+    validate_pairs(&rows).expect("antisymmetric counters, symmetric zero-mean synergy");
+}
+
+#[test]
+fn counter_is_zero_when_the_observed_rate_matches_the_strength_gap() {
+    // 50 of 100 against an equally strong hero is a perfectly neutral matchup.
+    assert_eq!(counter_bp(50, 100, 0.02, 0.02), 0);
+    // The same 50% against a weaker hero is a *loss* of the expected edge, so negative.
+    assert!(counter_bp(50, 100, 0.05, 0.0) < 0);
+}
+
+#[test]
+fn counter_is_shrunk_by_sample_size_and_clamped() {
+    let small = counter_bp(3, 4, 0.0, 0.0);
+    let large = counter_bp(750, 1000, 0.0, 0.0);
+    assert!(
+        small.abs() < large.abs(),
+        "tiny samples must move the counter less"
+    );
+    assert_eq!(counter_bp(1_000_000, 1_000_000, 0.0, 0.0), 750);
+    assert_eq!(counter_bp(0, 1_000_000, 0.0, 0.0), -750);
+}
+
+#[test]
+fn build_pairs_mirrors_counters_even_when_captures_disagree() {
+    // Hero 1's capture says 60/100, hero 2's says 55/100: they still must negate each other.
+    let m = matchups(&[(1, &[(2, 100, 60)]), (2, &[(1, 100, 55)]), (3, &[])]);
+    let priors = PairPriors {
+        counter_overrides: vec![],
+        synergy: vec![(1, 2, 40), (1, 3, -40), (2, 3, 0)],
+    };
+    let (rows, report) = build_pairs(&[1, 2, 3], &m, &priors);
+    assert_eq!(rows.len(), 6);
+    let get = |a, b| *rows.iter().find(|r| r.a == a && r.b == b).unwrap();
+    assert_eq!(get(1, 2).counter_bp, -get(2, 1).counter_bp);
+    assert_eq!(get(1, 2).synergy_bp, get(2, 1).synergy_bp);
+    assert_eq!(report.inconsistent_games, 0);
+    // No capture for (1,3): neutral counter and a single phantom game.
+    assert_eq!((get(1, 3).counter_bp, get(1, 3).vs_matches), (0, 1));
+    assert_eq!(report.missing_pairs, 4);
+}
+
+#[test]
+fn build_pairs_uses_the_capture_of_whichever_hero_has_the_pair() {
+    let m = matchups(&[(2, &[(1, 100, 70)])]);
+    let (rows, _) = build_pairs(&[1, 2], &m, &PairPriors::default());
+    let one_vs_two = rows.iter().find(|r| (r.a, r.b) == (1, 2)).unwrap();
+    assert!(
+        one_vs_two.counter_bp < 0,
+        "hero 2 won 70% of the games, so hero 1 is countered"
+    );
+    assert_eq!(one_vs_two.vs_matches, 100);
+}
+
+#[test]
+fn curated_counter_overrides_replace_the_model_in_both_directions() {
+    let m = matchups(&[(1, &[(2, 100, 50)])]);
+    let priors = PairPriors {
+        counter_overrides: vec![(1, 2, -420)],
+        synergy: vec![],
+    };
+    let (rows, _) = build_pairs(&[1, 2], &m, &priors);
+    assert_eq!(
+        rows.iter()
+            .find(|r| (r.a, r.b) == (1, 2))
+            .unwrap()
+            .counter_bp,
+        -420
+    );
+    assert_eq!(
+        rows.iter()
+            .find(|r| (r.a, r.b) == (2, 1))
+            .unwrap()
+            .counter_bp,
+        420
+    );
+}
+
+#[test]
+fn heroes_without_a_synergy_prior_are_reported_and_neutral() {
+    let (rows, report) = build_pairs(
+        &[1, 2, 9],
+        &matchups(&[]),
+        &PairPriors {
+            counter_overrides: vec![],
+            synergy: vec![(1, 2, 12)],
+        },
+    );
+    assert_eq!(report.heroes_without_synergy, vec![9]);
+    assert_eq!(
+        rows.iter()
+            .find(|r| (r.a, r.b) == (9, 1))
+            .unwrap()
+            .synergy_bp,
+        0
+    );
+}
+
+#[test]
+fn validate_pairs_rejects_broken_tables() {
+    let row = |a, b, c, s| PairRow {
+        a,
+        b,
+        counter_bp: c,
+        synergy_bp: s,
+        vs_matches: 1,
+    };
+    assert!(validate_pairs(&[row(1, 2, 10, 1), row(2, 1, -10, 1)]).is_ok());
+    assert!(
+        validate_pairs(&[row(1, 2, 10, 0), row(2, 1, 10, 0)])
+            .unwrap_err()
+            .contains("antisymmetry")
+    );
+    assert!(
+        validate_pairs(&[row(1, 2, 0, 5), row(2, 1, 0, 6)])
+            .unwrap_err()
+            .contains("symmetry")
+    );
+    assert!(
+        validate_pairs(&[row(1, 2, 0, 400), row(2, 1, 0, 400)])
+            .unwrap_err()
+            .contains("mean")
+    );
+    assert!(
+        validate_pairs(&[row(1, 2, 0, 0)])
+            .unwrap_err()
+            .contains("no mirror")
+    );
+}
+
+#[test]
+fn hero_winrates_use_the_same_smoothing_as_the_live_sync() {
+    let hero =
+        json!({"1_pick": 100, "1_win": 60, "5_pick": 10, "5_win": 5, "7_pick": 200, "7_win": 100});
+    let wrs = heroes::bracket_winrates(&hero).expect("has picks");
+    assert!((wrs[0] - (60.0 + 12.5) / 125.0).abs() < 1e-6);
+    assert_eq!(wrs[1], 0.50, "tiers without picks stay neutral");
+    // The Immortal slot extrapolates the last trend: wr7 + 0.35 * (wr7 - wr5).
+    assert!((wrs[7] - (wrs[6] + 0.35 * (wrs[6] - wrs[4]))).abs() < 2e-4);
+    // ...but from the published 4-decimal tiers: 0.5121 + 0.35 * (0.5121 - 0.5154) = 0.5109.
+    let mirana = json!({"5_pick": 10000, "5_win": 5154, "7_pick": 10000, "7_win": 5121});
+    let wr8 = heroes::bracket_winrates(&mirana).unwrap()[7];
+    assert_eq!(format!("{wr8:.4}"), "0.5109");
+    assert!(heroes::bracket_winrates(&json!({})).is_none());
+}
+
+#[test]
+fn trend_delta_is_bounded_and_defaults_to_zero() {
+    assert_eq!(heroes::trend_delta(&json!({})), 0.0);
+    let surging = json!({"pub_pick_trend": [1000, 1000, 1000, 1000, 500, 500, 1000], "pub_win_trend": [0, 0, 0, 0, 500, 500, 0]});
+    assert_eq!(heroes::trend_delta(&surging), 0.025);
+}
+
+#[test]
+fn role_offsets_rank_the_curated_roles() {
+    assert_eq!(
+        role_offsets(&strings(&["Carry"])),
+        ["0.008", "-0.03", "-0.03", "-0.03", "-0.03"]
+    );
+    assert_eq!(
+        role_offsets(&strings(&["SoftSupport", "Mid", "Offlane"])),
+        ["-0.03", "0.0", "-0.008", "0.008", "-0.03"]
+    );
+}
+
+#[test]
+fn unknown_heroes_get_a_flagged_fallback_instead_of_being_dropped() {
+    let stats = vec![
+        json!({"id": 999, "name": "npc_dota_hero_new", "localized_name": "Newcomer", "attack_type": "Ranged",
+        "roles": ["Support", "Disabler"], "1_pick": 10, "1_win": 5}),
+    ];
+    let (rows, report) = heroes::build_rows(&stats, &BTreeMap::new());
+    assert_eq!(report.missing_roles, vec![999]);
+    assert_eq!(
+        rows[0].primary_roles,
+        strings(&["SoftSupport", "HardSupport"])
+    );
+    assert!(rows[0].has_disable && !rows[0].has_initiation && rows[0].ranged);
+}
+
+#[test]
+fn catalog_membership_rules() {
+    let item = |id, key: &str, cost| RawItem {
+        id,
+        key: key.into(),
+        name: key.into(),
+        cost,
+        components: None,
+    };
+    assert!(
+        catalog::is_member(&item(1942, "bloodslinger", 925)),
+        "new shop items enter automatically"
+    );
+    assert!(
+        !catalog::is_member(&item(5, "recipe_blink", 100)),
+        "recipe scrolls never do"
+    );
+    assert!(
+        !catalog::is_member(&item(1, "neutral_thing", 0)),
+        "free items are not shop items"
+    );
+    assert!(
+        !catalog::is_member(&item(45, "courier", 50)),
+        "curated exclusions stay out"
+    );
+    assert!(
+        catalog::is_member(&item(42, "ward_observer", 0)),
+        "forced items stay in"
+    );
+}
+
+#[test]
+fn catalog_components_skip_recipes_and_chain_upgrade_levels() {
+    let item = |id, key: &str, components: Option<&[&str]>| RawItem {
+        id,
+        key: key.into(),
+        name: key.into(),
+        cost: 100,
+        components: components.map(strings),
+    };
+    let items = vec![
+        item(
+            10,
+            "wand",
+            Some(&["stick", "recipe_wand", "branch", "branch"]),
+        ),
+        item(11, "stick", None),
+        item(12, "branch", None),
+        item(104, "dagon", Some(&["stick"])),
+        item(201, "dagon_2", None),
+        item(202, "dagon_3", None),
+    ];
+    let (rows, report) = catalog::build_rows(&items, &[10]);
+    let comps = |id| rows.iter().find(|r| r.id == id).unwrap().components.clone();
+    assert_eq!(comps(10), vec![11, 12, 12]);
+    assert_eq!(comps(201), vec![104]);
+    assert_eq!(comps(202), vec![201]);
+    assert!(report.unresolved_components.is_empty());
+    assert!(!report.added.contains(&10) && report.added.contains(&11));
+}
+
+#[test]
+fn catalog_rows_are_formatted_like_rustfmt() {
+    let medium = CatalogRow {
+        id: 100,
+        slug: "cyclone".into(),
+        name: "Eul's Scepter of Divinity".into(),
+        cost: 2600,
+        components: vec![23, 57, 244],
+        is_drop: false,
+    };
+    assert!(
+        catalog::render_row(&medium).contains("\n        2600,\n"),
+        "arguments over 60 chars go vertical"
+    );
+    let short = CatalogRow {
+        id: 1,
+        slug: "blink".into(),
+        name: "Blink Dagger".into(),
+        cost: 2250,
+        components: vec![],
+        is_drop: false,
+    };
+    assert_eq!(
+        catalog::render_row(&short),
+        "    item_row(1, \"blink\", \"Blink Dagger\", 2250, &[]),"
+    );
+    let long = CatalogRow {
+        id: 1942,
+        slug: "bloodslinger".into(),
+        name: "Bloodslinger".into(),
+        cost: 925,
+        components: vec![28, 15, 15, 4000],
+        is_drop: false,
+    };
+    let text = catalog::render_row(&long);
+    assert!(text.starts_with("    item_row(\n        1942,\n"), "{text}");
+    assert!(text.ends_with("        &[28, 15, 15, 4000],\n    ),"));
+    let drop = CatalogRow {
+        id: 4204,
+        slug: "famango".into(),
+        name: "Healing Lotus".into(),
+        cost: 0,
+        components: vec![],
+        is_drop: true,
+    };
+    assert_eq!(
+        catalog::render_row(&drop),
+        "    drop_row(4204, \"famango\", \"Healing Lotus\", &[]),"
+    );
+}
+
+#[test]
+fn existing_catalog_ids_are_read_from_one_line_and_multi_line_rows() {
+    let src = "x\npub(crate) const EMBEDDED_ITEM_CATALOG: &[StaticItemRow] = &[\n    item_row(1, \"a\", \"A\", 5, &[]),\n    item_row(\n        1942,\n        \"b\",\n    ),\n];";
+    assert_eq!(catalog::existing_ids(src), vec![1, 1942]);
+}
+
+#[test]
+fn trim_items_keeps_only_what_the_catalog_reads_sorted_by_id() {
+    let constants = json!({
+        "blink": {"id": 1, "dname": "Blink Dagger", "cost": 2250, "lore": "long text", "components": null},
+        "ghost": {"id": 0, "dname": "ignored"},
+        "alpha": {"id": 0.5}
+    });
+    let text = trim_items(&constants).unwrap();
+    assert_eq!(
+        text,
+        "[\n  {\"id\":1,\"key\":\"blink\",\"dname\":\"Blink Dagger\",\"cost\":2250,\"components\":null}\n]\n"
+    );
+}
+
+#[test]
+fn latest_patch_picks_the_highest_id_and_trims_the_date() {
+    let patches = json!([
+        {"name": "7.41", "date": "2026-03-24T00:50:59.580Z", "id": 60},
+        {"name": "7.42", "date": "2026-11-18T21:28:07.019Z", "id": 61}
+    ]);
+    assert_eq!(
+        latest_patch(&patches).unwrap(),
+        ("7.42".to_owned(), "2026-11-18".to_owned())
+    );
+    assert!(latest_patch(&json!([])).is_err());
+}
+
+#[test]
+fn utc_date_handles_epoch_leap_days_and_year_ends() {
+    assert_eq!(utc_date(0), "1970-01-01");
+    assert_eq!(utc_date(951_782_400), "2000-02-29");
+    assert_eq!(utc_date(1_796_000_000), "2026-11-30");
+    assert_eq!(utc_date(1_798_675_199), "2026-12-30");
+}
+
+#[test]
+fn hero_strengths_pool_each_heroes_own_capture() {
+    let strengths = pairs::hero_strengths(&matchups(&[(1, &[(2, 100, 60), (3, 100, 60)])]));
+    assert!((strengths[&1] - (120.0 - 100.0) / (200.0 + 100.0)).abs() < 1e-12);
+}
+
+#[test]
+fn matchups_are_written_one_compact_hero_per_line() {
+    let mut all = serde_json::Map::new();
+    all.insert(
+        "1".into(),
+        json!([{"hero_id": 2, "games_played": 3, "wins": 1}]),
+    );
+    all.insert("2".into(), json!([]));
+    let text = matchups_text(&all).unwrap();
+    assert_eq!(
+        text,
+        "{\n  \"1\": [{\"hero_id\":2,\"games_played\":3,\"wins\":1}],\n  \"2\": []\n}\n"
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&text).unwrap()["1"][0]["wins"],
+        1
+    );
+}
+
+#[test]
+fn matchup_rows_keep_only_the_fields_the_generator_reads() {
+    let rows = json!([{"hero_id": 2, "games_played": 3, "wins": 1, "advantage": 99}]);
+    assert_eq!(
+        slim_matchups(&rows),
+        json!([{"hero_id": 2, "games_played": 3, "wins": 1}])
+    );
+}
+
+#[test]
+fn hero_rows_escape_untrusted_strings_into_valid_rust_literals() {
+    let row = heroes::HeroRow {
+        id: 999,
+        slug: "npc_dota_hero_x\", name: \"y".to_owned(),
+        name: "Evil \"Hero\" \\ }, ];".to_owned(),
+        primary_roles: strings(&["Carry"]),
+        bracket_winrates: [0.5; 8],
+        role_offsets: role_offsets(&strings(&["Carry"])),
+        ranged: false,
+        has_disable: false,
+        has_initiation: false,
+        trend_delta: 0.0,
+    };
+    let line = heroes::render_row(&row);
+    assert!(
+        line.contains(r#"slug: "npc_dota_hero_x\", name: \"y""#),
+        "slug must be escaped: {line}"
+    );
+    assert!(
+        line.contains(r#"name: "Evil \"Hero\" \\ }, ];""#),
+        "name must be escaped: {line}"
+    );
+}
+
+#[test]
+fn curated_roles_outside_the_known_role_set_are_rejected() {
+    let bad = json!({ "1": ["Carry", "Carry]; panic!(); //"] });
+    assert!(crate::inputs::parse_roles(&bad).is_err());
+    assert!(crate::inputs::parse_roles(&json!({ "1": ["Carry", "Mid"] })).is_ok());
+}
+
+#[test]
+fn snapshot_meta_rejects_values_that_could_break_generated_headers() {
+    let ok = json!({ "patch": "7.42", "patch_released": "2026-11-18", "fetched": "2026-11-29" });
+    assert!(crate::inputs::parse_meta(&ok).is_ok());
+    for (key, value) in [
+        ("patch", "7.42\nfn injected() {}"),
+        ("patch", ""),
+        ("patch_released", "2026-11-18 */"),
+        ("fetched", "29/11/2026"),
+    ] {
+        let mut meta = ok.clone();
+        meta[key] = json!(value);
+        assert!(
+            crate::inputs::parse_meta(&meta).is_err(),
+            "{key} = {value:?} must be rejected"
+        );
+    }
+}
