@@ -10010,3 +10010,40 @@ fn opendota_7_42_item_popularity_keeps_raw_counts_for_every_phase() {
             .all(|s| s.match_count > 0 && s.win_count <= s.match_count)
     );
 }
+
+#[test]
+fn vision_x11_import_runs_imagemagick_single_threaded() {
+    use crate::vision::build_x11_import_command;
+
+    // OpenMP worker threads spin-wait inside every short-lived `import` (#119); one thread is
+    // enough for an 8%-height top-bar crop.
+    let cmd = build_x11_import_command("0x620013d");
+    let envs: Vec<(String, Option<String>)> = cmd
+        .get_envs()
+        .map(|(k, v)| {
+            (
+                k.to_string_lossy().into_owned(),
+                v.map(|v| v.to_string_lossy().into_owned()),
+            )
+        })
+        .collect();
+    for key in ["MAGICK_THREAD_LIMIT", "OMP_NUM_THREADS"] {
+        assert!(
+            envs.contains(&(key.to_string(), Some("1".to_string()))),
+            "{key}=1 must be set on the import command: {envs:?}"
+        );
+    }
+    assert_eq!(cmd.get_program(), "import");
+    let args: Vec<_> = cmd
+        .get_args()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(args, build_x11_import_args_owned("0x620013d"));
+}
+
+fn build_x11_import_args_owned(wid: &str) -> Vec<String> {
+    crate::vision::build_x11_import_args(wid)
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect()
+}

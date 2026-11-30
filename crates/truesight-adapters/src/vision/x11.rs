@@ -214,6 +214,18 @@ where
     None
 }
 
+/// Builds the single-threaded ImageMagick `import` command for one top-bar capture.
+///
+/// `import` runs once per second on an 8%-height crop; OpenMP worker threads only spin-wait there
+/// and cost more CPU than the capture itself (#119), so both thread knobs are pinned to 1.
+pub fn build_x11_import_command(window_id: &str) -> Command {
+    let mut cmd = Command::new("import");
+    cmd.args(build_x11_import_args(window_id))
+        .env("MAGICK_THREAD_LIMIT", "1")
+        .env("OMP_NUM_THREADS", "1");
+    cmd
+}
+
 /// Builds the ImageMagick `import` arguments for silent top-bar X11 capture.
 pub fn build_x11_import_args(window_id: &str) -> [&str; 8] {
     [
@@ -374,8 +386,7 @@ impl ScreenFrameSource for X11TopBarFrameSource {
             return Ok(None);
         };
 
-        let output = Command::new("import")
-            .args(build_x11_import_args(wid))
+        let output = build_x11_import_command(wid)
             .output()
             .map_err(|e| PortError(format!("Failed to execute ImageMagick import: {e}")))?;
 
