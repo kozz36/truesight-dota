@@ -485,3 +485,120 @@ fn snapshot_meta_rejects_values_that_could_break_generated_headers() {
         );
     }
 }
+
+/// Canned OpenDota responses; `failing` names the request path that must fail.
+struct FakeSource {
+    failing: Option<&'static str>,
+}
+
+impl crate::fetch::Source for FakeSource {
+    fn get(&self, path: &str, _raw_name: &str) -> Result<serde_json::Value, String> {
+        if self.failing == Some(path) {
+            return Err(format!("{path}: simulated request failure"));
+        }
+        Ok(match path {
+            "heroStats" => json!([{ "id": 1, "localized_name": "New Hero" }, { "id": 2 }]),
+            "heroes/1/matchups" | "heroes/2/matchups" => {
+                json!([{ "hero_id": 2, "games_played": 10, "wins": 6, "extra": "dropped" }])
+            }
+            "constants/items" => json!({
+                "blink": { "id": 1, "dname": "Blink Dagger", "cost": 2250, "components": null }
+            }),
+            "constants/patch" => {
+                json!([{ "id": 1, "name": "7.41", "date": "2026-05-01T00:00:00Z" },
+                { "id": 2, "name": "7.42", "date": "2026-11-18T00:00:00Z" }])
+            }
+            other => return Err(format!("unexpected request {other}")),
+        })
+    }
+}
+
+/// A scratch root holding a previously published input set, so tests can prove it stays intact.
+fn published_root(tag: &str) -> (std::path::PathBuf, Vec<(&'static str, String)>) {
+    let root = std::env::temp_dir().join(format!("xtask-fetch-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let mut previous = Vec::new();
+    for rel in [
+        crate::inputs::HERO_STATS_PATH,
+        crate::inputs::MATCHUPS_PATH,
+        crate::inputs::ITEMS_PATH,
+        crate::inputs::META_PATH,
+    ] {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let text = format!("previously published {rel}\n");
+        std::fs::write(&path, &text).unwrap();
+        previous.push((rel, text));
+    }
+    (root, previous)
+}
+
+#[test]
+fn failed_fetch_leaves_the_published_inputs_untouched() {
+    let (root, previous) = published_root("failed");
+    let source = FakeSource {
+        failing: Some("heroes/1/matchups"),
+    };
+    let result = crate::fetch::run_with(&root, "2026-11-29", &source);
+    assert!(result.is_err(), "a failed request must fail the fetch");
+    for (rel, text) in &previous {
+        assert_eq!(
+            &std::fs::read_to_string(root.join(rel)).unwrap(),
+            text,
+            "{rel} must stay byte-identical after a failed fetch"
+        );
+    }
+    let mut leftovers = Vec::new();
+    for rel in ["data", "xtask/data"] {
+        for entry in std::fs::read_dir(root.join(rel)).unwrap() {
+            leftovers.push(entry.unwrap().file_name().to_string_lossy().into_owned());
+        }
+    }
+    assert!(
+        leftovers.iter().all(|name| !name.ends_with(".fetch-tmp")),
+        "no staging file may remain: {leftovers:?}"
+    );
+}
+
+#[test]
+fn successful_fetch_publishes_every_input_and_the_metadata() {
+    let (root, previous) = published_root("success");
+    let source = FakeSource { failing: None };
+    crate::fetch::run_with(&root, "2026-11-29", &source).expect("fetch");
+    for (rel, old) in &previous {
+        let new = std::fs::read_to_string(root.join(rel)).unwrap();
+        assert_ne!(&new, old, "{rel} must be replaced");
+        assert!(
+            !root.join(format!("{rel}.fetch-tmp")).exists(),
+            "{rel}: staging file must be gone"
+        );
+    }
+    let meta: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join(crate::inputs::META_PATH)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        meta,
+        json!({ "patch": "7.42", "patch_released": "2026-11-18", "fetched": "2026-11-29" })
+    );
+    let matchups = std::fs::read_to_string(root.join(crate::inputs::MATCHUPS_PATH)).unwrap();
+    assert!(matchups.contains(r#""1": [{"hero_id":2,"games_played":10,"wins":6}]"#));
+}
+
+#[test]
+fn invalid_capture_is_rejected_before_anything_is_published() {
+    struct BadPatch;
+    impl crate::fetch::Source for BadPatch {
+        fn get(&self, path: &str, raw: &str) -> Result<serde_json::Value, String> {
+            if path == "constants/patch" {
+                return Ok(json!([{ "id": 1, "name": "7.42\nfn x() {}", "date": "2026-11-18" }]));
+            }
+            FakeSource { failing: None }.get(path, raw)
+        }
+    }
+    let (root, previous) = published_root("invalid");
+    assert!(crate::fetch::run_with(&root, "2026-11-29", &BadPatch).is_err());
+    for (rel, text) in &previous {
+        assert_eq!(&std::fs::read_to_string(root.join(rel)).unwrap(), text);
+    }
+}

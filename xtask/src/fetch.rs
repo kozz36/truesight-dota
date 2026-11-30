@@ -5,7 +5,7 @@
 
 use serde_json::{Map, Value};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -13,12 +13,19 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const API: &str = "https://api.opendota.com/api";
 const ATTEMPTS: u32 = 3;
 
+/// Where the captures come from. Production uses [`Client`] (`curl`); tests inject a fake so a
+/// mid-run failure can be simulated without the network.
+pub trait Source {
+    /// Fetches `path` below the API root; `raw_name` names the raw-response cache entry.
+    fn get(&self, path: &str, raw_name: &str) -> Result<Value, String>;
+}
+
 struct Client<'a> {
     delay: Duration,
     raw_dir: Option<&'a Path>,
 }
 
-impl Client<'_> {
+impl Source for Client<'_> {
     /// GET `path` with `curl`, pausing `delay` first and retrying with a growing back-off.
     /// A response already saved as `raw_name` in `--raw-dir` is reused, which makes a fetch resumable.
     fn get(&self, path: &str, raw_name: &str) -> Result<Value, String> {
@@ -66,11 +73,6 @@ pub fn utc_date(unix_secs: u64) -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     format!("{year:04}-{month:02}-{day:02}")
-}
-
-fn write_pretty(root: &Path, rel: &str, value: &Value) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    fs::write(root.join(rel), text + "\n").map_err(|e| format!("{rel}: {e}"))
 }
 
 /// Keeps the three fields the generator reads (`hero_id`, `games_played`, `wins`) of each row.
@@ -160,6 +162,101 @@ pub fn latest_patch(patches: &Value) -> Result<(String, String), String> {
     Ok((name.to_owned(), date.chars().take(10).collect()))
 }
 
+/// Every file a successful fetch publishes, as `(root-relative path, final text)`.
+pub struct Capture {
+    pub files: Vec<(&'static str, String)>,
+    pub heroes: usize,
+    pub patch: String,
+}
+
+/// Downloads and validates the whole capture in memory; touches no file under the published inputs.
+pub fn capture(source: &dyn Source, fetched: &str) -> Result<Capture, String> {
+    let stats = source.get("heroStats", "heroStats.json")?;
+    let mut ids: Vec<u64> = stats
+        .as_array()
+        .ok_or("heroStats: expected an array")?
+        .iter()
+        .filter_map(|h| h.get("id").and_then(Value::as_u64))
+        .collect();
+    ids.sort_unstable();
+    if ids.is_empty() {
+        return Err("heroStats returned no heroes".into());
+    }
+
+    let mut all = Map::new();
+    for id in &ids {
+        let rows = source.get(
+            &format!("heroes/{id}/matchups"),
+            &format!("matchups_{id}.json"),
+        )?;
+        if !rows.is_array() {
+            return Err(format!("heroes/{id}/matchups: expected an array"));
+        }
+        all.insert(id.to_string(), slim_matchups(&rows));
+        println!("fetched matchups for hero {id}");
+    }
+    let matchups = matchups_text(&all)?;
+
+    let items = trim_items(&source.get("constants/items", "constants_items.json")?)?;
+
+    let patches = source.get("constants/patch", "constants_patch.json")?;
+    let (patch, released) = latest_patch(&patches)?;
+    let meta =
+        serde_json::json!({ "patch": patch, "patch_released": released, "fetched": fetched });
+
+    // Validate with the same parsers `generate` uses, so an unusable capture never gets published.
+    crate::inputs::parse_meta(&meta)?;
+    crate::inputs::parse_matchups(&Value::Object(all))?;
+    let items_value: Value = serde_json::from_str(&items).map_err(|e| e.to_string())?;
+    crate::inputs::parse_items(&items_value)?;
+
+    let pretty = |value: &Value| {
+        serde_json::to_string_pretty(value)
+            .map(|text| text + "\n")
+            .map_err(|e| e.to_string())
+    };
+    Ok(Capture {
+        files: vec![
+            (crate::inputs::HERO_STATS_PATH, pretty(&stats)?),
+            (crate::inputs::MATCHUPS_PATH, matchups),
+            (crate::inputs::ITEMS_PATH, items),
+            (crate::inputs::META_PATH, pretty(&meta)?),
+        ],
+        heroes: ids.len(),
+        patch,
+    })
+}
+
+/// Replaces the published inputs with a completed capture.
+///
+/// Every file is first written next to its target as `<name>.fetch-tmp`; only when all of them were
+/// written are they renamed over the published files (the metadata last). A failure before the
+/// renames leaves the published set untouched. The renames are per file, so cross-file atomicity is
+/// best effort: a rename failing midway (which needs a filesystem fault) can still leave a mix.
+pub fn publish(root: &Path, files: &[(&'static str, String)]) -> Result<(), String> {
+    let staged: Vec<(PathBuf, PathBuf)> = files
+        .iter()
+        .map(|(rel, _)| {
+            let target = root.join(rel);
+            let mut tmp = target.clone().into_os_string();
+            tmp.push(".fetch-tmp");
+            (PathBuf::from(tmp), target)
+        })
+        .collect();
+    for ((tmp, _), (rel, text)) in staged.iter().zip(files) {
+        if let Err(e) = fs::write(tmp, text) {
+            for (leftover, _) in &staged {
+                let _ = fs::remove_file(leftover);
+            }
+            return Err(format!("{rel}: {e}"));
+        }
+    }
+    for ((tmp, target), (rel, _)) in staged.iter().zip(files) {
+        fs::rename(tmp, target).map_err(|e| format!("{rel}: {e}"))?;
+    }
+    Ok(())
+}
+
 pub fn run(
     root: &Path,
     date: Option<&str>,
@@ -180,50 +277,16 @@ pub fn run(
         },
         str::to_owned,
     );
+    run_with(root, &fetched, &client)
+}
 
-    let stats = client.get("heroStats", "heroStats.json")?;
-    let mut ids: Vec<u64> = stats
-        .as_array()
-        .ok_or("heroStats: expected an array")?
-        .iter()
-        .filter_map(|h| h.get("id").and_then(Value::as_u64))
-        .collect();
-    ids.sort_unstable();
-    if ids.is_empty() {
-        return Err("heroStats returned no heroes".into());
-    }
-    write_pretty(root, crate::inputs::HERO_STATS_PATH, &stats)?;
-
-    let mut all = Map::new();
-    for id in &ids {
-        let rows = client.get(
-            &format!("heroes/{id}/matchups"),
-            &format!("matchups_{id}.json"),
-        )?;
-        if !rows.is_array() {
-            return Err(format!("heroes/{id}/matchups: expected an array"));
-        }
-        all.insert(id.to_string(), slim_matchups(&rows));
-        println!("fetched matchups for hero {id}");
-    }
-    fs::write(
-        root.join(crate::inputs::MATCHUPS_PATH),
-        matchups_text(&all)?,
-    )
-    .map_err(|e| e.to_string())?;
-
-    let items = client.get("constants/items", "constants_items.json")?;
-    fs::write(root.join(crate::inputs::ITEMS_PATH), trim_items(&items)?)
-        .map_err(|e| e.to_string())?;
-
-    let patches = client.get("constants/patch", "constants_patch.json")?;
-    let (patch, released) = latest_patch(&patches)?;
-    let meta =
-        serde_json::json!({ "patch": patch, "patch_released": released, "fetched": fetched });
-    write_pretty(root, crate::inputs::META_PATH, &meta)?;
+/// [`run`] with an injected [`Source`]: capture and validate everything, then publish.
+pub fn run_with(root: &Path, fetched: &str, source: &dyn Source) -> Result<(), String> {
+    let captured = capture(source, fetched)?;
+    publish(root, &captured.files)?;
     println!(
-        "fetched {} heroes for patch {patch} on {fetched}",
-        ids.len()
+        "fetched {} heroes for patch {} on {fetched}",
+        captured.heroes, captured.patch
     );
     Ok(())
 }

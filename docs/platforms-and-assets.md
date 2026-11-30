@@ -92,6 +92,8 @@ Options: `--date YYYY-MM-DD` (recorded in the headers; default today UTC), `--de
 
 **What is fetched (public aggregates only, sequential, about 1 s apart, no account identifiers).** `/api/heroStats`, `/api/heroes/{id}/matchups` for every hero, `/api/constants/items` and `/api/constants/patch`. Raw heroStats and matchups are committed under `data/`; the items capture is trimmed to the fields the catalog needs (`xtask/data/opendota_items.json`); the patch name, release date and fetch date live in `xtask/data/snapshot_meta.json` and are stamped into every generated header.
 
+**Fetch is staged, not incremental.** `fetch` downloads and validates the whole capture (heroStats, every hero's matchups, items, patch metadata) in memory with the same parsers `generate` uses, and only then writes each file next to its target as `<name>.fetch-tmp` and renames them over the published inputs (`snapshot_meta.json` last). A failed or invalid request therefore never touches `data/` or `xtask/data/`. Cross-file atomicity is best effort: the final renames are per file, so only a filesystem fault midway through them could leave a mixed set; `git diff` before committing remains the review step.
+
 **How each table is derived (deterministic: same inputs, same bytes).**
 
 | Table | Derivation |
