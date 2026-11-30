@@ -121,3 +121,47 @@ cargo test --workspace --no-default-features
 ```
 
 Tests that read `~/.config/truesight-dota` must run with isolated state: `HOME=$(mktemp -d) XDG_CACHE_HOME=$HOME/.cache XDG_CONFIG_HOME=$HOME/.config cargo test ...` (keep `RUSTUP_HOME` and `CARGO_HOME` pointing at your real toolchain).
+
+### 4.2 Synthetic Match Simulator (`cargo xtask simulate`)
+
+A developer-only GSI client that plays a scripted match against a running TrueSight, so the in-game workload (draft, local-hero identity, inventory changes, ticking clock) and its CPU and memory cost can be reproduced without opening Dota 2. It POSTs the same JSON shape the game sends (`provider`, `map`, `player`, `hero`, `items`, `draft`, plus the adapter's `truesight_pick` command for the picks) over plain `std::net::TcpStream` HTTP/1.1; it adds no dependency and never touches the release binary. The xtask binary does not depend on `truesight-adapters` (it regenerates that crate's sources); hero ids, slugs and item builds come from the committed generator inputs (`data/opendota_hero_stats.json`, `xtask/data/opendota_items.json`), and tests prove they equal the embedded tables.
+
+```bash
+# Terminal 1: the unmodified release binary (or `cargo run --release -p truesight-app`)
+~/.local/bin/truesight-dota
+
+# Terminal 2: a 30 in-game-minute match played at 10x, i.e. about 3 real minutes
+cargo xtask simulate --duration 30m --speed 10
+```
+
+The script runs main menu, hero selection (4 bans, then 10 picks that appear one at a time for both teams), strategy time, `GAME_IN_PROGRESS` (clock advancing every tick, starting items followed by component and finished-item purchases every 45 in-game seconds), and an optional post-game. The local hero, team, Steam id, draft and item builds are all derived from `--seed`, so a run is repeatable; hero ids and item slugs match the embedded snapshots.
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `--addr <host:port>` | `127.0.0.1:4001` | GSI listener (match the target's `TRUESIGHT_GSI_ADDR`). |
+| `--duration <time>` | `10m` | In-game length of the game phase (`90s`, `30m`, `1h30m`). |
+| `--tick-ms <ms>` | `100` | Real time between POSTs (the shipped `.cfg` throttles at 0.1 s). |
+| `--speed <factor>` | `1` | In-game seconds per real second; the run takes about `duration / speed` real time. |
+| `--seed <n>` | `1` | Selects hero, team, draft and builds. |
+| `--no-post-game` | off | Stop after the game phase. |
+| `--dry-run` | off | Print every payload without sending (CI-friendly, no network). |
+
+It prints each phase change and ends with `posts sent: N, failed: M`; it gives up after 5 consecutive failures (usually TrueSight is not running or listens elsewhere) and exits non-zero when any POST failed.
+
+**Pairing it with measurements** (start the simulator, then sample the TrueSight process):
+
+```bash
+PID=$(pgrep -x truesight-dota)
+# Resident memory (PSS) and CPU time every 5 s from /proc
+while kill -0 "$PID" 2>/dev/null; do
+  awk '/^Pss:/{pss=$2} END{printf "pss_kb=%s ", pss}' /proc/$PID/smaps_rollup
+  awk '{printf "utime+stime_ticks=%d\n", $14+$15}' /proc/$PID/stat
+  sleep 5
+done
+
+perf record -F 99 -g -p "$PID" -- sleep 120   # CPU profile of 2 simulated minutes; then `perf report`
+heaptrack -p "$PID"                           # allocation profile (attach, or launch the binary under `heaptrack` instead)
+```
+
+**Limits.** The payloads are synthetic: no account data, no screen capture and no vision pipeline (picks arrive through the GSI `truesight_pick` command, so the vision worker's CPU cost is not exercised), and the listener serves one request at a time exactly as in a real match. Replaying recorded captures is future work. Do not point it at a TrueSight you are using for a real game: the synthetic draft replaces the live one.
+

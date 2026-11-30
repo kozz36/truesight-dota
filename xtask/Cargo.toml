@@ -10,5 +10,12 @@ description = "Developer tasks for truesight-dota (embedded snapshot generator).
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
 
+[dev-dependencies]
+# Test-only, on purpose: xtask regenerates truesight-adapters sources, so the generator binary must not
+# depend on them at build time. The simulator reads the committed JSON inputs instead, and the tests use
+# these crates to prove its data matches the embedded tables and to drive the real GSI listener.
+truesight-core = { path = "../crates/truesight-core" }
+truesight-adapters = { path = "../crates/truesight-adapters" }
+
 [lints]
 workspace = true

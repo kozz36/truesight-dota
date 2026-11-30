@@ -1,4 +1,5 @@
-//! `cargo xtask snapshots ...` regenerates the embedded OpenDota snapshots of `truesight-adapters`.
+//! `cargo xtask snapshots ...` regenerates the embedded OpenDota snapshots of `truesight-adapters`;
+//! `cargo xtask simulate ...` drives a running TrueSight through a scripted match over GSI.
 //!
 //! Developer tooling only: it is a workspace member but neither the Hexagon core nor the release
 //! binary depends on it, so `truesight-core` stays free of I/O and external crates.
@@ -9,6 +10,7 @@ mod generate;
 mod heroes;
 mod inputs;
 mod pairs;
+mod simulate;
 
 #[cfg(test)]
 mod tests;
@@ -18,6 +20,7 @@ use std::process::ExitCode;
 
 const USAGE: &str = "\
 usage: cargo xtask snapshots <command> [options]
+       cargo xtask simulate [options]        (synthetic GSI match; `cargo xtask simulate --help`)
 
 commands:
   fetch      download public OpenDota data (sequential, ~1 s apart) into data/ and xtask/data/
@@ -102,6 +105,9 @@ fn run(opts: &Options) -> Result<(), String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("simulate") {
+        return simulate::main(&args[1..]);
+    }
     let result = parse_args(&args).and_then(|opts| run(&opts));
     match result {
         Ok(()) => ExitCode::SUCCESS,
