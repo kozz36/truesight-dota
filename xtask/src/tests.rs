@@ -655,7 +655,9 @@ fn assert_no_staging_files(root: &std::path::Path) {
         for entry in std::fs::read_dir(root.join(rel)).unwrap() {
             let name = entry.unwrap().file_name().to_string_lossy().into_owned();
             assert!(
-                !name.ends_with(".fetch-tmp") && !name.ends_with(".fetch-bak"),
+                !name.ends_with(".fetch-tmp")
+                    && !name.ends_with(".fetch-bak")
+                    && !name.ends_with(".snapshot-publish-incomplete.new"),
                 "staging file left behind: {name}"
             );
         }
@@ -738,6 +740,9 @@ impl crate::fetch::Fs for FaultyFs {
     }
     fn copy(&self, from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
         self.alive()?;
+        if self.fail_backup_rename && to.to_string_lossy().ends_with(".fetch-tmp") {
+            return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        }
         std::fs::copy(from, to).map(|_| ())
     }
     fn rename(&self, from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
@@ -753,9 +758,6 @@ impl crate::fetch::Fs for FaultyFs {
                 self.dead.set(true);
             }
             return Ok(());
-        }
-        if self.fail_backup_rename && from.to_string_lossy().ends_with(".fetch-bak") {
-            return denied();
         }
         std::fs::rename(from, to)
     }
@@ -937,4 +939,137 @@ fn existing_marker_makes_publish_fail_without_staging_anything() {
     let error = crate::fetch::publish(&root, &staged_files()).unwrap_err();
     assert!(error.contains("snapshots recover"), "{error}");
     assert_eq!(dir_state(&root), before);
+}
+
+/// Kills the "process" (every later operation fails) right before the n-th removal of a backup or
+/// the n-th rename onto the marker, which is the state an interruption at that point leaves.
+#[derive(Default)]
+struct DyingFs {
+    die_on_backup_removal: Option<usize>,
+    die_on_marker_rename: Option<usize>,
+    backup_removals: std::cell::Cell<usize>,
+    marker_renames: std::cell::Cell<usize>,
+    dead: std::cell::Cell<bool>,
+}
+
+impl DyingFs {
+    fn alive(&self) -> std::io::Result<()> {
+        if self.dead.get() {
+            Err(std::io::Error::from(std::io::ErrorKind::Interrupted))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl crate::fetch::Fs for DyingFs {
+    fn create_new(&self, path: &std::path::Path, text: &str) -> std::io::Result<()> {
+        self.alive()?;
+        crate::fetch::StdFs.create_new(path, text)
+    }
+    fn write(&self, path: &std::path::Path, text: &str) -> std::io::Result<()> {
+        self.alive()?;
+        std::fs::write(path, text)
+    }
+    fn copy(&self, from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        self.alive()?;
+        std::fs::copy(from, to).map(|_| ())
+    }
+    fn rename(&self, from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        self.alive()?;
+        if to.to_string_lossy().ends_with(crate::inputs::MARKER_PATH) {
+            self.marker_renames.set(self.marker_renames.get() + 1);
+            if self.die_on_marker_rename == Some(self.marker_renames.get()) {
+                self.dead.set(true);
+                return self.alive();
+            }
+        }
+        std::fs::rename(from, to)
+    }
+    fn remove(&self, path: &std::path::Path) -> std::io::Result<()> {
+        self.alive()?;
+        if path.to_string_lossy().ends_with(".fetch-bak") {
+            self.backup_removals.set(self.backup_removals.get() + 1);
+            if self.die_on_backup_removal == Some(self.backup_removals.get()) {
+                self.dead.set(true);
+                return self.alive();
+            }
+        }
+        std::fs::remove_file(path)
+    }
+}
+
+fn assert_marker_blocks(root: &std::path::Path) {
+    for result in [
+        crate::generate::check_all(root),
+        crate::generate::generate(root).map(|_| ()),
+    ] {
+        let message = result.expect_err("an unfinished publication must block the input set");
+        assert!(message.contains(crate::inputs::MARKER_PATH), "{message}");
+    }
+}
+
+#[test]
+fn interruption_during_backup_cleanup_recovers_to_the_full_new_capture() {
+    let root = committed_fixture("cleanup-interrupted");
+    let capture = crate::fetch::capture(&FakeSource { failing: None }, "2026-11-29").unwrap();
+    let fs = DyingFs {
+        die_on_backup_removal: Some(2),
+        ..DyingFs::default()
+    };
+    assert!(crate::fetch::publish_with(&fs, &root, &capture.files).is_err());
+    assert_eq!(fs.backup_removals.get(), 2, "the first backup was deleted");
+    assert_marker_blocks(&root);
+
+    crate::fetch::recover(&root).expect("recover");
+    for (rel, text) in &capture.files {
+        assert_eq!(
+            &std::fs::read_to_string(root.join(rel)).unwrap(),
+            text,
+            "{rel} must keep the new capture"
+        );
+    }
+    assert_no_staging_files(&root);
+    crate::inputs::load(&root).expect("the new capture is a coherent input set");
+}
+
+#[test]
+fn interruption_before_the_commit_record_recovers_to_the_full_previous_capture() {
+    let root = committed_fixture("precommit-interrupted");
+    let before = snapshot_of(&root);
+    let capture = crate::fetch::capture(&FakeSource { failing: None }, "2026-11-29").unwrap();
+    let fs = DyingFs {
+        die_on_marker_rename: Some(2),
+        ..DyingFs::default()
+    };
+    assert!(crate::fetch::publish_with(&fs, &root, &capture.files).is_err());
+    assert_ne!(snapshot_of(&root), before, "all four renames happened");
+    assert_marker_blocks(&root);
+
+    crate::fetch::recover(&root).expect("recover");
+    assert_eq!(snapshot_of(&root), before);
+    assert_no_staging_files(&root);
+    crate::generate::check_all(&root).expect("check passes on the previous capture");
+}
+
+#[test]
+fn uncommitted_marker_with_a_missing_backup_makes_recover_fail_and_keep_the_marker() {
+    let root = committed_fixture("missing-backup");
+    let marker = root.join(crate::inputs::MARKER_PATH);
+    let listing: String = FOUR_INPUTS
+        .iter()
+        .map(|rel| format!("{rel} existed\n"))
+        .collect();
+    std::fs::write(
+        &marker,
+        format!("owner pid=1 started=0\nphase: publishing\n{listing}"),
+    )
+    .unwrap();
+    for rel in &FOUR_INPUTS[1..] {
+        std::fs::copy(root.join(rel), root.join(format!("{rel}.fetch-bak"))).unwrap();
+    }
+    let before = dir_state(&root);
+    let error = crate::fetch::recover(&root).unwrap_err();
+    assert!(error.contains("backup"), "{error}");
+    assert_eq!(dir_state(&root), before, "recover must not change anything");
 }
