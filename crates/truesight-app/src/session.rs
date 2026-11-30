@@ -70,7 +70,8 @@ pub struct AppSession {
     pub local_player_hero_from_gsi: bool,
     /// Allied slot whose GSI-confirmed local hero was manually replaced (for example by `PICK`).
     /// The comfort anchor belongs to that slot, so it stays there while the GSI hero is off the
-    /// board; cleared on reset, faction flip, slot clear, a new GSI hero, or when GSI returns.
+    /// board, even if the slot is later emptied by a swap. Cleared on reset, faction flip, clearing
+    /// that occupied slot, a new GSI hero, or when GSI returns.
     replaced_anchor_slot: Option<usize>,
     /// Optional allied hero explicitly clicked/selected for browsing item builds without altering local-player identity.
     pub build_view_hero: Option<HeroId>,
@@ -771,7 +772,8 @@ impl AppSession {
     /// (`comfort_slot`) is set only for a GSI-confirmed local player on an allied slot and is
     /// `None` otherwise, so manual simulations stay team-only. When that hero was manually
     /// replaced, the anchor stays on its slot (`replaced_anchor_slot`) so `PICK` reproduces the
-    /// recommendation's projection.
+    /// recommendation's projection. The anchor stays on that slot even while it is empty (an
+    /// empty anchored slot contributes zero comfort to the headline).
     fn sync_local_player_target_role(&mut self) {
         let slot = self.local_player_hero.and_then(|local_id| {
             self.draft
@@ -783,10 +785,7 @@ impl AppSession {
             self.replaced_anchor_slot = None;
         }
         self.draft.comfort_slot = if self.local_player_hero_from_gsi {
-            slot.or_else(|| {
-                self.replaced_anchor_slot
-                    .filter(|&s| self.draft.allies.get(s).is_some_and(Option::is_some))
-            })
+            slot.or(self.replaced_anchor_slot)
         } else {
             None
         };
