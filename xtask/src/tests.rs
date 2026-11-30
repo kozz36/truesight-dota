@@ -573,6 +573,7 @@ fn successful_fetch_publishes_every_input_and_the_metadata() {
             "{rel}: staging file must be gone"
         );
     }
+    assert_no_staging_files(&root);
     let meta: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(root.join(crate::inputs::META_PATH)).unwrap(),
     )
@@ -643,6 +644,10 @@ fn staged_files() -> Vec<(&'static str, String)> {
 }
 
 fn assert_no_staging_files(root: &std::path::Path) {
+    assert!(
+        !root.join(crate::inputs::MARKER_PATH).exists(),
+        "the incomplete-publication marker must be gone"
+    );
     for rel in ["data", "xtask/data"] {
         for entry in std::fs::read_dir(root.join(rel)).unwrap() {
             let name = entry.unwrap().file_name().to_string_lossy().into_owned();
@@ -695,4 +700,146 @@ fn publish_creates_files_that_did_not_exist_and_removes_them_on_rollback() {
         format!("new capture {}\n", crate::inputs::META_PATH)
     );
     assert_no_staging_files(&root);
+}
+
+/// Scripted faults: `kill_after_first_replacement` freezes the disk right after the first staged
+/// rename (every later operation fails, which is the state a killed process leaves), while
+/// `fail_tmp_rename` and `fail_backup_rename` fail one staged rename and every rollback rename.
+#[derive(Default)]
+struct FaultyFs {
+    kill_after_first_replacement: bool,
+    fail_tmp_rename: Option<usize>,
+    fail_backup_rename: bool,
+    tmp_renames: std::cell::Cell<usize>,
+    dead: std::cell::Cell<bool>,
+}
+
+impl FaultyFs {
+    fn alive(&self) -> std::io::Result<()> {
+        if self.dead.get() {
+            Err(std::io::Error::from(std::io::ErrorKind::Interrupted))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl crate::fetch::Fs for FaultyFs {
+    fn write(&self, path: &std::path::Path, text: &str) -> std::io::Result<()> {
+        self.alive()?;
+        std::fs::write(path, text)
+    }
+    fn copy(&self, from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        self.alive()?;
+        std::fs::copy(from, to).map(|_| ())
+    }
+    fn rename(&self, from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        self.alive()?;
+        let denied = || Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+        if from.to_string_lossy().ends_with(".fetch-tmp") {
+            self.tmp_renames.set(self.tmp_renames.get() + 1);
+            if self.fail_tmp_rename == Some(self.tmp_renames.get()) {
+                return denied();
+            }
+            std::fs::rename(from, to)?;
+            if self.kill_after_first_replacement {
+                self.dead.set(true);
+            }
+            return Ok(());
+        }
+        if self.fail_backup_rename && from.to_string_lossy().ends_with(".fetch-bak") {
+            return denied();
+        }
+        std::fs::rename(from, to)
+    }
+    fn remove(&self, path: &std::path::Path) -> std::io::Result<()> {
+        self.alive()?;
+        std::fs::remove_file(path)
+    }
+}
+
+/// A scratch root with the committed inputs and generated tables, so `check` can succeed on it.
+fn committed_fixture(tag: &str) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!("xtask-fetch-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for rel in [
+        crate::inputs::HERO_STATS_PATH,
+        crate::inputs::MATCHUPS_PATH,
+        crate::inputs::ITEMS_PATH,
+        crate::inputs::META_PATH,
+        crate::inputs::ROLES_PATH,
+        crate::inputs::PRIORS_PATH,
+        crate::generate::HERO_RS,
+        crate::generate::PAIRS_RS,
+        crate::generate::CATALOG_RS,
+    ] {
+        let to = root.join(rel);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(workspace_root().join(rel), to).unwrap();
+    }
+    root
+}
+
+const FOUR_INPUTS: [&str; 4] = [
+    crate::inputs::HERO_STATS_PATH,
+    crate::inputs::MATCHUPS_PATH,
+    crate::inputs::ITEMS_PATH,
+    crate::inputs::META_PATH,
+];
+
+fn snapshot_of(root: &std::path::Path) -> Vec<Vec<u8>> {
+    FOUR_INPUTS
+        .iter()
+        .map(|rel| std::fs::read(root.join(rel)).unwrap())
+        .collect()
+}
+
+#[test]
+fn interrupted_publication_blocks_generate_and_check_until_recovered() {
+    let root = committed_fixture("interrupted");
+    let before = snapshot_of(&root);
+    let fs = FaultyFs {
+        kill_after_first_replacement: true,
+        ..FaultyFs::default()
+    };
+    assert!(crate::fetch::publish_with(&fs, &root, &staged_files()).is_err());
+    assert_ne!(snapshot_of(&root), before, "the first file was replaced");
+    for result in [
+        crate::generate::check_all(&root),
+        crate::generate::generate(&root).map(|_| ()),
+    ] {
+        let message = result.expect_err("a half-published input set must be rejected");
+        assert!(message.contains(crate::inputs::MARKER_PATH), "{message}");
+        assert!(message.contains("snapshots recover"), "{message}");
+    }
+    assert!(crate::fetch::run_with(&root, "2026-11-29", &FakeSource { failing: None }).is_err());
+
+    crate::fetch::recover(&root).expect("recover");
+    assert_eq!(snapshot_of(&root), before, "recover restores every input");
+    assert_no_staging_files(&root);
+    assert!(!root.join(crate::inputs::MARKER_PATH).exists());
+    crate::generate::check_all(&root).expect("check passes after recovery");
+    crate::fetch::recover(&root).expect("recover is idempotent");
+}
+
+#[test]
+fn failed_rollback_keeps_the_marker_and_the_backup_needed_for_recovery() {
+    let root = committed_fixture("rollback-fails");
+    let before = snapshot_of(&root);
+    let fs = FaultyFs {
+        fail_tmp_rename: Some(2),
+        fail_backup_rename: true,
+        ..FaultyFs::default()
+    };
+    let error = crate::fetch::publish_with(&fs, &root, &staged_files()).unwrap_err();
+    assert!(error.contains("rollback"), "{error}");
+    assert!(root.join(crate::inputs::MARKER_PATH).exists());
+    let backup = root.join(format!("{}.fetch-bak", crate::inputs::HERO_STATS_PATH));
+    assert_eq!(std::fs::read(&backup).unwrap(), before[0]);
+    assert!(crate::generate::check_all(&root).is_err());
+
+    crate::fetch::recover(&root).expect("recover");
+    assert_eq!(snapshot_of(&root), before);
+    assert_no_staging_files(&root);
+    crate::generate::check_all(&root).expect("check passes after recovery");
 }

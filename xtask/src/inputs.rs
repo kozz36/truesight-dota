@@ -12,6 +12,8 @@ pub const ITEMS_PATH: &str = "xtask/data/opendota_items.json";
 pub const META_PATH: &str = "xtask/data/snapshot_meta.json";
 pub const ROLES_PATH: &str = "xtask/data/curated_hero_roles.json";
 pub const PRIORS_PATH: &str = "xtask/data/pair_priors.json";
+/// Present while a `snapshots fetch` publication is unfinished; see `fetch::publish_with`.
+pub const MARKER_PATH: &str = "data/.snapshot-publish-incomplete";
 
 pub fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -244,7 +246,19 @@ pub fn parse_items(v: &Value) -> Result<Vec<RawItem>, String> {
         .collect()
 }
 
+/// Fails while an interrupted or failed-rollback publication has left the input set unverified.
+pub fn ensure_publication_complete(root: &Path) -> Result<(), String> {
+    if root.join(MARKER_PATH).exists() {
+        return Err(format!(
+            "{MARKER_PATH} exists: an earlier `snapshots fetch` did not finish publishing, so the inputs \
+             may be a mix of old and new captures; run `cargo xtask snapshots recover` to restore the previous inputs"
+        ));
+    }
+    Ok(())
+}
+
 pub fn load(root: &Path) -> Result<Inputs, String> {
+    ensure_publication_complete(root)?;
     let hero_stats = match read_json(root, HERO_STATS_PATH)? {
         Value::Array(rows) => rows,
         _ => return Err(format!("{HERO_STATS_PATH}: expected an array")),

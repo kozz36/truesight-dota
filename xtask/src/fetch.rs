@@ -262,12 +262,16 @@ fn sibling(target: &Path, suffix: &str) -> PathBuf {
 /// Replaces the published inputs with a completed capture, rolling back on failure.
 ///
 /// Every file is first written next to its target as `<name>.fetch-tmp`, and each existing target is
-/// copied to `<name>.fetch-bak`. Only then are the temps renamed over the targets (metadata last).
-/// If any step fails, the files already replaced are restored from their backups (or removed when
-/// they did not exist before), all temps and backups are deleted, and the original error is
-/// returned together with any rollback error. Backups are deleted only after every rename
-/// succeeded. The only remaining window is a crash or kill between renames, which can leave a mix
-/// plus `.fetch-bak` files from which the previous set can be restored by hand.
+/// copied to `<name>.fetch-bak`. Then a marker (`inputs::MARKER_PATH`, listing the targets) is
+/// written, the temps are renamed over the targets (metadata last) and, once every rename
+/// succeeded, the marker and the backups are removed. `generate` and `check` reject the input set
+/// while the marker exists.
+///
+/// If a rename fails, the files already replaced are restored from their backups (or removed when
+/// they did not exist before). When every restore worked, temps, backups and marker are removed
+/// and the original error is returned. When a restore fails, the marker and that file's backup are
+/// kept, so the failure is durable and `recover` can finish the job. A process killed mid-publish
+/// leaves the same evidence behind.
 pub fn publish(root: &Path, files: &[(&'static str, String)]) -> Result<(), String> {
     publish_with(&StdFs, root, files)
 }
@@ -284,6 +288,8 @@ pub fn publish_with(
         bak: PathBuf,
         had_previous: bool,
     }
+    crate::inputs::ensure_publication_complete(root)?;
+    let marker = root.join(crate::inputs::MARKER_PATH);
     let slots: Vec<Slot> = files
         .iter()
         .map(|(rel, _)| {
@@ -316,25 +322,118 @@ pub fn publish_with(
             return Err(format!("{}: backup failed: {e}", slot.rel));
         }
     }
+    let listing: String = slots
+        .iter()
+        .map(|slot| {
+            let state = if slot.had_previous { "existed" } else { "new" };
+            format!("{} {state}\n", slot.rel)
+        })
+        .collect();
+    if let Err(e) = fs.write(&marker, &listing) {
+        cleanup();
+        let _ = fs.remove(&marker);
+        return Err(format!("{}: {e}", crate::inputs::MARKER_PATH));
+    }
     for (index, slot) in slots.iter().enumerate() {
         let Err(error) = fs.rename(&slot.tmp, &slot.target) else {
             continue;
         };
         let mut message = format!("{}: {error}", slot.rel);
+        let mut restore_failed = false;
         for done in &slots[..index] {
             let restored = if done.had_previous {
                 fs.rename(&done.bak, &done.target)
             } else {
                 fs.remove(&done.target)
             };
-            if let Err(e) = restored {
-                message.push_str(&format!("; rollback of {} failed: {e}", done.rel));
+            match restored {
+                Ok(()) => {
+                    let _ = fs.remove(&done.bak);
+                }
+                Err(e) => {
+                    restore_failed = true;
+                    message.push_str(&format!("; rollback of {} failed: {e}", done.rel));
+                }
             }
         }
-        cleanup();
+        for slot in &slots {
+            let _ = fs.remove(&slot.tmp);
+        }
+        if restore_failed {
+            message.push_str(&format!(
+                "; {} and the remaining .fetch-bak files were kept, run `cargo xtask snapshots recover`",
+                crate::inputs::MARKER_PATH
+            ));
+        } else {
+            for slot in &slots {
+                let _ = fs.remove(&slot.bak);
+            }
+            if let Err(e) = fs.remove(&marker) {
+                message.push_str(&format!(
+                    "; could not remove {}: {e}",
+                    crate::inputs::MARKER_PATH
+                ));
+            }
+        }
         return Err(message);
     }
-    cleanup();
+    fs.remove(&marker)
+        .map_err(|e| format!("{}: {e}", crate::inputs::MARKER_PATH))?;
+    for slot in &slots {
+        let _ = fs.remove(&slot.bak);
+    }
+    Ok(())
+}
+
+/// `snapshots recover`: finishes or undoes an unfinished publication.
+///
+/// Reads the marker, restores every file that `existed` from its `.fetch-bak` (a missing backup
+/// means that file was already restored), deletes files that were `new`, removes temps and backups,
+/// and removes the marker last. Without a marker it does nothing, and running it twice is harmless.
+pub fn recover(root: &Path) -> Result<(), String> {
+    recover_with(&StdFs, root)
+}
+
+pub fn recover_with(fs: &dyn Fs, root: &Path) -> Result<(), String> {
+    let marker = root.join(crate::inputs::MARKER_PATH);
+    if !marker.is_file() {
+        println!("no unfinished publication to recover");
+        return Ok(());
+    }
+    let listing = std::fs::read_to_string(&marker)
+        .map_err(|e| format!("{}: {e}", crate::inputs::MARKER_PATH))?;
+    let known = [
+        crate::inputs::HERO_STATS_PATH,
+        crate::inputs::MATCHUPS_PATH,
+        crate::inputs::ITEMS_PATH,
+        crate::inputs::META_PATH,
+    ];
+    for line in listing.lines() {
+        let (rel, state) = line.rsplit_once(' ').unwrap_or((line, ""));
+        if !known.contains(&rel) || !matches!(state, "existed" | "new") {
+            return Err(format!(
+                "{}: unrecognised line {line:?}",
+                crate::inputs::MARKER_PATH
+            ));
+        }
+        let target = root.join(rel);
+        let bak = sibling(&target, ".fetch-bak");
+        if state == "existed" && bak.is_file() {
+            fs.rename(&bak, &target)
+                .map_err(|e| format!("{rel}: restoring the backup failed: {e}"))?;
+        } else if state == "new" && target.exists() {
+            fs.remove(&target).map_err(|e| format!("{rel}: {e}"))?;
+        }
+        for leftover in [sibling(&target, ".fetch-tmp"), bak] {
+            if leftover.exists() {
+                fs.remove(&leftover)
+                    .map_err(|e| format!("{}: {e}", leftover.display()))?;
+            }
+        }
+    }
+    fs.remove(&marker)
+        .map_err(|e| format!("{}: {e}", crate::inputs::MARKER_PATH))?;
+    println!("restored the previous inputs");
     Ok(())
 }
 

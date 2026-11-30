@@ -24,6 +24,8 @@ commands:
   generate   regenerate the embedded .rs tables from the committed inputs
   check      fail when the committed .rs tables differ from what `generate` would write
   all        fetch, then generate
+  recover    restore the previous inputs after an interrupted or failed `fetch` publication
+             (while data/.snapshot-publish-incomplete exists, generate and check refuse to run)
 
 options:
   --root <dir>      repository root (default: the workspace root)
@@ -81,6 +83,7 @@ fn run(opts: &Options) -> Result<(), String> {
             opts.delay_ms,
             opts.raw_dir.as_deref(),
         ),
+        "recover" => fetch::recover(&opts.root),
         "generate" => generate::write_all(&opts.root),
         "check" => generate::check_all(&opts.root),
         "all" => {
