@@ -68,6 +68,11 @@ pub struct AppSession {
     pub manually_dismissed: Vec<HeroId>,
     pub local_player_hero: Option<HeroId>,
     pub local_player_hero_from_gsi: bool,
+    /// Allied slot whose GSI-confirmed local hero was manually replaced (for example by `PICK`).
+    /// The comfort anchor belongs to that slot, so it stays there while the GSI hero is off the
+    /// board, even if the slot is later emptied by a swap. Cleared on reset, faction flip, clearing
+    /// that occupied slot, a new GSI hero, or when GSI returns.
+    replaced_anchor_slot: Option<usize>,
     /// Optional allied hero explicitly clicked/selected for browsing item builds without altering local-player identity.
     pub build_view_hero: Option<HeroId>,
     pub sync_in_flight: bool,
@@ -236,6 +241,7 @@ impl AppSession {
             manually_dismissed: Vec::new(),
             local_player_hero: None,
             local_player_hero_from_gsi: false,
+            replaced_anchor_slot: None,
             build_view_hero: None,
             sync_in_flight: false,
             pending_item_build_refresh: false,
@@ -725,6 +731,7 @@ impl AppSession {
         self.manually_dismissed.clear();
         self.local_player_hero = None;
         self.local_player_hero_from_gsi = false;
+        self.replaced_anchor_slot = None;
         self.build_view_hero = None;
         self.pending_item_build_refresh = false;
         self.vision_reset_pending = true;
@@ -759,17 +766,30 @@ impl AppSession {
         }
     }
 
+    /// Keeps the draft aligned with the local player's allied slot.
+    ///
+    /// The inspected slot (`target_role`) follows the local player's hero. The comfort anchor
+    /// (`comfort_slot`) is set only for a GSI-confirmed local player on an allied slot and is
+    /// `None` otherwise, so manual simulations stay team-only. When that hero was manually
+    /// replaced, the anchor stays on its slot (`replaced_anchor_slot`) so `PICK` reproduces the
+    /// recommendation's projection. The anchor stays on that slot even while it is empty (an
+    /// empty anchored slot contributes zero comfort to the headline).
     fn sync_local_player_target_role(&mut self) {
-        let Some(local_id) = self.local_player_hero else {
-            return;
+        let slot = self.local_player_hero.and_then(|local_id| {
+            self.draft
+                .allies
+                .iter()
+                .position(|p| p.map(|d| d.hero_id) == Some(local_id))
+        });
+        if slot.is_some() {
+            self.replaced_anchor_slot = None;
+        }
+        self.draft.comfort_slot = if self.local_player_hero_from_gsi {
+            slot.or(self.replaced_anchor_slot)
+        } else {
+            None
         };
-        if let Some(slot) = self
-            .draft
-            .allies
-            .iter()
-            .position(|p| p.map(|d| d.hero_id) == Some(local_id))
-            && let Some(role) = Role::ALL.get(slot).copied()
-        {
+        if let Some(role) = slot.and_then(|s| Role::ALL.get(s).copied()) {
             self.draft.target_role = role;
         }
     }
@@ -901,6 +921,8 @@ impl AppSession {
         if side == Side::Allies && replaced_hero.is_some() {
             if !self.local_player_hero_from_gsi && self.local_player_hero == replaced_hero {
                 self.local_player_hero = Some(hero_id);
+            } else if self.local_player_hero_from_gsi && self.local_player_hero == replaced_hero {
+                self.replaced_anchor_slot = Some(slot);
             }
             if self.build_view_hero == replaced_hero {
                 self.build_view_hero = Some(hero_id);
@@ -928,11 +950,15 @@ impl AppSession {
                     self.local_player_hero = None;
                     self.local_player_hero_from_gsi = false;
                 }
+                if self.replaced_anchor_slot == Some(slot) {
+                    self.replaced_anchor_slot = None;
+                }
                 if self.build_view_hero == Some(pick.hero_id) {
                     self.build_view_hero = None;
                 }
             }
         }
+        self.sync_local_player_target_role();
         self.sync_target_item_heroes_to_cache();
         self.refresh_item_build_if_hero_changed(prev_active_hero);
     }
@@ -1256,6 +1282,7 @@ impl AppSession {
         }
         let prev_active = self.active_build_hero();
         self.draft.ally_faction = faction;
+        self.replaced_anchor_slot = None;
         std::mem::swap(&mut self.draft.allies, &mut self.draft.enemies);
         std::mem::swap(&mut self.ally_locked_slots, &mut self.enemy_locked_slots);
         self.vision_slots.swap(0, 1);
@@ -1294,6 +1321,7 @@ impl AppSession {
             bans: self.draft.bans,
             bracket: self.draft.bracket,
             target_role: enemy_role,
+            comfort_slot: None,
         };
         enemy_draft.target_role = enemy_role;
         let mut enemy_weights = self.weights;
@@ -1357,6 +1385,7 @@ impl AppSession {
         self.local_player_hero = Some(id);
         self.local_player_hero_from_gsi = true;
         if hero_changed {
+            self.replaced_anchor_slot = None;
             self.invalidate_inventory_on_identity_change(id);
             self.build_view_hero = None;
         }

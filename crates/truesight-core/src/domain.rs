@@ -191,7 +191,13 @@ pub struct DraftState {
     pub enemies: [Option<DraftPick>; TEAM_SIZE],
     pub bans: [Option<HeroId>; 16],
     pub bracket: Bracket,
+    /// Inspected / suggestion slot: where `recommend_heroes` places candidates.
+    /// It never influences personal comfort; see `comfort_slot`.
     pub target_role: Role,
+    /// Allied slot index (`0..TEAM_SIZE`) of the confirmed local player, the only slot whose
+    /// hero contributes personal comfort to the win probability. `None` means a team-only
+    /// evaluation (manual drafting without a GSI-confirmed local player).
+    pub comfort_slot: Option<usize>,
     pub ally_faction: Faction,
 }
 
@@ -203,6 +209,7 @@ impl Default for DraftState {
             bans: [None; 16],
             bracket: Bracket::Legend,
             target_role: Role::Carry,
+            comfort_slot: None,
             ally_faction: Faction::Radiant,
         }
     }
@@ -263,6 +270,7 @@ impl DraftState {
         self.allies = [None; TEAM_SIZE];
         self.enemies = [None; TEAM_SIZE];
         self.bans = [None; 16];
+        self.comfort_slot = None;
     }
 }
 
