@@ -25,7 +25,8 @@ commands:
   check      fail when the committed .rs tables differ from what `generate` would write
   all        fetch, then generate
   recover    restore the previous inputs after an interrupted or failed `fetch` publication
-             (while data/.snapshot-publish-incomplete exists, generate and check refuse to run)
+             (while data/.snapshot-publish-incomplete exists, generate and check refuse to run;
+             never run it while a fetch is still publishing)
 
 options:
   --root <dir>      repository root (default: the workspace root)

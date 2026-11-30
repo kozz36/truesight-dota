@@ -229,6 +229,8 @@ pub fn capture(source: &dyn Source, fetched: &str) -> Result<Capture, String> {
 
 /// The file operations `publish` needs, injectable so tests can fail one deterministically.
 pub trait Fs {
+    /// Creates `path` atomically and fails with `AlreadyExists` when it is already there.
+    fn create_new(&self, path: &Path, text: &str) -> std::io::Result<()>;
     fn write(&self, path: &Path, text: &str) -> std::io::Result<()>;
     fn copy(&self, from: &Path, to: &Path) -> std::io::Result<()>;
     fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()>;
@@ -239,6 +241,14 @@ pub trait Fs {
 pub struct StdFs;
 
 impl Fs for StdFs {
+    fn create_new(&self, path: &Path, text: &str) -> std::io::Result<()> {
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)?;
+        file.write_all(text.as_bytes())
+    }
     fn write(&self, path: &Path, text: &str) -> std::io::Result<()> {
         fs::write(path, text)
     }
@@ -261,17 +271,20 @@ fn sibling(target: &Path, suffix: &str) -> PathBuf {
 
 /// Replaces the published inputs with a completed capture, rolling back on failure.
 ///
-/// Every file is first written next to its target as `<name>.fetch-tmp`, and each existing target is
-/// copied to `<name>.fetch-bak`. Then a marker (`inputs::MARKER_PATH`, listing the targets) is
-/// written, the temps are renamed over the targets (metadata last) and, once every rename
-/// succeeded, the marker and the backups are removed. `generate` and `check` reject the input set
-/// while the marker exists.
+/// The marker (`inputs::MARKER_PATH`) is the publication lock: it is created atomically
+/// (`create_new`) as the very first file system action, before any shared staging path is touched.
+/// A publisher that finds it already there returns an error and changes nothing, so two publishers
+/// can never share `.fetch-tmp` or `.fetch-bak` files. The owner records its pid and start time,
+/// writes every file next to its target as `<name>.fetch-tmp`, copies each existing target to
+/// `<name>.fetch-bak`, lists the targets in the marker, renames the temps over the targets
+/// (metadata last) and, once every rename succeeded, removes the backups and then the marker.
+/// `generate` and `check` reject the input set while the marker exists.
 ///
 /// If a rename fails, the files already replaced are restored from their backups (or removed when
 /// they did not exist before). When every restore worked, temps, backups and marker are removed
 /// and the original error is returned. When a restore fails, the marker and that file's backup are
 /// kept, so the failure is durable and `recover` can finish the job. A process killed mid-publish
-/// leaves the same evidence behind.
+/// leaves the same evidence behind. Only the owner removes the marker it created.
 pub fn publish(root: &Path, files: &[(&'static str, String)]) -> Result<(), String> {
     publish_with(&StdFs, root, files)
 }
@@ -288,8 +301,23 @@ pub fn publish_with(
         bak: PathBuf,
         had_previous: bool,
     }
-    crate::inputs::ensure_publication_complete(root)?;
     let marker = root.join(crate::inputs::MARKER_PATH);
+    let started = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let owner = format!("owner pid={} started={started}\n", std::process::id());
+    if let Err(e) = fs.create_new(&marker, &owner) {
+        return Err(if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!(
+                "{} exists: another publication is in progress or an earlier one did not finish; \
+                 if no `snapshots fetch` is running, run `cargo xtask snapshots recover`",
+                crate::inputs::MARKER_PATH
+            )
+        } else {
+            format!("{}: {e}", crate::inputs::MARKER_PATH)
+        });
+    }
+    // From here on this call owns the marker and the staging paths.
     let slots: Vec<Slot> = files
         .iter()
         .map(|(rel, _)| {
@@ -313,12 +341,14 @@ pub fn publish_with(
     for (slot, (_, text)) in slots.iter().zip(files) {
         if let Err(e) = fs.write(&slot.tmp, text) {
             cleanup();
+            let _ = fs.remove(&marker);
             return Err(format!("{}: {e}", slot.rel));
         }
     }
     for slot in slots.iter().filter(|slot| slot.had_previous) {
         if let Err(e) = fs.copy(&slot.target, &slot.bak) {
             cleanup();
+            let _ = fs.remove(&marker);
             return Err(format!("{}: backup failed: {e}", slot.rel));
         }
     }
@@ -329,7 +359,7 @@ pub fn publish_with(
             format!("{} {state}\n", slot.rel)
         })
         .collect();
-    if let Err(e) = fs.write(&marker, &listing) {
+    if let Err(e) = fs.write(&marker, &(owner + &listing)) {
         cleanup();
         let _ = fs.remove(&marker);
         return Err(format!("{}: {e}", crate::inputs::MARKER_PATH));
@@ -377,12 +407,11 @@ pub fn publish_with(
         }
         return Err(message);
     }
-    fs.remove(&marker)
-        .map_err(|e| format!("{}: {e}", crate::inputs::MARKER_PATH))?;
     for slot in &slots {
         let _ = fs.remove(&slot.bak);
     }
-    Ok(())
+    fs.remove(&marker)
+        .map_err(|e| format!("{}: {e}", crate::inputs::MARKER_PATH))
 }
 
 /// `snapshots recover`: finishes or undoes an unfinished publication.
@@ -390,6 +419,7 @@ pub fn publish_with(
 /// Reads the marker, restores every file that `existed` from its `.fetch-bak` (a missing backup
 /// means that file was already restored), deletes files that were `new`, removes temps and backups,
 /// and removes the marker last. Without a marker it does nothing, and running it twice is harmless.
+/// Never run it while a `snapshots fetch` is publishing: it would remove that publisher's lock.
 pub fn recover(root: &Path) -> Result<(), String> {
     recover_with(&StdFs, root)
 }
@@ -408,7 +438,8 @@ pub fn recover_with(fs: &dyn Fs, root: &Path) -> Result<(), String> {
         crate::inputs::ITEMS_PATH,
         crate::inputs::META_PATH,
     ];
-    for line in listing.lines() {
+    let mut listed = Vec::new();
+    for line in listing.lines().filter(|l| !l.starts_with("owner ")) {
         let (rel, state) = line.rsplit_once(' ').unwrap_or((line, ""));
         if !known.contains(&rel) || !matches!(state, "existed" | "new") {
             return Err(format!(
@@ -416,6 +447,7 @@ pub fn recover_with(fs: &dyn Fs, root: &Path) -> Result<(), String> {
                 crate::inputs::MARKER_PATH
             ));
         }
+        listed.push(rel);
         let target = root.join(rel);
         let bak = sibling(&target, ".fetch-bak");
         if state == "existed" && bak.is_file() {
@@ -425,6 +457,19 @@ pub fn recover_with(fs: &dyn Fs, root: &Path) -> Result<(), String> {
             fs.remove(&target).map_err(|e| format!("{rel}: {e}"))?;
         }
         for leftover in [sibling(&target, ".fetch-tmp"), bak] {
+            if leftover.exists() {
+                fs.remove(&leftover)
+                    .map_err(|e| format!("{}: {e}", leftover.display()))?;
+            }
+        }
+    }
+    // A publisher stopped before listing its targets never replaced anything: drop its staging files.
+    for rel in known.iter().filter(|rel| !listed.contains(rel)) {
+        let target = root.join(rel);
+        for leftover in [
+            sibling(&target, ".fetch-tmp"),
+            sibling(&target, ".fetch-bak"),
+        ] {
             if leftover.exists() {
                 fs.remove(&leftover)
                     .map_err(|e| format!("{}: {e}", leftover.display()))?;

@@ -611,6 +611,9 @@ struct FailingRename {
 }
 
 impl crate::fetch::Fs for FailingRename {
+    fn create_new(&self, path: &std::path::Path, text: &str) -> std::io::Result<()> {
+        crate::fetch::StdFs.create_new(path, text)
+    }
     fn write(&self, path: &std::path::Path, text: &str) -> std::io::Result<()> {
         std::fs::write(path, text)
     }
@@ -725,6 +728,10 @@ impl FaultyFs {
 }
 
 impl crate::fetch::Fs for FaultyFs {
+    fn create_new(&self, path: &std::path::Path, text: &str) -> std::io::Result<()> {
+        self.alive()?;
+        crate::fetch::StdFs.create_new(path, text)
+    }
     fn write(&self, path: &std::path::Path, text: &str) -> std::io::Result<()> {
         self.alive()?;
         std::fs::write(path, text)
@@ -842,4 +849,92 @@ fn failed_rollback_keeps_the_marker_and_the_backup_needed_for_recovery() {
     assert_eq!(snapshot_of(&root), before);
     assert_no_staging_files(&root);
     crate::generate::check_all(&root).expect("check passes after recovery");
+}
+
+/// Pauses publisher A right before it stages its first temp file, i.e. after any lock it holds.
+struct PausingFs {
+    paused: std::sync::mpsc::Sender<()>,
+    resume: std::sync::mpsc::Receiver<()>,
+    armed: std::cell::Cell<bool>,
+}
+
+impl crate::fetch::Fs for PausingFs {
+    fn create_new(&self, path: &std::path::Path, text: &str) -> std::io::Result<()> {
+        crate::fetch::StdFs.create_new(path, text)
+    }
+    fn write(&self, path: &std::path::Path, text: &str) -> std::io::Result<()> {
+        if self.armed.replace(false) {
+            self.paused.send(()).unwrap();
+            self.resume.recv().unwrap();
+        }
+        std::fs::write(path, text)
+    }
+    fn copy(&self, from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        std::fs::copy(from, to).map(|_| ())
+    }
+    fn rename(&self, from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        std::fs::rename(from, to)
+    }
+    fn remove(&self, path: &std::path::Path) -> std::io::Result<()> {
+        std::fs::remove_file(path)
+    }
+}
+
+/// Every file under the fixture's two input directories, with its bytes.
+fn dir_state(root: &std::path::Path) -> BTreeMap<String, Vec<u8>> {
+    let mut state = BTreeMap::new();
+    for dir in ["data", "xtask/data"] {
+        for entry in std::fs::read_dir(root.join(dir)).unwrap() {
+            let path = entry.unwrap().path();
+            state.insert(path.display().to_string(), std::fs::read(&path).unwrap());
+        }
+    }
+    state
+}
+
+#[test]
+fn second_publisher_cannot_touch_the_first_publishers_staging_or_recovery_state() {
+    let root = committed_fixture("concurrent");
+    let capture = crate::fetch::capture(&FakeSource { failing: None }, "2026-11-29").unwrap();
+    let expected = capture.files.clone();
+    let (paused_tx, paused_rx) = std::sync::mpsc::channel();
+    let (resume_tx, resume_rx) = std::sync::mpsc::channel();
+    let a_root = root.clone();
+    let publisher_a = std::thread::spawn(move || {
+        let fs = PausingFs {
+            paused: paused_tx,
+            resume: resume_rx,
+            armed: std::cell::Cell::new(true),
+        };
+        crate::fetch::publish_with(&fs, &a_root, &capture.files)
+    });
+    paused_rx.recv().unwrap();
+
+    let before = dir_state(&root);
+    let b_files = staged_files();
+    let error = crate::fetch::publish(&root, &b_files).expect_err("B must not publish");
+    assert!(error.contains("in progress"), "{error}");
+    assert_eq!(dir_state(&root), before, "B must not touch A's state");
+
+    resume_tx.send(()).unwrap();
+    publisher_a.join().unwrap().expect("A completes");
+    for (rel, text) in &expected {
+        assert_eq!(&std::fs::read_to_string(root.join(rel)).unwrap(), text);
+    }
+    assert_no_staging_files(&root);
+    crate::inputs::load(&root).expect("inputs load after A's publication");
+}
+
+#[test]
+fn existing_marker_makes_publish_fail_without_staging_anything() {
+    let root = committed_fixture("marker-exists");
+    std::fs::write(
+        root.join(crate::inputs::MARKER_PATH),
+        "owner pid=1 started=0\n",
+    )
+    .unwrap();
+    let before = dir_state(&root);
+    let error = crate::fetch::publish(&root, &staged_files()).unwrap_err();
+    assert!(error.contains("snapshots recover"), "{error}");
+    assert_eq!(dir_state(&root), before);
 }
