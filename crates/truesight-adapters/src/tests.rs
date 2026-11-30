@@ -10047,3 +10047,98 @@ fn build_x11_import_args_owned(wid: &str) -> Vec<String> {
         .map(|s| (*s).to_string())
         .collect()
 }
+
+#[test]
+fn item_catalog_lookups_are_borrowed_not_materialized_per_call() {
+    use crate::item_repo::SeededItemMetaRepository;
+    use truesight_core::domain::{ItemCatalogEntry, ItemId};
+    use truesight_core::ports::ItemMetaRepository;
+
+    let mut repo = SeededItemMetaRepository::new();
+    let embedded_id = ItemId(31);
+    let first: &ItemCatalogEntry = repo.item_catalog(embedded_id).expect("Cloak is embedded");
+    let second: &ItemCatalogEntry = repo.item_catalog(embedded_id).expect("Cloak is embedded");
+    assert!(
+        std::ptr::eq(first, second),
+        "embedded lookups must return the same materialized entry"
+    );
+    assert_eq!(first.id, embedded_id);
+
+    let override_entry = ItemCatalogEntry {
+        id: embedded_id,
+        slug: "cloak_override".into(),
+        display_name: "Cloak Override".into(),
+        cost: 1,
+        components: vec![],
+        is_recipe: false,
+        is_consumable_drop: false,
+    };
+    repo.set_custom_catalog(vec![override_entry.clone()]);
+    let custom_a: &ItemCatalogEntry = repo.item_catalog(embedded_id).expect("override present");
+    let custom_b: &ItemCatalogEntry = repo.item_catalog(embedded_id).expect("override present");
+    assert!(
+        std::ptr::eq(custom_a, custom_b),
+        "custom lookups must return the same stored entry"
+    );
+    assert_eq!(
+        *custom_a, override_entry,
+        "custom override wins over embedded"
+    );
+}
+
+#[test]
+fn item_catalog_index_follows_custom_catalog_replacement() {
+    use crate::item_repo::SeededItemMetaRepository;
+    use truesight_core::domain::{ItemCatalogEntry, ItemId};
+    use truesight_core::ports::ItemMetaRepository;
+
+    let entry = |id: u16, slug: &str, cost: u32| ItemCatalogEntry {
+        id: ItemId(id),
+        slug: slug.into(),
+        display_name: slug.to_uppercase(),
+        cost,
+        components: vec![],
+        is_recipe: false,
+        is_consumable_drop: false,
+    };
+    let embedded_cloak_cost = SeededItemMetaRepository::new()
+        .item_catalog(ItemId(31))
+        .expect("Cloak is embedded")
+        .cost;
+
+    let mut repo = SeededItemMetaRepository::new();
+    repo.set_custom_catalog(vec![
+        entry(31, "first_cloak", 7),
+        entry(9001, "first_only", 9),
+    ]);
+    assert_eq!(repo.item_catalog(ItemId(31)).map(|e| e.cost), Some(7));
+    assert_eq!(repo.item_catalog(ItemId(9001)).map(|e| e.cost), Some(9));
+    assert_eq!(
+        repo.item_by_slug("item_First_Only").map(|e| e.id),
+        Some(ItemId(9001))
+    );
+
+    // Replacing the catalog must drop every entry of the previous one from both indexes.
+    repo.set_custom_catalog(vec![entry(9002, "second_only", 11)]);
+    assert_eq!(repo.custom_catalog().len(), 1);
+    assert_eq!(repo.item_catalog(ItemId(9001)), None);
+    assert_eq!(repo.item_by_slug("first_only"), None);
+    assert_eq!(
+        repo.item_catalog(ItemId(31)).map(|e| e.cost),
+        Some(embedded_cloak_cost),
+        "override removal must fall back to the embedded entry"
+    );
+    assert_eq!(repo.item_catalog(ItemId(9002)).map(|e| e.cost), Some(11));
+    assert_eq!(
+        repo.item_by_slug(" second_only ").map(|e| e.id),
+        Some(ItemId(9002))
+    );
+
+    // Embedded slug lookups stay case-insensitive and `item_`-prefix tolerant.
+    assert_eq!(
+        repo.item_by_slug("item_BLINK").map(|e| e.id),
+        Some(ItemId(1))
+    );
+    assert_eq!(repo.item_by_slug("item_"), None);
+    assert_eq!(repo.item_by_slug("not_an_item"), None);
+}

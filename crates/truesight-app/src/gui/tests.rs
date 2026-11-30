@@ -1798,7 +1798,7 @@ fn gui_overlay_keeps_next_badge_visible_for_fifth_step() {
     let fifth_item_name = session
         .item_repo
         .item_catalog(build_with_fifth_next.steps[4].item_id)
-        .map(|e| e.display_name)
+        .map(|e| e.display_name.clone())
         .unwrap();
 
     let fifth_timing = format!(
@@ -3882,8 +3882,9 @@ fn build_bar_and_overlay_label_blessing_upgrade_and_highlight_child_when_scepter
         ("UPG READY · Aghanim's Blessing".to_string(), true)
     );
 
-    let make_repo = || SeededItemMetaRepository {
-        custom_catalog: vec![
+    let make_repo = || {
+        let mut repo = SeededItemMetaRepository::new();
+        repo.set_custom_catalog(vec![
             ItemCatalogEntry {
                 id: ItemId(214),
                 slug: "tranquil_boots".into(),
@@ -3920,8 +3921,8 @@ fn build_bar_and_overlay_label_blessing_upgrade_and_highlight_child_when_scepter
                 is_recipe: false,
                 is_consumable_drop: false,
             },
-        ],
-        custom_hero_stats: vec![(
+        ]);
+        repo.custom_hero_stats = vec![(
             HeroId(5),
             None,
             None,
@@ -3955,8 +3956,8 @@ fn build_bar_and_overlay_label_blessing_upgrade_and_highlight_child_when_scepter
                     win_count: 500,
                 },
             ],
-        )],
-        ..Default::default()
+        )];
+        repo
     };
 
     let render_texts = |owned_scepter: bool| {
@@ -4052,8 +4053,9 @@ fn direct_upgrade_chip_in_build_bar_and_overlay_is_informational_and_preserves_o
     let mut session = AppSession::new().unwrap();
     assert!(execute_command(&mut session, "ally 5 crystal maiden").unwrap());
     session.local_player_hero = Some(HeroId(5));
-    session.item_repo = SeededItemMetaRepository {
-        custom_catalog: vec![
+    session.item_repo = {
+        let mut repo = SeededItemMetaRepository::new();
+        repo.set_custom_catalog(vec![
             ItemCatalogEntry {
                 id: ItemId(214),
                 slug: "tranquil_boots".into(),
@@ -4099,8 +4101,8 @@ fn direct_upgrade_chip_in_build_bar_and_overlay_is_informational_and_preserves_o
                 is_recipe: false,
                 is_consumable_drop: false,
             },
-        ],
-        custom_hero_stats: vec![(
+        ]);
+        repo.custom_hero_stats = vec![(
             HeroId(5),
             None,
             None,
@@ -4141,8 +4143,8 @@ fn direct_upgrade_chip_in_build_bar_and_overlay_is_informational_and_preserves_o
                     win_count: 500,
                 },
             ],
-        )],
-        ..Default::default()
+        )];
+        repo
     };
     session.apply_event(DraftEvent::InventoryUpdated {
         hero_slug: Some("npc_dota_hero_crystal_maiden".into()),
@@ -5731,8 +5733,9 @@ fn build_bar_and_overlay_clear_upg_ready_after_prerequisite_is_upgraded() {
     assert!(execute_command(&mut session, "ally 3 axe").unwrap());
     session.local_player_hero = Some(HeroId(2));
     session.owned_items_owner = Some(HeroId(2));
-    session.item_repo = SeededItemMetaRepository {
-        custom_catalog: vec![
+    session.item_repo = {
+        let mut repo = SeededItemMetaRepository::new();
+        repo.set_custom_catalog(vec![
             ItemCatalogEntry {
                 id: ItemId(127),
                 slug: "blade_mail".into(),
@@ -5778,8 +5781,8 @@ fn build_bar_and_overlay_clear_upg_ready_after_prerequisite_is_upgraded() {
                 is_recipe: false,
                 is_consumable_drop: false,
             },
-        ],
-        custom_hero_stats: vec![(
+        ]);
+        repo.custom_hero_stats = vec![(
             HeroId(2),
             None,
             None,
@@ -5820,8 +5823,8 @@ fn build_bar_and_overlay_clear_upg_ready_after_prerequisite_is_upgraded() {
                     win_count: 680,
                 },
             ],
-        )],
-        ..Default::default()
+        )];
+        repo
     };
     // Hero upgraded Blink Dagger (1) into Overwhelming Blink (600) while owning Blade Mail (127);
     // Swift Blink (603) attaches as a sibling direct-upgrade variant beneath Blink Dagger.

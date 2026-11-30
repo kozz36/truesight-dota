@@ -3224,7 +3224,8 @@ fn session_transitions_to_post_draft_build_ticks_owned_items_and_swaps_variants(
         .item_repo
         .item_catalog(first_step.item_id)
         .expect("step item must exist in catalog")
-        .slug;
+        .slug
+        .clone();
 
     // InventoryUpdated populates owned_items and advances next_unowned_index.
     session.apply_event(DraftEvent::InventoryUpdated {
@@ -3428,7 +3429,8 @@ fn variant_selection_persists_across_step_reorder_by_original_item_id() {
             .item_repo
             .item_catalog(item_id)
             .expect("earlier item must exist in catalog")
-            .slug;
+            .slug
+            .clone();
         owned_slugs.push(format!("item_{slug}"));
     }
 
@@ -4932,7 +4934,8 @@ fn gsi_queue_coalescing_and_overflow_never_assign_previous_hero_inventory_to_nex
         .item_repo
         .item_catalog(nyx_step0_id)
         .expect("Nyx step0 item must exist in catalog")
-        .slug;
+        .slug
+        .clone();
     let nyx_with_own_item = format!(
         r#"{{
             "map": {{ "game_state": "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS", "clock_time": 605 }},
@@ -5220,8 +5223,9 @@ fn select_build_variant_for_direct_upgrade_preserves_owned_scepter_and_next_poin
     let mut session = AppSession::new().unwrap();
     assert!(execute_command(&mut session, "ally 5 crystal maiden").unwrap());
     session.local_player_hero = Some(HeroId(5));
-    session.item_repo = SeededItemMetaRepository {
-        custom_catalog: vec![
+    session.item_repo = {
+        let mut repo = SeededItemMetaRepository::new();
+        repo.set_custom_catalog(vec![
             ItemCatalogEntry {
                 id: ItemId(214),
                 slug: "tranquil_boots".into(),
@@ -5267,8 +5271,8 @@ fn select_build_variant_for_direct_upgrade_preserves_owned_scepter_and_next_poin
                 is_recipe: false,
                 is_consumable_drop: false,
             },
-        ],
-        custom_hero_stats: vec![(
+        ]);
+        repo.custom_hero_stats = vec![(
             HeroId(5),
             None,
             None,
@@ -5309,8 +5313,8 @@ fn select_build_variant_for_direct_upgrade_preserves_owned_scepter_and_next_poin
                     win_count: 500,
                 },
             ],
-        )],
-        ..Default::default()
+        )];
+        repo
     };
 
     session.apply_event(DraftEvent::InventoryUpdated {

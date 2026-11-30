@@ -766,8 +766,8 @@ impl crate::ports::ItemMetaRepository for MockItemRepo {
     fn item_catalog(
         &self,
         item_id: crate::domain::ItemId,
-    ) -> Option<crate::domain::ItemCatalogEntry> {
-        self.catalog.iter().find(|e| e.id == item_id).cloned()
+    ) -> Option<&crate::domain::ItemCatalogEntry> {
+        self.catalog.iter().find(|e| e.id == item_id)
     }
 
     fn hero_item_stats(

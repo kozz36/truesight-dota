@@ -500,8 +500,7 @@ pub fn recommend_item_build(
         let eps = variant_epsilon(cand.step.phase);
         let cand_components = repo
             .item_catalog(cand.step.item_id)
-            .map(|e| e.components)
-            .unwrap_or_default();
+            .map_or(&[][..], |e| e.components.as_slice());
 
         let direct_parent_idx = steps.iter().enumerate().find_map(|(i, step)| {
             (step.phase == cand.step.phase
