@@ -5890,7 +5890,8 @@ fn comfort_anchor_follows_gsi_hero_across_swaps_faction_flip_and_manual_replace(
     session.set_ally_faction(session.draft.ally_faction.opposite());
     assert_eq!(session.draft.comfort_slot, None);
 
-    // Manually replacing the GSI hero's slot drops the anchor.
+    // Manually replacing the GSI hero keeps the anchor on that slot (PICK parity); clearing
+    // the slot drops it.
     let mut replaced = AppSession::new().unwrap();
     replaced.apply_event(DraftEvent::LocalPlayerHeroDetected {
         hero_slug: "npc_dota_hero_night_stalker".into(),
@@ -5900,5 +5901,43 @@ fn comfort_anchor_follows_gsi_hero_across_swaps_faction_flip_and_manual_replace(
         .comfort_slot
         .expect("GSI hero must anchor comfort");
     replaced.set_slot_manual(Side::Allies, slot, HeroId(1));
+    assert_eq!(replaced.draft.comfort_slot, Some(slot));
+    replaced.clear_slot_manual(Side::Allies, slot);
     assert_eq!(replaced.draft.comfort_slot, None);
+}
+
+#[test]
+fn picking_a_recommendation_for_the_anchored_slot_reproduces_its_projection() {
+    use truesight_core::domain::{HeroId, Role, Side};
+    use truesight_core::ports::DraftEvent;
+
+    let mut session = AppSession::new().unwrap();
+    seed_personal_comfort(&mut session);
+    session.set_slot_manual(Side::Allies, 0, HeroId(1));
+    session.set_slot_manual(Side::Enemies, 1, HeroId(17));
+    session.apply_event(DraftEvent::LocalPlayerHeroDetected {
+        hero_slug: "npc_dota_hero_night_stalker".into(),
+    });
+    let anchor = session
+        .draft
+        .comfort_slot
+        .expect("GSI hero must anchor comfort");
+    assert_eq!(session.draft.target_role, Role::ALL[anchor]);
+
+    let (_, recs) = session.evaluate();
+    let rec = recs
+        .iter()
+        .find(|r| r.hero_id != HeroId(60))
+        .expect("a recommendation other than the current local hero");
+
+    // Same call as the GUI PICK button.
+    session.set_slot_manual(Side::Allies, anchor, rec.hero_id);
+
+    assert_eq!(session.draft.comfort_slot, Some(anchor));
+    let headline = session.evaluate().0.ally_win_probability;
+    assert!(
+        (headline - rec.projected_win_probability).abs() < 1e-6,
+        "headline {headline} must equal the picked recommendation's projection {}",
+        rec.projected_win_probability
+    );
 }

@@ -3278,3 +3278,87 @@ fn candidate_comfort_counts_only_when_target_slot_is_the_anchor() {
     // Target slot is the anchor: comfort counts.
     assert!(projected(&matrix, Some(1)) > projected(&no_comfort, Some(1)));
 }
+
+fn tied_offlane_candidate(id: u16, personal_matches: u32, personal_wins: u32) -> HeroProfile {
+    HeroProfile {
+        id: HeroId(id),
+        slug: format!("npc_dota_hero_tied_{id}"),
+        display_name: format!("Tied {id}"),
+        primary_roles: vec![Role::Offlane],
+        role_winrates: [0.470, 0.490, 0.535, 0.480, 0.460],
+        personal_matches,
+        personal_wins,
+        attack_type: AttackType::Melee,
+        has_disable: false,
+        has_initiation: false,
+        trend_delta: 0.0,
+        comfort_decay: 1.0,
+    }
+}
+
+fn tied_candidate_order(
+    matrix: &MatchupMatrix,
+    weights: &ModelWeights,
+    anchor: Option<usize>,
+) -> Vec<HeroId> {
+    let mut draft = comfort_anchor_draft();
+    draft.target_role = Role::Offlane;
+    draft.comfort_slot = anchor;
+    recommend_heroes(&draft, matrix, weights, 50)
+        .into_iter()
+        .map(|r| r.hero_id)
+        .filter(|id| matches!(id.0, 150 | 151))
+        .collect()
+}
+
+#[test]
+fn comfort_breaks_projection_ties_only_when_target_slot_is_the_anchor() {
+    let mut matrix = sample_matrix();
+    // Identical profiles except personal history: 151 is far more comfortable than 150.
+    matrix
+        .upsert_hero(tied_offlane_candidate(150, 0, 0))
+        .unwrap();
+    matrix
+        .upsert_hero(tied_offlane_candidate(151, 40, 30))
+        .unwrap();
+    assert!(
+        matrix.hero(HeroId(151)).unwrap().comfort_delta()
+            > matrix.hero(HeroId(150)).unwrap().comfort_delta()
+    );
+    // Zero comfort weight forces exactly tied projections even for the anchored slot.
+    let weights = ModelWeights {
+        comfort_weight: 0.0,
+        ..ModelWeights::default()
+    };
+
+    let offlane = Role::Offlane.index();
+    let by_id = vec![HeroId(150), HeroId(151)];
+    let by_comfort = vec![HeroId(151), HeroId(150)];
+
+    // Manual draft or a non-target anchor: ties break by hero id only.
+    assert_eq!(tied_candidate_order(&matrix, &weights, None), by_id);
+    assert_eq!(tied_candidate_order(&matrix, &weights, Some(0)), by_id);
+    // Anchored target slot: comfort breaks the tie.
+    assert_eq!(
+        tied_candidate_order(&matrix, &weights, Some(offlane)),
+        by_comfort
+    );
+
+    // Changing a candidate's comfort must not reorder a manual (unanchored) list.
+    matrix
+        .upsert_hero(tied_offlane_candidate(150, 40, 30))
+        .unwrap();
+    matrix
+        .upsert_hero(tied_offlane_candidate(151, 0, 0))
+        .unwrap();
+    assert!(
+        matrix.hero(HeroId(150)).unwrap().comfort_delta()
+            > matrix.hero(HeroId(151)).unwrap().comfort_delta()
+    );
+    assert_eq!(tied_candidate_order(&matrix, &weights, None), by_id);
+    assert_eq!(tied_candidate_order(&matrix, &weights, Some(0)), by_id);
+    assert_eq!(
+        tied_candidate_order(&matrix, &weights, Some(offlane)),
+        by_id
+    );
+}

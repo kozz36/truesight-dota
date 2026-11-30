@@ -581,10 +581,19 @@ pub fn recommend_heroes(
         });
     }
 
+    // Comfort is a tie-breaker only for the anchored slot, so manual drafts and non-anchor
+    // slots rank independently of personal history (matching their comfort-free projections).
+    let comfort_breaks_ties = draft.comfort_slot == Some(target_slot);
     recommendations.sort_by(|a, b| {
         b.projected_win_probability
             .total_cmp(&a.projected_win_probability)
-            .then_with(|| b.comfort_delta.total_cmp(&a.comfort_delta))
+            .then_with(|| {
+                if comfort_breaks_ties {
+                    b.comfort_delta.total_cmp(&a.comfort_delta)
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
             .then_with(|| a.hero_id.cmp(&b.hero_id))
     });
     recommendations.truncate(top_k);
