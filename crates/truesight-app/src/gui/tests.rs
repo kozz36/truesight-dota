@@ -3686,7 +3686,7 @@ fn paint_item_icon_fallback_draws_monogram_when_texture_is_absent() {
 fn build_bar_renders_four_late_items_in_2x2_grid_on_desktop() {
     let mut session = AppSession::new().unwrap();
     assert!(execute_command(&mut session, "ally 1 faceless void").unwrap());
-    session.item_repo = make_four_late_steps_mock_repo();
+    *session.item_repo = make_four_late_steps_mock_repo();
     session.toggle_post_draft_build_view();
 
     let mut app = TrueSightGuiApp::new(session, None, None);
@@ -3752,7 +3752,7 @@ fn overlay_build_switches_late_between_4x1_wide_and_2x2_tall_and_wraps_three_var
 
     let mut session = AppSession::new().unwrap();
     assert!(execute_command(&mut session, "ally 1 faceless void").unwrap());
-    session.item_repo = make_four_late_steps_mock_repo();
+    *session.item_repo = make_four_late_steps_mock_repo();
     session.overlay_mode = true;
     session.toggle_post_draft_build_view();
 
@@ -3965,7 +3965,7 @@ fn build_bar_and_overlay_label_blessing_upgrade_and_highlight_child_when_scepter
         assert!(execute_command(&mut session, "ally 5 crystal maiden").unwrap());
         session.local_player_hero = Some(HeroId(5));
         session.owned_items_owner = Some(HeroId(5));
-        session.item_repo = make_repo();
+        *session.item_repo = make_repo();
         session.owned_items = if owned_scepter {
             vec![ItemId(214), ItemId(108)]
         } else {
@@ -4053,7 +4053,7 @@ fn direct_upgrade_chip_in_build_bar_and_overlay_is_informational_and_preserves_o
     let mut session = AppSession::new().unwrap();
     assert!(execute_command(&mut session, "ally 5 crystal maiden").unwrap());
     session.local_player_hero = Some(HeroId(5));
-    session.item_repo = {
+    *session.item_repo = {
         let mut repo = SeededItemMetaRepository::new();
         repo.set_custom_catalog(vec![
             ItemCatalogEntry {
@@ -5733,7 +5733,7 @@ fn build_bar_and_overlay_clear_upg_ready_after_prerequisite_is_upgraded() {
     assert!(execute_command(&mut session, "ally 3 axe").unwrap());
     session.local_player_hero = Some(HeroId(2));
     session.owned_items_owner = Some(HeroId(2));
-    session.item_repo = {
+    *session.item_repo = {
         let mut repo = SeededItemMetaRepository::new();
         repo.set_custom_catalog(vec![
             ItemCatalogEntry {
@@ -5911,4 +5911,67 @@ fn build_bar_and_overlay_clear_upg_ready_after_prerequisite_is_upgraded() {
         ovl_texts.iter().any(|t| t == "OK"),
         "overlay must mark upgraded Blink Dagger OK: {ovl_texts:?}"
     );
+}
+
+#[test]
+fn rendering_unchanged_state_computes_derived_values_once_across_main_window_and_overlay() {
+    let mut session = make_5v5_gui_session();
+    session.apply_event(truesight_core::ports::DraftEvent::GameRulesStateChanged {
+        state_name: "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS".into(),
+        game_time_secs: 900,
+    });
+    assert!(session.is_post_draft_build_view());
+    let mut app = TrueSightGuiApp::new(session, None, None);
+    let ctx = egui::Context::default();
+    let overlay_ctx = egui::Context::default();
+
+    for _ in 0..8 {
+        let _ = render_at_viewport(&mut app, &ctx, egui::vec2(1180.0, 700.0));
+        let _ = run_test_ui(
+            &overlay_ctx,
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    pos2(0.0, 0.0),
+                    egui::vec2(420.0, 168.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let _ = app.render_overlay_panel(ui);
+                });
+            },
+        );
+    }
+
+    let counts = app.session.derived_compute_counts();
+    assert_eq!(
+        counts.analysis, 1,
+        "analysis must be computed once for 16 frames"
+    );
+    assert!(
+        counts.allied_recs <= 1,
+        "allied recommendations: {counts:?}"
+    );
+    assert!(counts.enemy_recs <= 1, "enemy recommendations: {counts:?}");
+    assert_eq!(counts.build, 1, "recommended build must be computed once");
+
+    // A real input change recomputes, and parity between table and headline holds.
+    app.session.draft.target_role = Role::Carry;
+    let _ = render_at_viewport(&mut app, &ctx, egui::vec2(1180.0, 700.0));
+    let after = app.session.derived_compute_counts();
+    assert_eq!(after.analysis, 2);
+    let best = app.session.recommend_allied_heroes(1);
+    let mut placed = app.session.draft;
+    placed.allies[Role::Carry.index()] = Some(truesight_core::domain::DraftPick {
+        hero_id: best[0].hero_id,
+        role: Some(Role::Carry),
+    });
+    let headline = truesight_core::math::evaluate_draft_5v5(
+        &placed,
+        &app.session.matrix,
+        &app.session.weights,
+    )
+    .ally_win_probability;
+    assert_eq!(best[0].projected_win_probability, headline);
 }

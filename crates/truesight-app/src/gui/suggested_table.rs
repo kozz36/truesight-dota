@@ -101,12 +101,7 @@ impl TrueSightGuiApp {
 
             ui.add_space(6.0);
 
-            let recs_all = truesight_core::math::recommend_heroes(
-                &self.session.draft,
-                &self.session.matrix,
-                &self.session.weights,
-                40,
-            );
+            let recs_all = self.session.recommend_allied_heroes(40);
             let filter_lower = self.suggest_filter.to_ascii_lowercase();
 
             let table_w = ui.available_width();
