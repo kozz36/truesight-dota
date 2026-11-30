@@ -4820,6 +4820,8 @@ name = "xtask"
 version = "0.5.2"
 dependencies = [
  "serde_json",
+ "truesight-adapters",
+ "truesight-core",
 ]
 
 [[package]]

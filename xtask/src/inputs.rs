@@ -67,7 +67,7 @@ pub struct Inputs {
     pub items: Vec<RawItem>,
 }
 
-fn read_json(root: &Path, rel: &str) -> Result<Value, String> {
+pub(crate) fn read_json(root: &Path, rel: &str) -> Result<Value, String> {
     let path = root.join(rel);
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
