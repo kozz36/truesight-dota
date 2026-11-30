@@ -4,6 +4,14 @@ members = [
     "crates/truesight-core",
     "crates/truesight-adapters",
     "crates/truesight-app",
+    "xtask",
+]
+# `xtask` (snapshot generator) is a developer tool: plain `cargo build` / `cargo build --release`
+# keep shipping only the three product crates, while `--workspace` still tests and lints it.
+default-members = [
+    "crates/truesight-core",
+    "crates/truesight-adapters",
+    "crates/truesight-app",
 ]
 
 [workspace.package]

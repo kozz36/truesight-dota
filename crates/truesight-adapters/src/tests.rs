@@ -9748,3 +9748,265 @@ fn sparse_role_backfill_pairs_blessing_and_scepter_across_tiers() {
         tier0_bfly_build.steps
     );
 }
+
+// --- Embedded OpenDota snapshots (patch refresh, issue #112) -------------------------------------
+
+const GENERATED_SNAPSHOT_SOURCES: [(&str, &str); 3] = [
+    ("snapshot_data.rs", include_str!("snapshot_data.rs")),
+    ("snapshot_pairs.rs", include_str!("snapshot_pairs.rs")),
+    ("item_catalog_data.rs", include_str!("item_catalog_data.rs")),
+];
+
+fn is_iso_date(text: &str) -> bool {
+    let b = text.as_bytes();
+    b.len() == 10
+        && b.iter().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                *c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
+}
+
+#[test]
+fn generated_snapshot_headers_record_source_patch_and_fetch_date() {
+    let mut provenance = Vec::new();
+    for (name, source) in GENERATED_SNAPSHOT_SOURCES {
+        let header: Vec<&str> = source.lines().take_while(|l| l.starts_with("//")).collect();
+        assert!(
+            header
+                .first()
+                .is_some_and(|l| l.contains("cargo xtask snapshots generate")),
+            "{name} must name its generator in the header: {header:?}"
+        );
+        let line = header
+            .iter()
+            .find(|l| l.contains("patch "))
+            .unwrap_or_else(|| panic!("{name} header must record the source patch: {header:?}"));
+        let patch = line
+            .split("patch ")
+            .nth(1)
+            .and_then(|r| r.split_whitespace().next())
+            .unwrap_or("");
+        assert!(
+            patch.split_once('.').is_some_and(|(maj, min)| {
+                !maj.is_empty()
+                    && !min.is_empty()
+                    && (maj.chars().chain(min.chars())).all(|c| c.is_ascii_digit())
+            }),
+            "{name}: bad patch '{patch}'"
+        );
+        let fetched = line
+            .split("fetched ")
+            .nth(1)
+            .map_or("", |r| r.trim_end_matches('.'));
+        assert!(is_iso_date(fetched), "{name}: bad fetch date '{fetched}'");
+        provenance.push((patch.to_string(), fetched.to_string()));
+    }
+    assert!(
+        provenance.windows(2).all(|w| w[0] == w[1]),
+        "all generated tables must come from the same capture: {provenance:?}"
+    );
+}
+
+#[test]
+fn embedded_hero_snapshot_covers_every_live_hero_and_matches_the_runtime_parser() {
+    use crate::snapshot_data::OPENDOTA_HERO_SNAPSHOT;
+    let live =
+        crate::sync::parse_hero_stats_json(include_str!("../../../data/opendota_hero_stats.json"));
+    assert!(
+        live.len() >= 127,
+        "committed heroStats capture lists {} heroes",
+        live.len()
+    );
+    assert_eq!(
+        OPENDOTA_HERO_SNAPSHOT.len(),
+        live.len(),
+        "one row per live hero"
+    );
+    assert!(
+        OPENDOTA_HERO_SNAPSHOT.windows(2).all(|w| w[0].id < w[1].id),
+        "rows must be sorted by unique hero id"
+    );
+    for (hero, live_wrs, live_trend) in &live {
+        let row = OPENDOTA_HERO_SNAPSHOT
+            .iter()
+            .find(|r| r.id == hero.0)
+            .unwrap_or_else(|| panic!("hero {} has no embedded row", hero.0));
+        for (tier, (embedded, runtime)) in row
+            .bracket_winrates
+            .iter()
+            .zip(live_wrs)
+            .take(7)
+            .enumerate()
+        {
+            assert!(
+                (embedded - runtime).abs() < 1.1e-4,
+                "hero {} tier {tier}: embedded {embedded} vs runtime {runtime}",
+                hero.0
+            );
+        }
+        assert!(
+            (row.trend_delta - live_trend).abs() < 1.1e-4,
+            "hero {} trend",
+            hero.0
+        );
+        assert!(
+            (0.38..=0.60).contains(&row.bracket_winrates[7]),
+            "hero {} Immortal slot",
+            hero.0
+        );
+        assert!(
+            !row.primary_roles.is_empty(),
+            "hero {} needs at least one role",
+            hero.0
+        );
+        assert_eq!(
+            (row.personal_matches, row.personal_wins, row.comfort_decay),
+            (0, 0, 0.0),
+            "hero {}: no personal data may be embedded",
+            hero.0
+        );
+    }
+}
+
+#[test]
+fn embedded_pair_table_keeps_antisymmetric_counters_and_zero_mean_symmetric_synergy() {
+    use crate::snapshot_data::OPENDOTA_HERO_SNAPSHOT;
+    use crate::snapshot_pairs::OPENDOTA_CALIBRATED_PAIRS;
+    use std::collections::HashMap;
+    let cells: HashMap<(u16, u16), (i16, i16, u32)> = OPENDOTA_CALIBRATED_PAIRS
+        .iter()
+        .map(|&(a, b, c, s, v)| ((a, b), (c, s, v)))
+        .collect();
+    assert_eq!(
+        cells.len(),
+        OPENDOTA_CALIBRATED_PAIRS.len(),
+        "no duplicated pair rows"
+    );
+    let heroes = OPENDOTA_HERO_SNAPSHOT.len();
+    assert_eq!(
+        cells.len(),
+        heroes * (heroes - 1),
+        "an ordered pair for every hero combination, no diagonal"
+    );
+    let mut synergy_sum: HashMap<u16, i64> = HashMap::new();
+    for (&(a, b), &(counter, synergy, vs)) in &cells {
+        let mirror = cells
+            .get(&(b, a))
+            .unwrap_or_else(|| panic!("({a}, {b}) has no mirror"));
+        assert_eq!(counter, -mirror.0, "counter antisymmetry at ({a}, {b})");
+        assert_eq!(synergy, mirror.1, "synergy symmetry at ({a}, {b})");
+        assert_eq!(vs, mirror.2, "vs_matches symmetry at ({a}, {b})");
+        assert!(
+            vs >= 1 && counter.abs() <= 800,
+            "({a}, {b}) out of range: {counter} bp, {vs} games"
+        );
+        *synergy_sum.entry(a).or_default() += i64::from(synergy);
+    }
+    for row in OPENDOTA_HERO_SNAPSHOT {
+        let mean = synergy_sum[&row.id] as f64 / (heroes - 1) as f64;
+        assert!(
+            mean.abs() <= 1.5,
+            "synergy row of hero {} must be zero-mean, got {mean:.2} bp",
+            row.id
+        );
+    }
+}
+
+#[test]
+fn embedded_catalog_holds_the_named_patch_items_with_their_live_recipes() {
+    let catalog = crate::item_repo::SeededItemMetaRepository::default();
+    let expected: [(u16, &str, u32); 3] = [
+        (1942, "bloodslinger", 925),
+        (1944, "ristuls_devotion", 3800),
+        (1953, "berserkers_sabatons", 5950),
+    ];
+    for (id, slug, cost) in expected {
+        let entry = truesight_core::ports::ItemMetaRepository::item_catalog(
+            &catalog,
+            truesight_core::domain::ItemId(id),
+        )
+        .unwrap_or_else(|| panic!("item {id} ({slug}) missing from the embedded catalog"));
+        assert_eq!((entry.slug.as_str(), entry.cost), (slug, cost), "item {id}");
+        assert!(
+            !entry.components.is_empty(),
+            "{slug} is a crafted item and must list its components"
+        );
+        assert_eq!(catalog.item_by_slug(slug).map(|e| e.id), Some(entry.id));
+    }
+}
+
+// Real 7.42 `/api/scenarios/itemTimings?hero_id=1` rows (trimmed to five items, all time buckets kept).
+const OPENDOTA_7_42_ITEM_TIMINGS_HERO_1: &str = "[{\"hero_id\":1,\"item\":\"bfury\",\"time\":450,\"games\":\"11\",\"wins\":\"8\"},{\"hero_id\":1,\"item\":\"pers\",\"time\":450,\"games\":\"132\",\"wins\":\"84\"},{\"hero_id\":1,\"item\":\"power_treads\",\"time\":450,\"games\":\"1215\",\"wins\":\"646\"},{\"hero_id\":1,\"item\":\"bfury\",\"time\":600,\"games\":\"39\",\"wins\":\"25\"},{\"hero_id\":1,\"item\":\"pers\",\"time\":600,\"games\":\"411\",\"wins\":\"240\"},{\"hero_id\":1,\"item\":\"power_treads\",\"time\":600,\"games\":\"388\",\"wins\":\"178\"},{\"hero_id\":1,\"item\":\"bfury\",\"time\":720,\"games\":\"184\",\"wins\":\"122\"},{\"hero_id\":1,\"item\":\"pers\",\"time\":720,\"games\":\"375\",\"wins\":\"195\"},{\"hero_id\":1,\"item\":\"power_treads\",\"time\":720,\"games\":\"76\",\"wins\":\"32\"},{\"hero_id\":1,\"item\":\"bfury\",\"time\":900,\"games\":\"848\",\"wins\":\"484\"},{\"hero_id\":1,\"item\":\"black_king_bar\",\"time\":900,\"games\":\"2\",\"wins\":\"1\"},{\"hero_id\":1,\"item\":\"pers\",\"time\":900,\"games\":\"514\",\"wins\":\"264\"},{\"hero_id\":1,\"item\":\"power_treads\",\"time\":900,\"games\":\"65\",\"wins\":\"32\"},{\"hero_id\":1,\"item\":\"bfury\",\"time\":1200,\"games\":\"556\",\"wins\":\"204\"},{\"hero_id\":1,\"item\":\"black_king_bar\",\"time\":1200,\"games\":\"3\",\"wins\":\"2\"},{\"hero_id\":1,\"item\":\"pers\",\"time\":1200,\"games\":\"250\",\"wins\":\"78\"},{\"hero_id\":1,\"item\":\"power_treads\",\"time\":1200,\"games\":\"42\",\"wins\":\"15\"},{\"hero_id\":1,\"item\":\"bfury\",\"time\":1500,\"games\":\"18\",\"wins\":\"3\"},{\"hero_id\":1,\"item\":\"black_king_bar\",\"time\":1500,\"games\":\"11\",\"wins\":\"6\"},{\"hero_id\":1,\"item\":\"pers\",\"time\":1500,\"games\":\"31\",\"wins\":\"12\"},{\"hero_id\":1,\"item\":\"power_treads\",\"time\":1500,\"games\":\"3\",\"wins\":\"2\"},{\"hero_id\":1,\"item\":\"satanic\",\"time\":1500,\"games\":\"7\",\"wins\":\"5\"},{\"hero_id\":1,\"item\":\"bfury\",\"time\":1800,\"games\":\"2\",\"wins\":\"0\"},{\"hero_id\":1,\"item\":\"black_king_bar\",\"time\":1800,\"games\":\"56\",\"wins\":\"33\"},{\"hero_id\":1,\"item\":\"pers\",\"time\":1800,\"games\":\"23\",\"wins\":\"15\"},{\"hero_id\":1,\"item\":\"power_treads\",\"time\":1800,\"games\":\"1\",\"wins\":\"0\"},{\"hero_id\":1,\"item\":\"satanic\",\"time\":1800,\"games\":\"5\",\"wins\":\"3\"}]";
+
+// Real 7.42 `/api/heroes/86/itemPopularity` payload (first five items per section).
+const OPENDOTA_7_42_ITEM_POPULARITY_HERO_86: &str = "{\"start_game_items\":{\"11\":5,\"15\":6,\"16\":176,\"20\":69,\"27\":5},\"early_game_items\":{\"4\":1,\"29\":98,\"41\":2,\"63\":1,\"77\":4},\"mid_game_items\":{\"1\":38,\"5\":1,\"21\":2,\"22\":2,\"23\":11},\"late_game_items\":{\"1\":46,\"48\":6,\"54\":2,\"58\":2,\"100\":7}}";
+
+#[test]
+fn opendota_7_42_item_timings_keep_the_full_game_volume_of_progression_items() {
+    let catalog = crate::item_repo::SeededItemMetaRepository::default();
+    let stats =
+        crate::sync::parse_opendota_item_timings_json(OPENDOTA_7_42_ITEM_TIMINGS_HERO_1, &catalog);
+    let by_slug = |slug: &str| {
+        let id = catalog
+            .item_by_slug(slug)
+            .unwrap_or_else(|| panic!("{slug} not in catalog"))
+            .id;
+        stats.iter().find(|s| s.item_id == id)
+    };
+    // Every time bucket of an item is summed: nothing is capped, deduplicated or thresholded away.
+    let treads = by_slug("power_treads").expect("Power Treads");
+    assert_eq!((treads.match_count, treads.win_count), (1790, 905));
+    assert!(
+        (treads.avg_time_mins - 8.841).abs() < 0.01,
+        "{}",
+        treads.avg_time_mins
+    );
+    let bfury = by_slug("bfury").expect("Battle Fury");
+    assert_eq!((bfury.match_count, bfury.win_count), (1658, 846));
+    // 72 games over 4 buckets, even though only a handful of games sit in each late bucket.
+    assert_eq!(by_slug("black_king_bar").map(|s| s.match_count), Some(72));
+    assert_eq!(by_slug("satanic").map(|s| s.match_count), Some(12));
+    // Components such as Perseverance are intentionally not build steps, however popular.
+    assert!(
+        by_slug("pers").is_none(),
+        "components must not become primary build steps"
+    );
+}
+
+#[test]
+fn opendota_7_42_item_popularity_keeps_raw_counts_for_every_phase() {
+    let catalog = crate::item_repo::SeededItemMetaRepository::default();
+    let stats = crate::sync::parse_opendota_item_popularity_json(
+        OPENDOTA_7_42_ITEM_POPULARITY_HERO_86,
+        &catalog,
+    );
+    let count = |id: u16| {
+        stats
+            .iter()
+            .find(|s| s.item_id.0 == id)
+            .map(|s| (s.phase, s.match_count))
+    };
+    assert_eq!(
+        count(16),
+        Some((truesight_core::domain::ItemPhase::Starting, 176))
+    );
+    assert_eq!(
+        count(20),
+        Some((truesight_core::domain::ItemPhase::Starting, 69))
+    );
+    // Boots of Speed (29) is a component, so even 98 early purchases do not make it a timed build step.
+    assert_eq!(count(29), None);
+    // Blink Dagger appears in both the mid and late sections: it keeps the earliest section's count.
+    assert_eq!(
+        count(1),
+        Some((truesight_core::domain::ItemPhase::Core, 38))
+    );
+    assert!(
+        stats
+            .iter()
+            .all(|s| s.match_count > 0 && s.win_count <= s.match_count)
+    );
+}
