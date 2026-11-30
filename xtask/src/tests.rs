@@ -602,3 +602,97 @@ fn invalid_capture_is_rejected_before_anything_is_published() {
         assert_eq!(&std::fs::read_to_string(root.join(rel)).unwrap(), text);
     }
 }
+
+/// `std::fs` except that the n-th rename of a staged `.fetch-tmp` file fails (`EACCES`-like).
+struct FailingRename {
+    fail_on: usize,
+    seen: std::cell::Cell<usize>,
+}
+
+impl crate::fetch::Fs for FailingRename {
+    fn write(&self, path: &std::path::Path, text: &str) -> std::io::Result<()> {
+        std::fs::write(path, text)
+    }
+    fn copy(&self, from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        std::fs::copy(from, to).map(|_| ())
+    }
+    fn rename(&self, from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        if from.to_string_lossy().ends_with(".fetch-tmp") {
+            self.seen.set(self.seen.get() + 1);
+            if self.seen.get() == self.fail_on {
+                return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+            }
+        }
+        std::fs::rename(from, to)
+    }
+    fn remove(&self, path: &std::path::Path) -> std::io::Result<()> {
+        std::fs::remove_file(path)
+    }
+}
+
+fn staged_files() -> Vec<(&'static str, String)> {
+    [
+        crate::inputs::HERO_STATS_PATH,
+        crate::inputs::MATCHUPS_PATH,
+        crate::inputs::ITEMS_PATH,
+        crate::inputs::META_PATH,
+    ]
+    .into_iter()
+    .map(|rel| (rel, format!("new capture {rel}\n")))
+    .collect()
+}
+
+fn assert_no_staging_files(root: &std::path::Path) {
+    for rel in ["data", "xtask/data"] {
+        for entry in std::fs::read_dir(root.join(rel)).unwrap() {
+            let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+            assert!(
+                !name.ends_with(".fetch-tmp") && !name.ends_with(".fetch-bak"),
+                "staging file left behind: {name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn rename_failing_after_a_first_replacement_restores_every_previous_input() {
+    for fail_on in [2, 3, 4] {
+        let (root, previous) = published_root(&format!("rename-fail-{fail_on}"));
+        let fs = FailingRename {
+            fail_on,
+            seen: std::cell::Cell::new(0),
+        };
+        let result = crate::fetch::publish_with(&fs, &root, &staged_files());
+        assert!(
+            result.is_err(),
+            "rename #{fail_on} failed, publish must fail"
+        );
+        for (rel, text) in &previous {
+            assert_eq!(
+                &std::fs::read_to_string(root.join(rel)).unwrap(),
+                text,
+                "{rel} must be restored (failure on rename #{fail_on})"
+            );
+        }
+        assert_no_staging_files(&root);
+    }
+}
+
+#[test]
+fn publish_creates_files_that_did_not_exist_and_removes_them_on_rollback() {
+    let (root, _) = published_root("rename-fresh");
+    std::fs::remove_file(root.join(crate::inputs::META_PATH)).unwrap();
+    let fs = FailingRename {
+        fail_on: 2,
+        seen: std::cell::Cell::new(0),
+    };
+    assert!(crate::fetch::publish_with(&fs, &root, &staged_files()).is_err());
+    assert!(!root.join(crate::inputs::META_PATH).exists());
+    assert_no_staging_files(&root);
+    crate::fetch::publish(&root, &staged_files()).expect("publish");
+    assert_eq!(
+        std::fs::read_to_string(root.join(crate::inputs::META_PATH)).unwrap(),
+        format!("new capture {}\n", crate::inputs::META_PATH)
+    );
+    assert_no_staging_files(&root);
+}

@@ -227,33 +227,114 @@ pub fn capture(source: &dyn Source, fetched: &str) -> Result<Capture, String> {
     })
 }
 
-/// Replaces the published inputs with a completed capture.
+/// The file operations `publish` needs, injectable so tests can fail one deterministically.
+pub trait Fs {
+    fn write(&self, path: &Path, text: &str) -> std::io::Result<()>;
+    fn copy(&self, from: &Path, to: &Path) -> std::io::Result<()>;
+    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()>;
+    fn remove(&self, path: &Path) -> std::io::Result<()>;
+}
+
+/// Production file system (`std::fs`).
+pub struct StdFs;
+
+impl Fs for StdFs {
+    fn write(&self, path: &Path, text: &str) -> std::io::Result<()> {
+        fs::write(path, text)
+    }
+    fn copy(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        fs::copy(from, to).map(|_| ())
+    }
+    fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        fs::rename(from, to)
+    }
+    fn remove(&self, path: &Path) -> std::io::Result<()> {
+        fs::remove_file(path)
+    }
+}
+
+fn sibling(target: &Path, suffix: &str) -> PathBuf {
+    let mut name = target.to_path_buf().into_os_string();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+/// Replaces the published inputs with a completed capture, rolling back on failure.
 ///
-/// Every file is first written next to its target as `<name>.fetch-tmp`; only when all of them were
-/// written are they renamed over the published files (the metadata last). A failure before the
-/// renames leaves the published set untouched. The renames are per file, so cross-file atomicity is
-/// best effort: a rename failing midway (which needs a filesystem fault) can still leave a mix.
+/// Every file is first written next to its target as `<name>.fetch-tmp`, and each existing target is
+/// copied to `<name>.fetch-bak`. Only then are the temps renamed over the targets (metadata last).
+/// If any step fails, the files already replaced are restored from their backups (or removed when
+/// they did not exist before), all temps and backups are deleted, and the original error is
+/// returned together with any rollback error. Backups are deleted only after every rename
+/// succeeded. The only remaining window is a crash or kill between renames, which can leave a mix
+/// plus `.fetch-bak` files from which the previous set can be restored by hand.
 pub fn publish(root: &Path, files: &[(&'static str, String)]) -> Result<(), String> {
-    let staged: Vec<(PathBuf, PathBuf)> = files
+    publish_with(&StdFs, root, files)
+}
+
+pub fn publish_with(
+    fs: &dyn Fs,
+    root: &Path,
+    files: &[(&'static str, String)],
+) -> Result<(), String> {
+    struct Slot<'a> {
+        rel: &'a str,
+        target: PathBuf,
+        tmp: PathBuf,
+        bak: PathBuf,
+        had_previous: bool,
+    }
+    let slots: Vec<Slot> = files
         .iter()
         .map(|(rel, _)| {
             let target = root.join(rel);
-            let mut tmp = target.clone().into_os_string();
-            tmp.push(".fetch-tmp");
-            (PathBuf::from(tmp), target)
+            Slot {
+                rel,
+                tmp: sibling(&target, ".fetch-tmp"),
+                bak: sibling(&target, ".fetch-bak"),
+                had_previous: target.is_file(),
+                target,
+            }
         })
         .collect();
-    for ((tmp, _), (rel, text)) in staged.iter().zip(files) {
-        if let Err(e) = fs::write(tmp, text) {
-            for (leftover, _) in &staged {
-                let _ = fs::remove_file(leftover);
-            }
-            return Err(format!("{rel}: {e}"));
+    let cleanup = || {
+        for slot in &slots {
+            let _ = fs.remove(&slot.tmp);
+            let _ = fs.remove(&slot.bak);
+        }
+    };
+
+    for (slot, (_, text)) in slots.iter().zip(files) {
+        if let Err(e) = fs.write(&slot.tmp, text) {
+            cleanup();
+            return Err(format!("{}: {e}", slot.rel));
         }
     }
-    for ((tmp, target), (rel, _)) in staged.iter().zip(files) {
-        fs::rename(tmp, target).map_err(|e| format!("{rel}: {e}"))?;
+    for slot in slots.iter().filter(|slot| slot.had_previous) {
+        if let Err(e) = fs.copy(&slot.target, &slot.bak) {
+            cleanup();
+            return Err(format!("{}: backup failed: {e}", slot.rel));
+        }
     }
+    for (index, slot) in slots.iter().enumerate() {
+        let Err(error) = fs.rename(&slot.tmp, &slot.target) else {
+            continue;
+        };
+        let mut message = format!("{}: {error}", slot.rel);
+        for done in &slots[..index] {
+            let restored = if done.had_previous {
+                fs.rename(&done.bak, &done.target)
+            } else {
+                fs.remove(&done.target)
+            };
+            if let Err(e) = restored {
+                message.push_str(&format!("; rollback of {} failed: {e}", done.rel));
+            }
+        }
+        cleanup();
+        return Err(message);
+    }
+    cleanup();
     Ok(())
 }
 
