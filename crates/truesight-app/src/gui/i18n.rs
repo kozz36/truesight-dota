@@ -2,11 +2,16 @@ use super::theme::*;
 use crate::session::UiLanguage;
 use eframe::egui::{self, Rect, RichText, Stroke};
 
+/// Number of Quick Guide steps shared by every locale.
+pub(super) const GUIDE_STEP_COUNT: usize = 7;
+/// Quick Guide step that renders the STRATZ connect panel.
+pub(super) const STRATZ_GUIDE_STEP: usize = 3;
+
 /// Compile-time UI translation table selected via [`UiLanguage`].
 pub(super) struct UiStrings {
     // Quick Guide (`onboarding.rs`)
     pub(super) guide_window_title: &'static str,
-    pub(super) guide_steps: [(&'static str, &'static str); 4],
+    pub(super) guide_steps: [(&'static str, &'static str); GUIDE_STEP_COUNT],
     pub(super) guide_prev: &'static str,
     pub(super) guide_next: &'static str,
     pub(super) guide_finish: &'static str,
@@ -122,20 +127,32 @@ static EN: UiStrings = UiStrings {
     guide_window_title: "TRUESIGHT · QUICK GUIDE",
     guide_steps: [
         (
-            "1/4 · Live Draft & Auto-Capture",
+            "1/7 · Connect Dota 2 (GSI)",
+            "Copy gamestate_integration_truesight.cfg into Dota 2's game/dota/cfg/gamestate_integration folder (on Windows, run install-gsi.ps1), add -gamestateintegration to Dota 2's Steam launch options, and play in Borderless Window or Windowed mode. TrueSight only listens on 127.0.0.1:4001 on your own PC.",
+        ),
+        (
+            "2/7 · Live Draft & Auto-Capture",
             "TrueSight listens to Dota 2 Game State Integration (GSI) and top-bar portrait vision to detect Radiant/Dire, allies, and enemies automatically. You can also click any Ally or Enemy slot card, type a hero name, and press Enter.",
         ),
         (
-            "2/4 · Role, Medal & Personal Comfort v3",
-            "Pick your target role (Pos 1..5) and medal bracket (or leave Auto from OpenDota rank_tier). Link your Steam account for Personal Comfort v3, which applies 75-day exponential recency decay over your last 500 matches.",
+            "3/7 · Role, Medal & Personal Comfort v3",
+            "Pick your target role (Pos 1..5) and medal bracket (or leave Auto from OpenDota rank_tier). Link your Steam account for Personal Comfort v3, which applies 75-day exponential recency decay over your last 500 matches. Comfort only counts for your own slot once GSI confirms your hero; manual simulations are team-only.",
         ),
         (
-            "3/4 · 1-Click STRATZ Connect & Data Tiers",
+            "4/7 · 1-Click STRATZ Connect & Data Tiers",
             "Built-in snapshot + OpenDota work out of the box. Click CONNECT STRATZ to open stratz.com/api, copy your free 1-year token, and TrueSight auto-detects it from your clipboard and auto-links your Steam ID.",
         ),
         (
-            "4/4 · In-Game Item Builds & Overlay",
-            "After draft picks lock, TrueSight switches to match-tailored counter item progressions and the Compact Overlay. Hold-drag the grip handle to move it, hold-drag the bottom-right corner to resize, and press Ctrl+Shift+T anywhere (or customize in Options) to toggle Click-Through.",
+            "5/7 · Reading the Numbers",
+            "ALLIES WIN and ENEMIES WIN estimate each team's chance to win with the current picks. NET (allies) and THREAT (enemies) show how much each hero adds through meta strength, counters and synergy. In SUGGESTED PICKS, PROJECTED WIN is your team's chance if you pick that hero in the selected role; it equals ALLIES WIN once you pick it.",
+        ),
+        (
+            "6/7 · In-Game Item Builds & Overlay",
+            "After draft picks lock, TrueSight switches to match-tailored counter item progressions and the Compact Overlay (F8 shows or hides it). Hold-drag the grip handle to move it, hold-drag the bottom-right corner to resize, and press Ctrl+Shift+T anywhere (or customize in Options) to toggle Click-Through.",
+        ),
+        (
+            "7/7 · Fair Play & Troubleshooting",
+            "TrueSight never reads game memory, automates input, or looks up enemy players: it only uses GSI, the visible top-bar portraits, and public stats. No picks detected? Check the GSI file and launch option, then restart Dota 2; exclusive fullscreen blocks capture, so use Borderless Window. If the overlay blocks your clicks, press Ctrl+Shift+T. Tournaments may ban overlays.",
         ),
     ],
     guide_prev: "PREV",
@@ -249,20 +266,32 @@ static ES: UiStrings = UiStrings {
     guide_window_title: "TRUESIGHT · GUÍA RÁPIDA",
     guide_steps: [
         (
-            "1/4 · Draft en Vivo y Captura Automática",
+            "1/7 · Conectar Dota 2 (GSI)",
+            "Copia gamestate_integration_truesight.cfg en la carpeta game/dota/cfg/gamestate_integration de Dota 2 (en Windows, ejecuta install-gsi.ps1), añade -gamestateintegration a las opciones de lanzamiento de Dota 2 en Steam y juega en Ventana sin bordes o en Ventana. TrueSight solo escucha en 127.0.0.1:4001 de tu propio PC.",
+        ),
+        (
+            "2/7 · Draft en Vivo y Captura Automática",
             "TrueSight escucha Dota 2 Game State Integration (GSI) y la barra superior para detectar Radiant/Dire, aliados y enemigos automáticamente. También puedes hacer clic en cualquier espacio de Aliado o Enemigo, escribir el héroe y pulsar Enter.",
         ),
         (
-            "2/4 · Rol, Medalla y Confort Personal v3",
-            "Elige tu rol objetivo (Pos 1..5) y medalla (o deja Auto desde OpenDota rank_tier). Vincula tu cuenta de Steam para activar Confort Personal v3 con decaimiento exponencial de 75 días sobre tus últimas 500 partidas.",
+            "3/7 · Rol, Medalla y Confort Personal v3",
+            "Elige tu rol objetivo (Pos 1..5) y medalla (o deja Auto desde OpenDota rank_tier). Vincula tu cuenta de Steam para activar Confort Personal v3 con decaimiento exponencial de 75 días sobre tus últimas 500 partidas. El confort solo cuenta en tu propio espacio cuando GSI confirma tu héroe; las simulaciones manuales son solo de equipo.",
         ),
         (
-            "3/4 · Conexión STRATZ en 1 Clic y Datos",
+            "4/7 · Conexión STRATZ en 1 Clic y Datos",
             "La base integrada + OpenDota funcionan sin configuración. Haz clic en CONECTAR STRATZ para abrir stratz.com/api, copia tu token gratuito y TrueSight lo detectará del portapapeles y vinculará tu Steam ID.",
         ),
         (
-            "4/4 · Build de Ítems y Overlay Compacto",
-            "Al finalizar los picks, TrueSight muestra la progresión de ítems y el Overlay Compacto. Mantén pulsada la pestaña para moverlo o la esquina inferior derecha para redimensionar, y usa Ctrl+Shift+T en cualquier momento (o cámbialo en Opciones) para alternar Click-Through.",
+            "5/7 · Cómo Leer los Números",
+            "VIC. ALIADOS y VIC. ENEMIGOS estiman la probabilidad de victoria de cada equipo con los picks actuales. NET (aliados) y THREAT (enemigos) muestran cuánto aporta cada héroe por meta, counters y sinergia. En PICKS SUGERIDOS, la victoria proyectada es la probabilidad de tu equipo si eliges ese héroe en el rol seleccionado; coincide con VIC. ALIADOS al elegirlo.",
+        ),
+        (
+            "6/7 · Build de Ítems y Overlay Compacto",
+            "Al finalizar los picks, TrueSight muestra la progresión de ítems y el Overlay Compacto (F8 lo muestra u oculta). Mantén pulsada la pestaña para moverlo o la esquina inferior derecha para redimensionar, y usa Ctrl+Shift+T en cualquier momento (o cámbialo en Opciones) para alternar Click-Through.",
+        ),
+        (
+            "7/7 · Juego Limpio y Problemas Comunes",
+            "TrueSight nunca lee la memoria del juego, no automatiza acciones ni consulta a los jugadores rivales: solo usa GSI, los retratos visibles de la barra superior y estadísticas públicas. ¿No detecta los picks? Revisa el archivo GSI y la opción de lanzamiento y reinicia Dota 2; la pantalla completa exclusiva bloquea la captura, usa Ventana sin bordes (Borderless). Si el overlay bloquea tus clics, pulsa Ctrl+Shift+T. Los torneos pueden prohibir overlays.",
         ),
     ],
     guide_prev: "ANTERIOR",
@@ -376,20 +405,32 @@ static RU: UiStrings = UiStrings {
     guide_window_title: "TRUESIGHT · БЫСТРЫЙ СТАРТ",
     guide_steps: [
         (
-            "1/4 · Драфт и автозахват",
+            "1/7 · Подключение Dota 2 (GSI)",
+            "Скопируйте gamestate_integration_truesight.cfg в папку game/dota/cfg/gamestate_integration Dota 2 (в Windows запустите install-gsi.ps1), добавьте -gamestateintegration в параметры запуска Dota 2 в Steam и играйте в режиме «Окно без рамки» или «В окне». TrueSight слушает только 127.0.0.1:4001 на вашем ПК.",
+        ),
+        (
+            "2/7 · Драфт и автозахват",
             "TrueSight считывает Dota 2 GSI и верхнюю панель героев для автоопределения Radiant/Dire, союзников и врагов. Также можно нажать на любой слот команды, ввести имя героя и нажать Enter.",
         ),
         (
-            "2/4 · Позиция, ранг и Comfort v3",
-            "Выберите роль (Поз 1..5) и рейтинг (или оставьте Auto из rank_tier). Привяжите Steam для Comfort v3 с экспоненциальным затуханием за 75 дней по последним 500 матчам.",
+            "3/7 · Позиция, ранг и Comfort v3",
+            "Выберите роль (Поз 1..5) и рейтинг (или оставьте Auto из rank_tier). Привяжите Steam для Comfort v3 с экспоненциальным затуханием за 75 дней по последним 500 матчам. Comfort учитывается только для вашего слота, когда GSI подтвердил вашего героя; ручные симуляции считаются только по команде.",
         ),
         (
-            "3/4 · Подключение STRATZ в 1 клик",
+            "4/7 · Подключение STRATZ в 1 клик",
             "Базовый снимок и OpenDota работают сразу. Нажмите ПОДКЛ. STRATZ, скопируйте бесплатный токен на stratz.com/api — TrueSight считает его из буфера обмена и привяжет Steam ID.",
         ),
         (
-            "4/4 · Сборка предметов и оверлей",
-            "После драфта TrueSight показывает сборку контр-предметов и оверлей. Удерживайте верхний захват для перемещения или правый нижний угол для изменения размера и нажимайте Ctrl+Shift+T для сквозного клика.",
+            "5/7 · Как читать цифры",
+            "ПОБЕДА СОЮЗН. и ПОБЕДА ВРАГОВ оценивают шанс каждой команды на победу при текущих пиках. NET (союзники) и THREAT (враги) показывают вклад героя через силу в мете, контрпики и синергию. В ЛУЧШИЕ ПИКИ прогноз победы — шанс вашей команды, если взять героя на выбранную роль; после пика он совпадает с ПОБЕДА СОЮЗН.",
+        ),
+        (
+            "6/7 · Сборка предметов и оверлей",
+            "После драфта TrueSight показывает сборку контр-предметов и оверлей (F8 показывает или скрывает его). Удерживайте верхний захват для перемещения или правый нижний угол для изменения размера и нажимайте Ctrl+Shift+T для сквозного клика.",
+        ),
+        (
+            "7/7 · Честная игра и решение проблем",
+            "TrueSight никогда не читает память игры, не автоматизирует ввод и не ищет данные о соперниках: только GSI, видимые портреты верхней панели и публичная статистика. Пики не определяются? Проверьте файл GSI и параметр запуска, затем перезапустите Dota 2; полноэкранный режим блокирует захват — используйте «Окно без рамки» (Borderless). Если оверлей мешает кликам, нажмите Ctrl+Shift+T. Турниры могут запрещать оверлеи.",
         ),
     ],
     guide_prev: "НАЗАД",

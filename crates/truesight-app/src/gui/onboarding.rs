@@ -12,7 +12,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use truesight_adapters::sync::LocalCacheManager;
 
-const TOTAL_ONBOARDING_STEPS: usize = 4;
+const TOTAL_ONBOARDING_STEPS: usize = super::i18n::GUIDE_STEP_COUNT;
 pub(super) const STRATZ_CLIPBOARD_WATCH_SECS: u64 = 90;
 const CLIPBOARD_CMD_TIMEOUT: Duration = Duration::from_millis(750);
 const CLIPBOARD_POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -425,7 +425,7 @@ impl TrueSightGuiApp {
                                 .wrap(),
                         );
 
-                        if self.onboarding_step == 2 {
+                        if self.onboarding_step == super::i18n::STRATZ_GUIDE_STEP {
                             ui.add_space(6.0);
                             let now = LocalCacheManager::now_unix();
                             let days_opt = self.session.stratz_token_days_remaining_at(now);
