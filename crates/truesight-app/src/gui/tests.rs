@@ -2963,6 +2963,22 @@ fn language_selector_switches_es_en_ru_from_quick_guide_and_options() {
 
     let r_ru = render_at_viewport(&mut app, &ctx, viewport);
     let guide_btns = r_ru.onboarding_lang_buttons.unwrap();
+    click_at(guide_btns[3].center(), &mut app);
+    assert_eq!(app.session.ui_language, UiLanguage::PtBr);
+    let (_, pt_out) = render_at_viewport_with_output(&mut app, &ctx, viewport);
+    let mut pt_texts = Vec::new();
+    for c in &pt_out.shapes {
+        collect_painted_texts(&c.shape, &mut pt_texts);
+    }
+    assert!(
+        pt_texts
+            .iter()
+            .any(|t| t.contains("GUIA RÁPIDO") || t == "PRÓXIMO"),
+        "Quick Guide in PT must paint Portuguese labels; got {pt_texts:?}"
+    );
+
+    let r_pt = render_at_viewport(&mut app, &ctx, viewport);
+    let guide_btns = r_pt.onboarding_lang_buttons.unwrap();
     click_at(guide_btns[1].center(), &mut app);
     assert_eq!(app.session.ui_language, UiLanguage::En);
 
@@ -2990,7 +3006,7 @@ fn language_selector_switches_es_en_ru_from_quick_guide_and_options() {
     app.account_editor_open = true;
     let min_vp = vec2(640.0, 440.0);
     let expected_ver = format!("v{}", env!("CARGO_PKG_VERSION"));
-    for lang in [UiLanguage::En, UiLanguage::Es, UiLanguage::Ru] {
+    for lang in UiLanguage::ALL {
         app.session.set_ui_language(lang);
         let (r, min_out) = render_at_viewport_with_output(&mut app, &ctx, min_vp);
         let opts_win = r.options_window.expect("OPTIONS window open");

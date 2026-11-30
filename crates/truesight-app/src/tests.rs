@@ -3749,7 +3749,21 @@ fn ui_config_persists_ui_language_and_defaults_to_english_when_missing() {
     let invalid = load_ui_config_from_dir(&tmp_dir);
     assert_eq!(invalid.ui_language, UiLanguage::En);
 
-    for lang in [UiLanguage::Es, UiLanguage::Ru, UiLanguage::En] {
+    for (raw, expected) in [
+        ("pt", UiLanguage::PtBr),
+        ("pt-BR", UiLanguage::PtBr),
+        ("\"pt_br\"", UiLanguage::PtBr),
+    ] {
+        assert_eq!(
+            UiLanguage::parse(raw),
+            Some(expected),
+            "{raw} must parse as pt-BR"
+        );
+    }
+    assert_eq!(UiLanguage::PtBr.as_config_str(), "pt-br");
+    assert_eq!(UiLanguage::PtBr.code(), "PT");
+
+    for lang in UiLanguage::ALL {
         let cfg = UiConfig {
             ui_language: lang,
             ..UiConfig::default()

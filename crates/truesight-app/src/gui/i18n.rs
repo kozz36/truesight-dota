@@ -540,6 +540,145 @@ static RU: UiStrings = UiStrings {
     comp_edge_label: "ПЕРЕВЕС СОСТ.",
 };
 
+static PT_BR: UiStrings = UiStrings {
+    guide_window_title: "TRUESIGHT · GUIA RÁPIDO",
+    guide_steps: [
+        (
+            "1/7 · Conectar o Dota 2 (GSI)",
+            "Copie gamestate_integration_truesight.cfg para a pasta game/dota/cfg/gamestate_integration do Dota 2 (no Windows, execute install-gsi.ps1), adicione -gamestateintegration às opções de inicialização do Dota 2 na Steam e jogue em Janela sem bordas ou em Janela. O TrueSight só escuta em 127.0.0.1:4001 no seu próprio PC.",
+        ),
+        (
+            "2/7 · Draft ao Vivo e Captura Automática",
+            "O TrueSight escuta o Game State Integration (GSI) do Dota 2 e a barra superior de retratos para detectar Radiant/Dire, aliados e inimigos automaticamente. Você também pode clicar em qualquer espaço de Aliado ou Inimigo, digitar o nome do herói e pressionar Enter.",
+        ),
+        (
+            "3/7 · Função, Medalha e Conforto Pessoal v3",
+            "Escolha sua função alvo (Pos 1..5) e a medalha (ou deixe Auto pelo rank_tier do OpenDota). Vincule sua conta Steam para ativar o Conforto Pessoal v3, com decaimento exponencial de 75 dias sobre suas últimas 500 partidas. O conforto só conta no seu próprio espaço depois que o GSI confirma seu herói; simulações manuais consideram apenas o time.",
+        ),
+        (
+            "4/7 · Conexão STRATZ em 1 Clique e Dados",
+            "A base integrada + OpenDota funcionam sem configuração. Clique em CONECTAR STRATZ para abrir stratz.com/api, copie seu token gratuito e o TrueSight o detecta na área de transferência e vincula seu Steam ID.",
+        ),
+        (
+            "5/7 · Como Ler os Números",
+            "VIT. ALIADOS e VIT. INIMIGOS estimam a chance de vitória de cada time com os picks atuais. NET (aliados) e THREAT (inimigos) mostram quanto cada herói contribui por meta, counters e sinergia. Em PICKS SUGERIDOS, a vitória projetada é a chance do seu time se você escolher esse herói na função selecionada; ela é igual a VIT. ALIADOS depois do pick.",
+        ),
+        (
+            "6/7 · Build de Itens e Overlay Compacto",
+            "Quando os picks terminam, o TrueSight mostra a progressão de itens e o Overlay Compacto (F8 mostra ou oculta). Segure e arraste a alça para mover ou o canto inferior direito para redimensionar, e use Ctrl+Shift+T a qualquer momento (ou altere em Opções) para alternar o Click-Through.",
+        ),
+        (
+            "7/7 · Jogo Limpo e Solução de Problemas",
+            "O TrueSight nunca lê a memória do jogo, não automatiza ações nem consulta os jogadores adversários: usa apenas o GSI, os retratos visíveis da barra superior e estatísticas públicas. Os picks não são detectados? Verifique o arquivo GSI e a opção de inicialização e reinicie o Dota 2; a tela cheia exclusiva bloqueia a captura, use Janela sem bordas (Borderless). Se o overlay bloquear seus cliques, pressione Ctrl+Shift+T. Torneios podem proibir overlays.",
+        ),
+    ],
+    guide_prev: "ANTERIOR",
+    guide_next: "PRÓXIMO",
+    guide_finish: "CONCLUIR",
+    guide_skip: "PULAR",
+    guide_dont_show: "NÃO MOSTRAR DE NOVO",
+    stratz_expired: "STRATZ: token expirado (reconecte)",
+    stratz_watching: "Observando a área de transferência pelo JWT STRATZ (90s)...",
+    stratz_optional: "Opcional — melhora os dados de sinergia 5v5",
+    stratz_connected_suffix: "d restantes",
+    connect_stratz_btn: "CONECTAR STRATZ",
+    connect_stratz_one_click_btn: "CONECTAR STRATZ (1 CLIQUE)",
+    paste_token_btn: "COLAR TOKEN",
+    paste_token_hint: "Cole o JWT STRATZ...",
+    save_btn: "SALVAR",
+    keep_current_btn: "MANTER ATUAL",
+
+    you_prefix: "VOCÊ",
+    toggle_faction_hover: "Alternar o lado do seu time (Radiant / Dire)",
+    open_guide_hover: "Abrir o Guia Rápido do TrueSight",
+    reset_hover: "Reiniciar draft",
+    options_window_title: "OPÇÕES · DEV E TELEMETRIA",
+    language_label: "IDIOMA",
+    live_capture_section: "CAPTURA AO VIVO E GSI",
+    db_steam_section: "BANCO DE DADOS E STEAM",
+    sync_db_btn: "SINCRONIZAR BD",
+    syncing_btn: "SINCRONIZANDO...",
+    steam_account_btn: "CONTA STEAM...",
+    compact_overlay_on: "OVERLAY COMPACTO: ON",
+    compact_overlay_off: "OVERLAY COMPACTO: OFF",
+    compact_overlay_hover: "Alternar a janela compacta sempre visível (F8)",
+    auto_overlay_label: "Overlay automático com Dota 2",
+    auto_overlay_hover: "Mostra o overlay compacto quando o Dota 2 abre e o fecha quando o Dota 2 sai",
+    click_through_on: "CLICK-THROUGH: ON",
+    click_through_off: "CLICK-THROUGH: OFF",
+    click_through_hover: "Alternar o click-through do mouse no overlay (Ctrl+Shift+T)",
+    overlay_opacity_label: "VIDRO DO OVERLAY",
+    overlay_opacity_hover: "Ajustar a opacidade do fundo do overlay compacto (35%–95%)",
+    top_bar_pass_unlock_btn: "PASS: ON (Ctrl+Shift+T)",
+    top_bar_pass_unlock_compact: "PASS: ON",
+    top_bar_pass_unlock_hover: "O click-through do overlay está ativo — clique aqui ou pressione Ctrl+Shift+T para desbloquear",
+    pass_hotkey_label: "ATALHO PASS",
+    hotkey_change_btn: "ALTERAR",
+    hotkey_recording_btn: "PRESSIONE TECLAS...",
+    hotkey_reset_btn: "PADRÃO",
+    hotkey_record_hover: "Clique e pressione Modificador + Tecla (ex. Ctrl+Shift+T) ou Esc para cancelar",
+    configure_shortcut_btn: "CONFIGURAR ATALHO GLOBAL",
+    configure_shortcut_busy: "AGUARDANDO PORTAL...",
+    configure_shortcut_hover: "Abrir o diálogo do portal Wayland / KDE para definir ou redefinir o atalho global de click-through",
+    demo_5v5_btn: "DEMO 5V5",
+    close_btn: "FECHAR",
+
+    account_window_title: "VÍNCULO DA CONTA STEAM",
+    account_prompt: "Digite o Steam32 ou Steam64 ID (deixe Auto para GSI + Steam VDF):",
+    account_hint: "ex. Steam32 ou 7656119...",
+    apply_btn: "APLICAR",
+    auto_vdf_btn: "AUTO (VDF)",
+    unlink_btn: "DESVINCULAR",
+
+    overlay_title: "TRUESIGHT",
+    overlay_drag_hover: "Segure e arraste para mover o overlay",
+    overlay_resize_hover: "Segure e arraste para redimensionar o overlay",
+    overlay_exit_hover: "Fechar overlay compacto (F8)",
+    overlay_pass_on_badge: "PASS",
+    overlay_pass_hover: "Alternar click-through do mouse (desbloqueie com Ctrl+Shift+T ou pela janela principal)",
+    overlay_win_prefix: "VIT:",
+    overlay_no_suggestions: "Sem sugestões de heróis",
+    overlay_cnt_label: "5v5 CNT",
+    overlay_item_build_label: "BUILD DE ITENS",
+    overlay_pick_ally_hint: "Escolha um herói aliado para ver a build de itens.",
+    status_pass_enabled: "Click-through do overlay ON — pressione Ctrl+Shift+T ou clique em PASS: ON na barra superior para desbloquear.",
+    status_pass_disabled: "Click-through do overlay OFF — o overlay está interativo de novo.",
+    status_draft_cleared: "Draft limpo.",
+
+    allies_title: "ALIADOS",
+    enemies_title: "INIMIGOS",
+    allies_win_label: "VIT. ALIADOS",
+    enemies_win_label: "VIT. INIMIGOS",
+    favored_tag: "FAVORITO",
+    underdog_tag: "AZARÃO",
+    even_tag: "EQUILIBRADO",
+    meta_edge_label: "Vantagem meta",
+    counter_edge_label: "Vantagem counter",
+    synergy_edge_label: "Vantagem sinergia",
+    comp_label: "Composição",
+    suggested_picks_title: "PICKS SUGERIDOS",
+    build_view_btn: "BUILD",
+    build_view_hover: "Mudar para a build de itens pós-draft",
+    picks_view_btn: "PICKS",
+    picks_view_hover: "Voltar para os picks sugeridos",
+    starting_items_label: "INICIAL:",
+    phase_early: "INÍCIO",
+    phase_core: "CORE",
+    phase_late: "FINAL",
+    optional_items_label: "OPCIONAIS / COUNTERS",
+    optional_items_empty: "Nenhum counter situacional necessário para esta função.",
+    item_build_header: "BUILD DE ITENS",
+    item_build_post_draft_fallback: "BUILD DE ITENS · PROGRESSÃO PÓS-DRAFT",
+    item_build_empty_hint: "Escolha ou trave um herói aliado para ver a progressão de itens da partida [item 1] > [item 2] > [item 3].",
+    counter_tab_title: "MATRIZ DE COUNTERS",
+    synergy_tab_title: "SINERGIA ALIADA",
+    comp_tab_title: "COMPOSIÇÃO",
+    counter_tab_short: "COUNTER",
+    synergy_tab_short: "SINERGIA",
+    comp_tab_short: "COMP",
+    comp_edge_label: "VANT. COMP",
+};
+
 /// Replaces the canonical default `"Ctrl+Shift+T"` token in a localized template with `hotkey_label`.
 pub(super) fn with_hotkey_label(template: &str, hotkey_label: &str) -> String {
     if hotkey_label == "Ctrl+Shift+T" {
@@ -555,17 +694,18 @@ pub(super) const fn strings(lang: UiLanguage) -> &'static UiStrings {
         UiLanguage::En => &EN,
         UiLanguage::Es => &ES,
         UiLanguage::Ru => &RU,
+        UiLanguage::PtBr => &PT_BR,
     }
 }
 
-/// Renders compact `[ES] [EN] [RU]` language selector pills and returns the clicked language plus
-/// button rectangles in order `[ES, EN, RU]`.
+/// Renders compact `[ES] [EN] [RU] [PT]` language selector pills and returns the clicked language
+/// plus button rectangles in [`UiLanguage::ALL`] order.
 pub(super) fn render_language_selector(
     ui: &mut egui::Ui,
     current: UiLanguage,
-) -> (Option<UiLanguage>, [Rect; 3]) {
+) -> (Option<UiLanguage>, [Rect; UiLanguage::COUNT]) {
     let mut selected = None;
-    let mut rects = [Rect::NOTHING; 3];
+    let mut rects = [Rect::NOTHING; UiLanguage::COUNT];
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for (idx, lang) in UiLanguage::ALL.into_iter().enumerate() {
@@ -574,6 +714,7 @@ pub(super) fn render_language_selector(
                 UiLanguage::Es => "Español",
                 UiLanguage::En => "English",
                 UiLanguage::Ru => "Русский",
+                UiLanguage::PtBr => "Português (Brasil)",
             };
             let btn = egui::Button::new(
                 RichText::new(lang.code())

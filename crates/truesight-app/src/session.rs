@@ -2629,18 +2629,24 @@ pub enum UiLanguage {
     En,
     Es,
     Ru,
+    /// Brazilian Portuguese.
+    PtBr,
 }
 
 impl UiLanguage {
-    /// Display order in language selector bars (`[ES]`, `[EN]`, `[RU]`).
-    pub const ALL: [Self; 3] = [Self::Es, Self::En, Self::Ru];
+    /// Number of supported UI languages.
+    pub const COUNT: usize = 4;
 
-    /// Compact uppercase selector pill label (`"ES"`, `"EN"`, `"RU"`).
+    /// Display order in language selector bars (`[ES]`, `[EN]`, `[RU]`, `[PT]`).
+    pub const ALL: [Self; Self::COUNT] = [Self::Es, Self::En, Self::Ru, Self::PtBr];
+
+    /// Compact uppercase selector pill label (`"ES"`, `"EN"`, `"RU"`, `"PT"`).
     pub const fn code(self) -> &'static str {
         match self {
             Self::Es => "ES",
             Self::En => "EN",
             Self::Ru => "RU",
+            Self::PtBr => "PT",
         }
     }
 
@@ -2650,6 +2656,7 @@ impl UiLanguage {
             Self::Es => "es",
             Self::En => "en",
             Self::Ru => "ru",
+            Self::PtBr => "pt-br",
         }
     }
 
@@ -2660,6 +2667,7 @@ impl UiLanguage {
             "en" | "en-us" | "en-gb" => Some(Self::En),
             "es" | "es-es" | "es-la" | "es-pe" | "es-mx" => Some(Self::Es),
             "ru" | "ru-ru" => Some(Self::Ru),
+            "pt" | "pt-br" | "pt_br" => Some(Self::PtBr),
             _ => None,
         }
     }

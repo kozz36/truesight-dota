@@ -375,14 +375,17 @@ impl TrueSightGuiApp {
     pub(super) fn render_onboarding_window(
         &mut self,
         ctx: &egui::Context,
-    ) -> (Option<Rect>, Option<[Rect; 3]>) {
+    ) -> (
+        Option<Rect>,
+        Option<[Rect; crate::session::UiLanguage::COUNT]>,
+    ) {
         if !self.onboarding_open {
             return (None, None);
         }
 
         let tr = super::i18n::strings(self.session.ui_language);
         let mut close_window = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        let mut lang_btn_rects: Option<[Rect; 3]> = None;
+        let mut lang_btn_rects: Option<[Rect; crate::session::UiLanguage::COUNT]> = None;
         let screen = ctx.content_rect();
         let modal_w = (screen.width() - 32.0).clamp(320.0, 480.0);
 

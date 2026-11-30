@@ -6,7 +6,7 @@
 - **Hero suggestions for your role**: each candidate shows its projected win chance, how it counters the enemy, how it fits your team and, for you, how comfortable you are on it.
 - **Item builds after the draft**: starting items plus early, core and late items, adapted to the enemy lineup.
 - **Your bracket, your games**: switch between the 8 medals (Herald to Immortal), and optionally link your Steam account so your own recent results count.
-- **Languages**: English, Español, Русский.
+- **Languages**: English, Español, Русский, Português (Brasil).
 
 ## Lightweight by Design
 
