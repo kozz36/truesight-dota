@@ -1382,7 +1382,7 @@ fn pending_stratz_steam_link_preserves_explicit_account_in_gui_until_confirmed()
     session.set_account_id(Some(111_222_333), true);
     let mut app = TrueSightGuiApp::new(session, None, None);
     app.onboarding_open = true;
-    app.onboarding_step = 2;
+    app.onboarding_step = super::i18n::STRATZ_GUIDE_STEP;
 
     let now = truesight_adapters::sync::LocalCacheManager::now_unix();
     let exp = now + 365 * 86_400;
@@ -2963,6 +2963,22 @@ fn language_selector_switches_es_en_ru_from_quick_guide_and_options() {
 
     let r_ru = render_at_viewport(&mut app, &ctx, viewport);
     let guide_btns = r_ru.onboarding_lang_buttons.unwrap();
+    click_at(guide_btns[3].center(), &mut app);
+    assert_eq!(app.session.ui_language, UiLanguage::PtBr);
+    let (_, pt_out) = render_at_viewport_with_output(&mut app, &ctx, viewport);
+    let mut pt_texts = Vec::new();
+    for c in &pt_out.shapes {
+        collect_painted_texts(&c.shape, &mut pt_texts);
+    }
+    assert!(
+        pt_texts
+            .iter()
+            .any(|t| t.contains("GUIA RÁPIDO") || t == "PRÓXIMO"),
+        "Quick Guide in PT must paint Portuguese labels; got {pt_texts:?}"
+    );
+
+    let r_pt = render_at_viewport(&mut app, &ctx, viewport);
+    let guide_btns = r_pt.onboarding_lang_buttons.unwrap();
     click_at(guide_btns[1].center(), &mut app);
     assert_eq!(app.session.ui_language, UiLanguage::En);
 
@@ -2990,7 +3006,7 @@ fn language_selector_switches_es_en_ru_from_quick_guide_and_options() {
     app.account_editor_open = true;
     let min_vp = vec2(640.0, 440.0);
     let expected_ver = format!("v{}", env!("CARGO_PKG_VERSION"));
-    for lang in [UiLanguage::En, UiLanguage::Es, UiLanguage::Ru] {
+    for lang in UiLanguage::ALL {
         app.session.set_ui_language(lang);
         let (r, min_out) = render_at_viewport_with_output(&mut app, &ctx, min_vp);
         let opts_win = r.options_window.expect("OPTIONS window open");
@@ -6118,4 +6134,35 @@ fn rendering_unchanged_state_computes_derived_values_once_across_main_window_and
     )
     .ally_win_probability;
     assert_eq!(best[0].projected_win_probability, headline);
+}
+
+#[test]
+fn quick_guide_covers_gsi_setup_reading_numbers_and_fair_play_in_every_language() {
+    use super::i18n::{GUIDE_STEP_COUNT, STRATZ_GUIDE_STEP};
+    use crate::session::UiLanguage;
+
+    assert_eq!(GUIDE_STEP_COUNT, 7);
+    for lang in UiLanguage::ALL {
+        let steps = super::i18n::strings(lang).guide_steps;
+        for (idx, (title, body)) in steps.iter().enumerate() {
+            assert!(
+                title.starts_with(&format!("{}/{GUIDE_STEP_COUNT}", idx + 1)),
+                "{lang:?} step {idx} title must be numbered: {title}"
+            );
+            assert!(!body.is_empty(), "{lang:?} step {idx} body is empty");
+        }
+        assert!(
+            steps[0].1.contains("-gamestateintegration"),
+            "{lang:?} first step must explain GSI setup"
+        );
+        assert!(
+            steps[STRATZ_GUIDE_STEP].0.contains("STRATZ"),
+            "{lang:?} STRATZ connect panel must render on the STRATZ step"
+        );
+        assert!(
+            steps[GUIDE_STEP_COUNT - 1].1.contains("Ctrl+Shift+T")
+                || steps[GUIDE_STEP_COUNT - 1].1.contains("Borderless"),
+            "{lang:?} last step must cover troubleshooting"
+        );
+    }
 }

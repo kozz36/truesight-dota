@@ -403,7 +403,11 @@ impl TrueSightGuiApp {
         &mut self,
         ctx: &egui::Context,
         top_bar_bottom_y: f32,
-    ) -> (Option<Rect>, Option<Rect>, Option<[Rect; 3]>) {
+    ) -> (
+        Option<Rect>,
+        Option<Rect>,
+        Option<[Rect; crate::session::UiLanguage::COUNT]>,
+    ) {
         if !self.options_open {
             return (None, None, None);
         }
@@ -413,7 +417,7 @@ impl TrueSightGuiApp {
             && !self.hotkey_recording
             && ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let mut demo_btn_rect = None;
-        let mut lang_btn_rects: Option<[Rect; 3]> = None;
+        let mut lang_btn_rects: Option<[Rect; crate::session::UiLanguage::COUNT]> = None;
 
         let screen_w = ctx.content_rect().width();
         let max_opt_w = if screen_w < 700.0 {

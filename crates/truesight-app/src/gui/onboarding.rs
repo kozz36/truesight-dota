@@ -12,7 +12,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use truesight_adapters::sync::LocalCacheManager;
 
-const TOTAL_ONBOARDING_STEPS: usize = 4;
+const TOTAL_ONBOARDING_STEPS: usize = super::i18n::GUIDE_STEP_COUNT;
 pub(super) const STRATZ_CLIPBOARD_WATCH_SECS: u64 = 90;
 const CLIPBOARD_CMD_TIMEOUT: Duration = Duration::from_millis(750);
 const CLIPBOARD_POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -375,14 +375,17 @@ impl TrueSightGuiApp {
     pub(super) fn render_onboarding_window(
         &mut self,
         ctx: &egui::Context,
-    ) -> (Option<Rect>, Option<[Rect; 3]>) {
+    ) -> (
+        Option<Rect>,
+        Option<[Rect; crate::session::UiLanguage::COUNT]>,
+    ) {
         if !self.onboarding_open {
             return (None, None);
         }
 
         let tr = super::i18n::strings(self.session.ui_language);
         let mut close_window = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        let mut lang_btn_rects: Option<[Rect; 3]> = None;
+        let mut lang_btn_rects: Option<[Rect; crate::session::UiLanguage::COUNT]> = None;
         let screen = ctx.content_rect();
         let modal_w = (screen.width() - 32.0).clamp(320.0, 480.0);
 
@@ -425,7 +428,7 @@ impl TrueSightGuiApp {
                                 .wrap(),
                         );
 
-                        if self.onboarding_step == 2 {
+                        if self.onboarding_step == super::i18n::STRATZ_GUIDE_STEP {
                             ui.add_space(6.0);
                             let now = LocalCacheManager::now_unix();
                             let days_opt = self.session.stratz_token_days_remaining_at(now);
