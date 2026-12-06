@@ -10,15 +10,15 @@
 
 ## Resource Use
 
-TrueSight is a single native program, not a browser or Electron app, and it does not run inside Dota 2. Download size is about 20 MB.
+TrueSight is lightweight. It is a single native program, not a browser or Electron app, and it does not run inside Dota 2. Download size is about 20 MB.
 
-| Measured on v0.5.2 (Linux, KDE Plasma, 16-thread CPU) | Idle, Dota 2 closed | During a 30-minute match |
+| Measured on Linux (KDE Plasma, 16-thread CPU) | Idle, Dota 2 closed | During a match (two matches, ~90 min) |
 |---|---|---|
-| Memory (PSS) | ~120 MB | ~100–120 MB |
-| of which private to TrueSight | ~35 MB | ~40–70 MB, growing over the match |
-| CPU (share of one core) | under 1% | ~28% median (about 2% of the whole CPU) |
+| Memory (PSS) | ~65 MB | ~55 MB median, 62 MB max |
+| of which private to TrueSight | ~32 MB | 20–36 MB, flat over the match |
+| CPU (share of one core) | under 1% | ~8% (about 0.5% of the whole CPU) |
 
-Most of the memory is shared system libraries such as the graphics driver. During a match, about a quarter of the CPU time is the screen-capture helper that reads the top-bar portraits once per second.
+The rest of the memory is shared system libraries such as the graphics driver. During a match, about two thirds of that CPU time is the screen-capture helper that reads the top-bar portraits once per second.
 
 ## Safe to Use
 
