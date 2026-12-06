@@ -1798,7 +1798,7 @@ fn gui_overlay_keeps_next_badge_visible_for_fifth_step() {
     let fifth_item_name = session
         .item_repo
         .item_catalog(build_with_fifth_next.steps[4].item_id)
-        .map(|e| e.display_name)
+        .map(|e| e.display_name.clone())
         .unwrap();
 
     let fifth_timing = format!(
@@ -1846,6 +1846,150 @@ fn gui_overlay_keeps_next_badge_visible_for_fifth_step() {
     assert!(
         !texts.iter().any(|t| t == &fifth_item_name),
         "icon-only build overlay must omit verbose item label '{fifth_item_name}'; painted texts: {texts:?}"
+    );
+}
+
+#[test]
+fn overlay_build_view_stops_requesting_repaints_once_the_next_step_is_scrolled_into_view() {
+    let mut session = AppSession::new().unwrap();
+    assert!(execute_command(&mut session, "ally 1 anti-mage").unwrap());
+    assert!(execute_command(&mut session, "enemy 1 phantom assassin").unwrap());
+    session.apply_event(truesight_core::ports::DraftEvent::GameRulesStateChanged {
+        state_name: "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS".into(),
+        game_time_secs: 1800,
+    });
+    let build = session
+        .compute_recommended_build()
+        .expect("picked ally must produce a build");
+    let last = build.steps.len() - 1;
+
+    let mut app = TrueSightGuiApp::new(session, None, None);
+    let ctx = egui::Context::default();
+    // Next step at the start, in the middle and at the far end of the strip: the end ones can never
+    // be centered, which is where a per-frame scroll request never converges.
+    for owned in [0, 4, last] {
+        app.session.owned_items = build.steps[..owned].iter().map(|s| s.item_id).collect();
+        let mut repaint_delay = std::time::Duration::ZERO;
+        for _ in 0..8 {
+            let out = run_test_ui(
+                &ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        pos2(0.0, 0.0),
+                        egui::vec2(380.0, 230.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let _ = app.render_overlay_panel(ui);
+                    });
+                },
+            );
+            repaint_delay = out
+                .viewport_output
+                .get(&egui::ViewportId::ROOT)
+                .expect("root viewport output")
+                .repaint_delay;
+        }
+        assert_eq!(
+            repaint_delay,
+            std::time::Duration::MAX,
+            "an unchanged build overlay must go idle (next step after {owned} owned items); causes: {:?}",
+            ctx.repaint_causes()
+        );
+    }
+}
+
+#[test]
+fn overlay_build_view_recenters_next_step_when_a_resize_changes_the_phase_layout() {
+    fn next_badge_visible(shape: &egui::epaint::Shape, clip: Rect) -> bool {
+        match shape {
+            egui::epaint::Shape::Text(t) if t.galley.text() == "NEXT" => {
+                clip.contains_rect(t.visual_bounding_rect())
+            }
+            egui::epaint::Shape::Vec(v) => v.iter().any(|s| next_badge_visible(s, clip)),
+            _ => false,
+        }
+    }
+    // Renders `frames` passes at `size` and returns (NEXT fully visible, root repaint delay).
+    fn render(
+        app: &mut TrueSightGuiApp,
+        ctx: &egui::Context,
+        size: egui::Vec2,
+        frames: usize,
+    ) -> (bool, std::time::Duration) {
+        let mut out = None;
+        for _ in 0..frames {
+            out = Some(run_test_ui(
+                ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(pos2(0.0, 0.0), size)),
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default()
+                        .frame(egui::Frame::NONE)
+                        .show(ui, |ui| {
+                            let _ = app.render_overlay_panel(ui);
+                        });
+                },
+            ));
+        }
+        let out = out.expect("overlay output");
+        let visible = out
+            .shapes
+            .iter()
+            .any(|c| next_badge_visible(&c.shape, c.clip_rect));
+        let delay = out.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        (visible, delay)
+    }
+    let make_app = || {
+        let mut session = AppSession::new().unwrap();
+        assert!(execute_command(&mut session, "ally 1 anti-mage").unwrap());
+        assert!(execute_command(&mut session, "enemy 1 phantom assassin").unwrap());
+        session.apply_event(truesight_core::ports::DraftEvent::GameRulesStateChanged {
+            state_name: "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS".into(),
+            game_time_secs: 1800,
+        });
+        let build = session
+            .compute_recommended_build()
+            .expect("picked ally must produce a build");
+        let last = build.steps.len() - 1;
+        session.owned_items = build.steps[..last].iter().map(|s| s.item_id).collect();
+        TrueSightGuiApp::new(session, None, None)
+    };
+
+    // Changing the height flips the late phase between a 2x2 grid and a row and moves NEXT. After
+    // the resize it must be exactly as visible as when the overlay opens at that size, then idle.
+    let mut checked = 0;
+    for (w, th, sh) in [
+        (255.0, 230.0, 120.0),
+        (255.0, 300.0, 100.0),
+        (300.0, 230.0, 120.0),
+        (380.0, 120.0, 230.0),
+    ] {
+        let (tall, short) = (egui::vec2(w, th), egui::vec2(w, sh));
+        let (fresh_visible, _) = render(&mut make_app(), &egui::Context::default(), short, 8);
+        let mut app = make_app();
+        let ctx = egui::Context::default();
+        let _ = render(&mut app, &ctx, tall, 8);
+        let (resized_visible, delay) = render(&mut app, &ctx, short, 8);
+        assert_eq!(
+            resized_visible, fresh_visible,
+            "NEXT visibility after resizing {tall:?} -> {short:?} must match opening at {short:?}"
+        );
+        assert_eq!(
+            delay,
+            std::time::Duration::MAX,
+            "build overlay must go idle after the resize at width {w}; causes: {:?}",
+            ctx.repaint_causes()
+        );
+        checked += usize::from(fresh_visible);
+    }
+    assert!(
+        checked > 0,
+        "at least one width must show NEXT when opened directly"
     );
 }
 
@@ -3686,7 +3830,7 @@ fn paint_item_icon_fallback_draws_monogram_when_texture_is_absent() {
 fn build_bar_renders_four_late_items_in_2x2_grid_on_desktop() {
     let mut session = AppSession::new().unwrap();
     assert!(execute_command(&mut session, "ally 1 faceless void").unwrap());
-    session.item_repo = make_four_late_steps_mock_repo();
+    *session.item_repo = make_four_late_steps_mock_repo();
     session.toggle_post_draft_build_view();
 
     let mut app = TrueSightGuiApp::new(session, None, None);
@@ -3752,7 +3896,7 @@ fn overlay_build_switches_late_between_4x1_wide_and_2x2_tall_and_wraps_three_var
 
     let mut session = AppSession::new().unwrap();
     assert!(execute_command(&mut session, "ally 1 faceless void").unwrap());
-    session.item_repo = make_four_late_steps_mock_repo();
+    *session.item_repo = make_four_late_steps_mock_repo();
     session.overlay_mode = true;
     session.toggle_post_draft_build_view();
 
@@ -3882,8 +4026,9 @@ fn build_bar_and_overlay_label_blessing_upgrade_and_highlight_child_when_scepter
         ("UPG READY · Aghanim's Blessing".to_string(), true)
     );
 
-    let make_repo = || SeededItemMetaRepository {
-        custom_catalog: vec![
+    let make_repo = || {
+        let mut repo = SeededItemMetaRepository::new();
+        repo.set_custom_catalog(vec![
             ItemCatalogEntry {
                 id: ItemId(214),
                 slug: "tranquil_boots".into(),
@@ -3920,8 +4065,8 @@ fn build_bar_and_overlay_label_blessing_upgrade_and_highlight_child_when_scepter
                 is_recipe: false,
                 is_consumable_drop: false,
             },
-        ],
-        custom_hero_stats: vec![(
+        ]);
+        repo.custom_hero_stats = vec![(
             HeroId(5),
             None,
             None,
@@ -3955,8 +4100,8 @@ fn build_bar_and_overlay_label_blessing_upgrade_and_highlight_child_when_scepter
                     win_count: 500,
                 },
             ],
-        )],
-        ..Default::default()
+        )];
+        repo
     };
 
     let render_texts = |owned_scepter: bool| {
@@ -3964,7 +4109,7 @@ fn build_bar_and_overlay_label_blessing_upgrade_and_highlight_child_when_scepter
         assert!(execute_command(&mut session, "ally 5 crystal maiden").unwrap());
         session.local_player_hero = Some(HeroId(5));
         session.owned_items_owner = Some(HeroId(5));
-        session.item_repo = make_repo();
+        *session.item_repo = make_repo();
         session.owned_items = if owned_scepter {
             vec![ItemId(214), ItemId(108)]
         } else {
@@ -4052,8 +4197,9 @@ fn direct_upgrade_chip_in_build_bar_and_overlay_is_informational_and_preserves_o
     let mut session = AppSession::new().unwrap();
     assert!(execute_command(&mut session, "ally 5 crystal maiden").unwrap());
     session.local_player_hero = Some(HeroId(5));
-    session.item_repo = SeededItemMetaRepository {
-        custom_catalog: vec![
+    *session.item_repo = {
+        let mut repo = SeededItemMetaRepository::new();
+        repo.set_custom_catalog(vec![
             ItemCatalogEntry {
                 id: ItemId(214),
                 slug: "tranquil_boots".into(),
@@ -4099,8 +4245,8 @@ fn direct_upgrade_chip_in_build_bar_and_overlay_is_informational_and_preserves_o
                 is_recipe: false,
                 is_consumable_drop: false,
             },
-        ],
-        custom_hero_stats: vec![(
+        ]);
+        repo.custom_hero_stats = vec![(
             HeroId(5),
             None,
             None,
@@ -4141,8 +4287,8 @@ fn direct_upgrade_chip_in_build_bar_and_overlay_is_informational_and_preserves_o
                     win_count: 500,
                 },
             ],
-        )],
-        ..Default::default()
+        )];
+        repo
     };
     session.apply_event(DraftEvent::InventoryUpdated {
         hero_slug: Some("npc_dota_hero_crystal_maiden".into()),
@@ -5731,8 +5877,9 @@ fn build_bar_and_overlay_clear_upg_ready_after_prerequisite_is_upgraded() {
     assert!(execute_command(&mut session, "ally 3 axe").unwrap());
     session.local_player_hero = Some(HeroId(2));
     session.owned_items_owner = Some(HeroId(2));
-    session.item_repo = SeededItemMetaRepository {
-        custom_catalog: vec![
+    *session.item_repo = {
+        let mut repo = SeededItemMetaRepository::new();
+        repo.set_custom_catalog(vec![
             ItemCatalogEntry {
                 id: ItemId(127),
                 slug: "blade_mail".into(),
@@ -5778,8 +5925,8 @@ fn build_bar_and_overlay_clear_upg_ready_after_prerequisite_is_upgraded() {
                 is_recipe: false,
                 is_consumable_drop: false,
             },
-        ],
-        custom_hero_stats: vec![(
+        ]);
+        repo.custom_hero_stats = vec![(
             HeroId(2),
             None,
             None,
@@ -5820,8 +5967,8 @@ fn build_bar_and_overlay_clear_upg_ready_after_prerequisite_is_upgraded() {
                     win_count: 680,
                 },
             ],
-        )],
-        ..Default::default()
+        )];
+        repo
     };
     // Hero upgraded Blink Dagger (1) into Overwhelming Blink (600) while owning Blade Mail (127);
     // Swift Blink (603) attaches as a sibling direct-upgrade variant beneath Blink Dagger.
@@ -5908,4 +6055,67 @@ fn build_bar_and_overlay_clear_upg_ready_after_prerequisite_is_upgraded() {
         ovl_texts.iter().any(|t| t == "OK"),
         "overlay must mark upgraded Blink Dagger OK: {ovl_texts:?}"
     );
+}
+
+#[test]
+fn rendering_unchanged_state_computes_derived_values_once_across_main_window_and_overlay() {
+    let mut session = make_5v5_gui_session();
+    session.apply_event(truesight_core::ports::DraftEvent::GameRulesStateChanged {
+        state_name: "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS".into(),
+        game_time_secs: 900,
+    });
+    assert!(session.is_post_draft_build_view());
+    let mut app = TrueSightGuiApp::new(session, None, None);
+    let ctx = egui::Context::default();
+    let overlay_ctx = egui::Context::default();
+
+    for _ in 0..8 {
+        let _ = render_at_viewport(&mut app, &ctx, egui::vec2(1180.0, 700.0));
+        let _ = run_test_ui(
+            &overlay_ctx,
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    pos2(0.0, 0.0),
+                    egui::vec2(420.0, 168.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let _ = app.render_overlay_panel(ui);
+                });
+            },
+        );
+    }
+
+    let counts = app.session.derived_compute_counts();
+    assert_eq!(
+        counts.analysis, 1,
+        "analysis must be computed once for 16 frames"
+    );
+    assert!(
+        counts.allied_recs <= 1,
+        "allied recommendations: {counts:?}"
+    );
+    assert!(counts.enemy_recs <= 1, "enemy recommendations: {counts:?}");
+    assert_eq!(counts.build, 1, "recommended build must be computed once");
+
+    // A real input change recomputes, and parity between table and headline holds.
+    app.session.draft.target_role = Role::Carry;
+    let _ = render_at_viewport(&mut app, &ctx, egui::vec2(1180.0, 700.0));
+    let after = app.session.derived_compute_counts();
+    assert_eq!(after.analysis, 2);
+    let best = app.session.recommend_allied_heroes(1);
+    let mut placed = app.session.draft;
+    placed.allies[Role::Carry.index()] = Some(truesight_core::domain::DraftPick {
+        hero_id: best[0].hero_id,
+        role: Some(Role::Carry),
+    });
+    let headline = truesight_core::math::evaluate_draft_5v5(
+        &placed,
+        &app.session.matrix,
+        &app.session.weights,
+    )
+    .ally_win_probability;
+    assert_eq!(best[0].projected_win_probability, headline);
 }

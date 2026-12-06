@@ -1596,3 +1596,107 @@ fn wayland_presenter_last_output_destroyed_emits_empty_monitors_and_waits_for_re
         "auto-overlay must immediately recover onto remaining output after Closed"
     );
 }
+
+/// Runs one Wayland overlay frame the way `step_wayland_layer_overlay` does and returns whether the
+/// rasterizer produced a new buffer plus the overlay context's requested repaint delay.
+fn run_layer_overlay_frame(
+    app: &mut TrueSightGuiApp,
+    overlay_ctx: &egui::Context,
+    raster: &mut OverlayRasterizer,
+    size: (u32, u32),
+    time: f64,
+) -> (bool, std::time::Duration) {
+    let raw = build_wayland_overlay_raw_input(size, 1, Some(time), Vec::new(), true);
+    let mut out = overlay_ctx.run_ui(raw, |ui| {
+        TrueSightGuiApp::configure_visuals_for(ui.ctx());
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                let _ = app.render_overlay_panel_with_host(ui, OverlayHostMode::LayerShell);
+            });
+    });
+    let delay = out
+        .viewport_output
+        .get(&overlay_ctx.viewport_id())
+        .map(|v| v.repaint_delay)
+        .expect("overlay viewport output");
+    raster.apply_textures_delta(&mut out.textures_delta);
+    let prims = overlay_ctx.tessellate(out.shapes, out.pixels_per_point);
+    let presented = raster
+        .rasterize_if_dirty(size.0, size.1, out.pixels_per_point, &prims)
+        .is_some();
+    (presented, delay)
+}
+
+#[test]
+fn settled_layer_overlay_neither_presents_nor_requests_near_repaints_until_state_changes() {
+    use truesight_core::domain::Side;
+
+    let mut session = AppSession::new().unwrap();
+    session.overlay_mode = true;
+    let axe = session.find_hero("axe").unwrap();
+    session.set_slot_manual(Side::Allies, 0, axe);
+    let mut app = TrueSightGuiApp::new(session, None, None);
+    let overlay_ctx = egui::Context::default();
+    let mut raster = OverlayRasterizer::new();
+
+    // egui needs two passes to settle layout; afterwards identical state must be a no-op.
+    for t in 0..2 {
+        run_layer_overlay_frame(
+            &mut app,
+            &overlay_ctx,
+            &mut raster,
+            (420, 230),
+            t as f64 * 0.25,
+        );
+    }
+    let near = std::time::Duration::from_millis(80);
+    for t in 2..40 {
+        let (presented, delay) = run_layer_overlay_frame(
+            &mut app,
+            &overlay_ctx,
+            &mut raster,
+            (420, 230),
+            t as f64 * 0.25,
+        );
+        assert!(
+            !presented,
+            "frame {t}: identical output must not be presented again"
+        );
+        assert!(
+            delay > near,
+            "frame {t}: settled overlay must not chain main repaints (delay {delay:?})"
+        );
+    }
+
+    // A real state change presents exactly one new frame.
+    let invoker = app.session.find_hero("invoker").unwrap();
+    app.session.set_slot_manual(Side::Enemies, 0, invoker);
+    let mut presented_after_change = 0;
+    for t in 40..46 {
+        let (presented, _) = run_layer_overlay_frame(
+            &mut app,
+            &overlay_ctx,
+            &mut raster,
+            (420, 230),
+            t as f64 * 0.25,
+        );
+        presented_after_change += usize::from(presented);
+    }
+    assert_eq!(
+        presented_after_change, 1,
+        "pick change must present once, then settle"
+    );
+
+    // A size change (resize / scale) always presents.
+    let (presented, _) =
+        run_layer_overlay_frame(&mut app, &overlay_ctx, &mut raster, (440, 230), 50.0);
+    assert!(presented, "resize must present");
+    raster.invalidate();
+    let (presented, _) =
+        run_layer_overlay_frame(&mut app, &overlay_ctx, &mut raster, (440, 230), 51.0);
+    assert!(
+        presented,
+        "invalidate (PASS toggle / reconfigure) must present"
+    );
+}

@@ -813,11 +813,11 @@ impl LocalCacheManager {
         if let Some(his) = hero_item_stats_json {
             let mut validation_repo = SeededItemMetaRepository::new();
             if let Some(ref catalog) = parsed_item_catalog {
-                validation_repo.custom_catalog = catalog.clone();
+                validation_repo.set_custom_catalog(catalog.clone());
             } else if let Ok(existing_ic) = fs::read_to_string(self.item_constants_json_path()) {
                 let parsed = parse_opendota_item_constants_json(&existing_ic);
                 if !parsed.is_empty() {
-                    validation_repo.custom_catalog = parsed;
+                    validation_repo.set_custom_catalog(parsed);
                 }
             }
             if parse_cached_hero_item_stats_entries(his, &validation_repo).is_empty() {
@@ -1032,12 +1032,12 @@ impl LocalCacheManager {
             if let Some(ref ic_body) = fetched_item_constants {
                 let parsed = parse_opendota_item_constants_json(ic_body);
                 if !parsed.is_empty() {
-                    catalog_repo.custom_catalog = parsed;
+                    catalog_repo.set_custom_catalog(parsed);
                 }
             } else if let Ok(existing_ic) = fs::read_to_string(self.item_constants_json_path()) {
                 let parsed = parse_opendota_item_constants_json(&existing_ic);
                 if !parsed.is_empty() {
-                    catalog_repo.custom_catalog = parsed;
+                    catalog_repo.set_custom_catalog(parsed);
                 }
             }
 
@@ -1287,7 +1287,7 @@ impl LocalCacheManager {
         if let Ok(c_json) = fs::read_to_string(self.item_constants_json_path()) {
             let parsed = parse_opendota_item_constants_json(&c_json);
             if !parsed.is_empty() {
-                repo.custom_catalog = parsed;
+                repo.set_custom_catalog(parsed);
             }
         }
         if let Ok(s_json) = fs::read_to_string(self.hero_item_stats_json_path()) {

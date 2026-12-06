@@ -12,7 +12,10 @@ pub trait StatsRepository {
 /// Driven port for item catalog metadata and role/bracket hero item build statistics.
 pub trait ItemMetaRepository {
     /// Looks up static catalog metadata (cost, components, recipe/drop flags) for an item.
-    fn item_catalog(&self, item_id: ItemId) -> Option<ItemCatalogEntry>;
+    ///
+    /// Returns a borrowed entry so hot per-frame lookups never allocate; implementors keep the
+    /// catalog materialized for the lifetime of the repository.
+    fn item_catalog(&self, item_id: ItemId) -> Option<&ItemCatalogEntry>;
 
     /// Loads empirical item purchase statistics for a hero in a given role and medal bracket.
     fn hero_item_stats(

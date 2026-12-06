@@ -19,7 +19,7 @@ pub use worker::{BoundedVisionWorker, ScreenFrameSource, VisionCaptureAdapter};
 pub(crate) use worker::{dedup_layout_candidates, select_best_layout_candidates};
 #[cfg(target_os = "linux")]
 pub use x11::X11TopBarFrameSource;
-pub use x11::{build_x11_import_args, is_dota2_xprop_output};
+pub use x11::{build_x11_import_args, build_x11_import_command, is_dota2_xprop_output};
 #[cfg(test)]
 pub(crate) use x11::{
     evaluate_x11_window_visibility_with, resolve_window_geometry_with,

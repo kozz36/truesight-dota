@@ -1,5 +1,7 @@
 use crate::item_catalog_data::{EMBEDDED_ITEM_CATALOG, StaticItemRow};
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use truesight_core::domain::{
     Bracket, HeroId, HeroItemStat, ItemCatalogEntry, ItemId, ItemPhase, Role,
     all_referenced_counter_item_ids, is_counter_item_eligible_for_role,
@@ -65,10 +67,56 @@ pub fn embedded_item_ids() -> Vec<ItemId> {
 /// Cached or test-injected item build override keyed by `(hero_id, optional role, optional bracket)`.
 pub type HeroItemStatsOverride = (HeroId, Option<Role>, Option<Bracket>, Vec<HeroItemStat>);
 
+/// Embedded item rows materialized once per process, with O(1) id and slug indexes.
+struct EmbeddedCatalog {
+    entries: Vec<ItemCatalogEntry>,
+    by_id: HashMap<ItemId, usize>,
+    by_slug: HashMap<String, usize>,
+}
+
+fn embedded_catalog() -> &'static EmbeddedCatalog {
+    static CATALOG: OnceLock<EmbeddedCatalog> = OnceLock::new();
+    CATALOG.get_or_init(|| {
+        let entries: Vec<ItemCatalogEntry> = EMBEDDED_ITEM_CATALOG
+            .iter()
+            .map(StaticItemRow::to_entry)
+            .collect();
+        let mut by_id = HashMap::with_capacity(entries.len());
+        let mut by_slug = HashMap::with_capacity(entries.len());
+        for (idx, entry) in entries.iter().enumerate() {
+            // First row wins, matching the previous linear `find` semantics.
+            by_id.entry(entry.id).or_insert(idx);
+            by_slug
+                .entry(entry.slug.to_ascii_lowercase())
+                .or_insert(idx);
+        }
+        EmbeddedCatalog {
+            entries,
+            by_id,
+            by_slug,
+        }
+    })
+}
+
+/// Returns the embedded catalog entry for `item_id` without allocating.
+pub(crate) fn embedded_item_entry(item_id: ItemId) -> Option<&'static ItemCatalogEntry> {
+    let catalog = embedded_catalog();
+    catalog
+        .by_id
+        .get(&item_id)
+        .map(|&idx| &catalog.entries[idx])
+}
+
 /// Offline-first item catalog and hero build repository backed by embedded snapshots and optional live cache overrides.
+///
+/// Embedded rows are materialized once per process and the live-cache `custom_catalog` is indexed
+/// when set through [`SeededItemMetaRepository::set_custom_catalog`], so catalog lookups never
+/// allocate and never rescan.
 #[derive(Debug, Clone, Default)]
 pub struct SeededItemMetaRepository {
-    pub custom_catalog: Vec<ItemCatalogEntry>,
+    custom_catalog: Vec<ItemCatalogEntry>,
+    custom_by_id: HashMap<ItemId, usize>,
+    custom_by_slug: HashMap<String, usize>,
     pub custom_hero_stats: Vec<HeroItemStatsOverride>,
     pub active_patch: Option<String>,
 }
@@ -79,24 +127,56 @@ impl SeededItemMetaRepository {
         Self::default()
     }
 
+    /// Replaces the live-cache item catalog (entries override embedded rows by id) and rebuilds
+    /// the lookup indexes. This is the only way to mutate the catalog, so indexes never go stale.
+    pub fn set_custom_catalog(&mut self, catalog: Vec<ItemCatalogEntry>) {
+        let mut by_id = HashMap::with_capacity(catalog.len());
+        let mut by_slug = HashMap::with_capacity(catalog.len());
+        for (idx, entry) in catalog.iter().enumerate() {
+            // First entry wins, matching the previous linear `find` semantics.
+            by_id.entry(entry.id).or_insert(idx);
+            by_slug
+                .entry(entry.slug.to_ascii_lowercase())
+                .or_insert(idx);
+        }
+        self.custom_catalog = catalog;
+        self.custom_by_id = by_id;
+        self.custom_by_slug = by_slug;
+    }
+
+    /// Builder-style variant of [`SeededItemMetaRepository::set_custom_catalog`].
+    pub fn with_custom_catalog(mut self, catalog: Vec<ItemCatalogEntry>) -> Self {
+        self.set_custom_catalog(catalog);
+        self
+    }
+
+    /// Live-cache item catalog entries currently overriding the embedded snapshot.
+    pub fn custom_catalog(&self) -> &[ItemCatalogEntry] {
+        &self.custom_catalog
+    }
+
     /// Looks up an item catalog entry by slug, stripping an optional `"item_"` prefix.
-    pub fn item_by_slug(&self, slug: &str) -> Option<ItemCatalogEntry> {
+    ///
+    /// Matching is ASCII case-insensitive; live-cache entries take precedence over embedded rows.
+    pub fn item_by_slug(&self, slug: &str) -> Option<&ItemCatalogEntry> {
         let trimmed = slug.trim();
         let canonical = trimmed.strip_prefix("item_").unwrap_or(trimmed);
         if canonical.is_empty() {
             return None;
         }
-        if let Some(entry) = self
-            .custom_catalog
-            .iter()
-            .find(|e| e.slug.eq_ignore_ascii_case(canonical))
-        {
-            return Some(entry.clone());
+        let key: Cow<'_, str> = if canonical.bytes().any(|b| b.is_ascii_uppercase()) {
+            Cow::Owned(canonical.to_ascii_lowercase())
+        } else {
+            Cow::Borrowed(canonical)
+        };
+        if let Some(&idx) = self.custom_by_slug.get(key.as_ref()) {
+            return Some(&self.custom_catalog[idx]);
         }
-        EMBEDDED_ITEM_CATALOG
-            .iter()
-            .find(|r| r.slug.eq_ignore_ascii_case(canonical))
-            .map(StaticItemRow::to_entry)
+        let catalog = embedded_catalog();
+        catalog
+            .by_slug
+            .get(key.as_ref())
+            .map(|&idx| &catalog.entries[idx])
     }
 
     /// Returns the active Dota 2 patch string if known from cached metadata.
@@ -106,14 +186,11 @@ impl SeededItemMetaRepository {
 }
 
 impl ItemMetaRepository for SeededItemMetaRepository {
-    fn item_catalog(&self, item_id: ItemId) -> Option<ItemCatalogEntry> {
-        if let Some(entry) = self.custom_catalog.iter().find(|e| e.id == item_id) {
-            return Some(entry.clone());
+    fn item_catalog(&self, item_id: ItemId) -> Option<&ItemCatalogEntry> {
+        if let Some(&idx) = self.custom_by_id.get(&item_id) {
+            return Some(&self.custom_catalog[idx]);
         }
-        EMBEDDED_ITEM_CATALOG
-            .iter()
-            .find(|r| r.id == item_id.0)
-            .map(StaticItemRow::to_entry)
+        embedded_item_entry(item_id)
     }
 
     fn hero_item_stats(
@@ -296,9 +373,7 @@ pub(crate) fn is_valid_timed_progression_item_for_phase(
     allow_high_value_early_core
         || matches!(item_id.0, 1 | 37 | 41 | 609)
         || !entry.components.is_empty()
-        || EMBEDDED_ITEM_CATALOG
-            .iter()
-            .any(|row| row.id == item_id.0 && !row.components.is_empty())
+        || embedded_item_entry(item_id).is_some_and(|row| !row.components.is_empty())
 }
 
 /// Strict timed progression item check used for untimed/noisy feeds (`Late` strictness).

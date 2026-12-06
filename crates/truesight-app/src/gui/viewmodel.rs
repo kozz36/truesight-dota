@@ -2,7 +2,7 @@ use crate::AppSession;
 use truesight_core::domain::{
     AttackType, DraftPick, HeroId, RecommendedBuild, Role, Side, TEAM_SIZE,
 };
-use truesight_core::math::{DraftAnalysis5v5, MatchupMatrix, recommend_heroes};
+use truesight_core::math::{DraftAnalysis5v5, MatchupMatrix};
 
 // =============================================================================
 // Pure Telemetry & Diagnostic View-Models
@@ -214,8 +214,8 @@ pub struct OverlaySummary {
 
 /// Computes the compact overlay summary from `AppSession`, guaranteeing exact `0.00%` win% parity with the main window.
 pub fn compute_overlay_summary(session: &AppSession) -> OverlaySummary {
-    let (analysis, _) = session.evaluate();
-    let recs = recommend_heroes(&session.draft, &session.matrix, &session.weights, 8);
+    let analysis = session.evaluate_analysis();
+    let recs = session.recommend_allied_heroes(8);
     let top_suggestions = recs
         .into_iter()
         .take(8)

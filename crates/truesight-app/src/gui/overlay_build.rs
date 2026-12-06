@@ -14,6 +14,7 @@ use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Layout, Margin, Rect, RichText, Sense,
     Stroke, vec2,
 };
+use std::borrow::Cow;
 use truesight_core::domain::{BuildStep, HeroId, ItemId, ItemPhase, OptionalBuildItem, TEAM_SIZE};
 use truesight_core::ports::ItemMetaRepository;
 
@@ -372,15 +373,15 @@ impl TrueSightGuiApp {
                 .session
                 .item_repo
                 .item_catalog(item_id)
-                .map(|e| (e.display_name, e.cost))
-                .unwrap_or_else(|| (format!("#{}", item_id.0), 0));
+                .map(|e| (Cow::Borrowed(e.display_name.as_str()), e.cost))
+                .unwrap_or_else(|| (Cow::Owned(format!("#{}", item_id.0)), 0));
             let (r, resp) = ui.allocate_exact_size(vec2(19.0, 14.0), Sense::hover());
             let border = if owned { P_GEM_DEEP } else { P_LINE };
             paint_item_icon_with_fallback(
                 ui.painter(),
                 r,
                 textures.items.get(&item_id),
-                Some(name.as_str()),
+                Some(&*name),
                 border,
                 owned,
             );
@@ -429,8 +430,8 @@ impl TrueSightGuiApp {
             .session
             .item_repo
             .item_catalog(step.item_id)
-            .map(|e| (e.display_name, e.cost))
-            .unwrap_or_else(|| (format!("#{}", step.item_id.0), 0));
+            .map(|e| (Cow::Borrowed(e.display_name.as_str()), e.cost))
+            .unwrap_or_else(|| (Cow::Owned(format!("#{}", step.item_id.0)), 0));
         let step_tex = textures.items.get(&step.item_id);
 
         let step_resp = ui
@@ -441,7 +442,7 @@ impl TrueSightGuiApp {
                     ui.painter(),
                     rect,
                     step_tex,
-                    Some(name.as_str()),
+                    Some(&*name),
                     Color32::TRANSPARENT,
                     step.owned,
                 );
@@ -518,11 +519,12 @@ impl TrueSightGuiApp {
                                     let var_entry =
                                         self.session.item_repo.item_catalog(var.item_id);
                                     let is_direct_upgrade = var_entry
-                                        .as_ref()
                                         .is_some_and(|e| e.components.contains(&step.item_id));
                                     let (vname, vcost) = var_entry
-                                        .map(|e| (e.display_name, e.cost))
-                                        .unwrap_or_else(|| (format!("#{}", var.item_id.0), 0));
+                                        .map(|e| (Cow::Borrowed(e.display_name.as_str()), e.cost))
+                                        .unwrap_or_else(|| {
+                                            (Cow::Owned(format!("#{}", var.item_id.0)), 0)
+                                        });
                                     let parent_directly_owned = owned_items.contains(&step.item_id);
                                     let var_owned = truesight_core::math::is_item_owned_or_upgraded(
                                         &self.session.item_repo,
@@ -549,7 +551,7 @@ impl TrueSightGuiApp {
                                         ui.painter(),
                                         vr,
                                         textures.items.get(&var.item_id),
-                                        Some(vname.as_str()),
+                                        Some(&*vname),
                                         vborder,
                                         var_owned,
                                     );
@@ -596,7 +598,22 @@ impl TrueSightGuiApp {
             .response;
 
         if is_next {
-            step_resp.scroll_to_me(Some(Align::Center));
+            // Scroll only while the NEXT step is horizontally out of view, and never twice for the
+            // same (tile, clip) placement. Requesting a centered scroll every frame never converged
+            // when egui clamps the offset at a scroll edge: it asked for another frame forever and
+            // kept the overlay and main window repainting (#119). Checking visibility also covers
+            // resizes that change the phase layout (late 2x2 grid vs row) at the same width.
+            let clip = ui.clip_rect();
+            let tile = step_resp.rect;
+            let visible = tile.min.x >= clip.min.x - 0.5 && tile.max.x <= clip.max.x + 0.5;
+            let placement =
+                [tile.min.x, tile.max.x, clip.min.x, clip.max.x].map(|v| v.round() as i32);
+            let attempt_id = egui::Id::unique("truesight_overlay_build_next_scroll_attempt");
+            let retried = ui.data(|d| d.get_temp::<[i32; 4]>(attempt_id)) == Some(placement);
+            if !visible && !retried {
+                ui.data_mut(|d| d.insert_temp(attempt_id, placement));
+                step_resp.scroll_to_me(Some(Align::Center));
+            }
         }
     }
 
@@ -742,8 +759,8 @@ impl TrueSightGuiApp {
                             .session
                             .item_repo
                             .item_catalog(opt.item_id)
-                            .map(|e| (e.display_name, e.cost))
-                            .unwrap_or_else(|| (format!("#{}", opt.item_id.0), 0));
+                            .map(|e| (Cow::Borrowed(e.display_name.as_str()), e.cost))
+                            .unwrap_or_else(|| (Cow::Owned(format!("#{}", opt.item_id.0)), 0));
                         let (r, resp) = ui.allocate_exact_size(vec2(opt_w, opt_h), Sense::hover());
                         let border = if opt.owned {
                             P_GEM_DEEP
@@ -756,7 +773,7 @@ impl TrueSightGuiApp {
                             ui.painter(),
                             r,
                             textures.items.get(&opt.item_id),
-                            Some(name.as_str()),
+                            Some(&*name),
                             Color32::TRANSPARENT,
                             opt.owned,
                         );

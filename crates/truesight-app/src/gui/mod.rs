@@ -449,7 +449,7 @@ impl TrueSightGuiApp {
         }
         let (f8_root, pass_toggled_this_frame) = self.handle_pass_hotkey_frame(ctx);
 
-        let (analysis, _) = self.session.evaluate();
+        let analysis = self.session.evaluate_analysis();
         let mut rects = LayoutRects {
             top_bar: Rect::NOTHING,
             options_button: Rect::NOTHING,
@@ -818,6 +818,9 @@ impl eframe::App for TrueSightGuiApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let _ = self.render_frame(ui);
+        // Keep the 250 ms tick: the GSI listener and vision worker have no wake-up channel into
+        // egui, so `poll_live_sources` (inside `render_frame`) only runs on frames. Per-frame cost is
+        // kept low by the memoized derived state in `AppSession` and the rasterizer's dirty check.
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(250));
     }

@@ -2,6 +2,7 @@ use super::TrueSightGuiApp;
 use super::i18n::UiStrings;
 use super::theme::*;
 use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, Stroke, vec2};
+use std::borrow::Cow;
 use truesight_core::domain::{
     BuildStep, ItemId, ItemPhase, OptionalBuildItem, TEAM_SIZE, counter_trait_table_patch,
 };
@@ -88,8 +89,8 @@ impl TrueSightGuiApp {
             .session
             .item_repo
             .item_catalog(step.item_id)
-            .map(|e| (e.display_name, e.cost))
-            .unwrap_or_else(|| (format!("Item #{}", step.item_id.0), 0));
+            .map(|e| (Cow::Borrowed(e.display_name.as_str()), e.cost))
+            .unwrap_or_else(|| (Cow::Owned(format!("Item #{}", step.item_id.0)), 0));
         let step_tex = self.textures.items.get(&step.item_id);
 
         egui::Frame::NONE
@@ -137,7 +138,7 @@ impl TrueSightGuiApp {
                     paint_item_icon_named(
                         ui,
                         step_tex,
-                        Some(name.as_str()),
+                        Some(&*name),
                         vec2(32.0, 24.0),
                         icon_border,
                         step.owned,
@@ -146,7 +147,7 @@ impl TrueSightGuiApp {
                         ui.spacing_mut().item_spacing.y = 1.0;
                         ui.add(
                             egui::Label::new(
-                                RichText::new(&name)
+                                RichText::new(&*name)
                                     .size(10.0)
                                     .strong()
                                     .color(if step.owned { P_MUTED } else { P_GLINT }),
@@ -164,12 +165,11 @@ impl TrueSightGuiApp {
                 ui.spacing_mut().item_spacing = vec2(4.0, 3.0);
                 for var in &step.variants {
                     let var_entry = self.session.item_repo.item_catalog(var.item_id);
-                    let is_direct_upgrade = var_entry
-                        .as_ref()
-                        .is_some_and(|e| e.components.contains(&step.item_id));
+                    let is_direct_upgrade =
+                        var_entry.is_some_and(|e| e.components.contains(&step.item_id));
                     let var_name = var_entry
-                        .map(|e| e.display_name)
-                        .unwrap_or_else(|| format!("Item #{}", var.item_id.0));
+                        .map(|e| Cow::Borrowed(e.display_name.as_str()))
+                        .unwrap_or_else(|| Cow::Owned(format!("Item #{}", var.item_id.0)));
                     let parent_directly_owned = owned_items.contains(&step.item_id);
                     let var_owned = truesight_core::math::is_item_owned_or_upgraded(
                         &self.session.item_repo,
@@ -386,8 +386,10 @@ impl TrueSightGuiApp {
                                     .session
                                     .item_repo
                                     .item_catalog(opt.item_id)
-                                    .map(|e| (e.display_name, e.cost))
-                                    .unwrap_or_else(|| (format!("Item #{}", opt.item_id.0), 0));
+                                    .map(|e| (Cow::Borrowed(e.display_name.as_str()), e.cost))
+                                    .unwrap_or_else(|| {
+                                        (Cow::Owned(format!("Item #{}", opt.item_id.0)), 0)
+                                    });
                                 let opt_tex = self.textures.items.get(&opt.item_id);
                                 let border = if opt.owned { P_GEM_DEEP } else { P_NEUTRAL };
                                 let chip_resp = egui::Frame::NONE
@@ -406,7 +408,7 @@ impl TrueSightGuiApp {
                                             paint_item_icon_named(
                                                 ui,
                                                 opt_tex,
-                                                Some(name.as_str()),
+                                                Some(&*name),
                                                 vec2(28.0, 20.0),
                                                 Color32::TRANSPARENT,
                                                 opt.owned,
@@ -416,7 +418,7 @@ impl TrueSightGuiApp {
                                                 ui.horizontal(|ui| {
                                                     ui.spacing_mut().item_spacing.x = 4.0;
                                                     ui.label(
-                                                        RichText::new(&name)
+                                                        RichText::new(&*name)
                                                             .size(9.5)
                                                             .strong()
                                                             .color(if opt.owned {
@@ -631,8 +633,10 @@ impl TrueSightGuiApp {
                                     .session
                                     .item_repo
                                     .item_catalog(item_id)
-                                    .map(|e| (e.display_name, e.cost))
-                                    .unwrap_or_else(|| (format!("Item #{}", item_id.0), 0));
+                                    .map(|e| (Cow::Borrowed(e.display_name.as_str()), e.cost))
+                                    .unwrap_or_else(|| {
+                                        (Cow::Owned(format!("Item #{}", item_id.0)), 0)
+                                    });
                                 let tex = self.textures.items.get(&item_id);
                                 egui::Frame::NONE
                                     .fill(Color32::from_rgba_unmultiplied(
@@ -658,7 +662,7 @@ impl TrueSightGuiApp {
                                             paint_item_icon_named(
                                                 ui,
                                                 tex,
-                                                Some(name.as_str()),
+                                                Some(&*name),
                                                 vec2(22.0, 16.0),
                                                 Color32::TRANSPARENT,
                                                 false,

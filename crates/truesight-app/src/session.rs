@@ -1,6 +1,9 @@
+use std::cell::RefCell;
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc,
+    atomic::{AtomicU64, Ordering},
     mpsc::{self, Receiver, TryRecvError},
 };
 use truesight_adapters::gsi::BoundedGsiListener;
@@ -42,6 +45,118 @@ pub struct VariantSelection {
     pub variant_item_id: ItemId,
 }
 
+static NEXT_REVISION: AtomicU64 = AtomicU64::new(1);
+
+/// Wraps a value so every mutable access is observable through a process-unique revision.
+///
+/// Reads go through [`Deref`] untouched. Any [`DerefMut`] access (assignment through `*`, in-place
+/// edits such as `upsert_hero`) stamps a fresh revision from a global counter, so derived-state
+/// caches keyed on [`Tracked::revision`] can never serve a value computed from older contents,
+/// even when whole wrappers are swapped.
+pub struct Tracked<T> {
+    value: T,
+    revision: u64,
+}
+
+impl<T> Tracked<T> {
+    pub fn new(value: T) -> Self {
+        Self {
+            value,
+            revision: NEXT_REVISION.fetch_add(1, Ordering::Relaxed),
+        }
+    }
+
+    /// Returns the revision stamped by the latest construction or mutable access.
+    pub fn revision(this: &Self) -> u64 {
+        this.revision
+    }
+}
+
+impl<T> Deref for Tracked<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+
+impl<T> DerefMut for Tracked<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.revision = NEXT_REVISION.fetch_add(1, Ordering::Relaxed);
+        &mut self.value
+    }
+}
+
+impl<T: ItemMetaRepository> ItemMetaRepository for Tracked<T> {
+    fn item_catalog(&self, item_id: ItemId) -> Option<&truesight_core::domain::ItemCatalogEntry> {
+        self.value.item_catalog(item_id)
+    }
+
+    fn hero_item_stats(
+        &self,
+        hero_id: HeroId,
+        role: Role,
+        bracket: Bracket,
+    ) -> Result<Vec<truesight_core::domain::HeroItemStat>, truesight_core::ports::PortError> {
+        self.value.hero_item_stats(hero_id, role, bracket)
+    }
+
+    fn hero_item_late_fallback_tiers(
+        &self,
+        hero_id: HeroId,
+        role: Role,
+        bracket: Bracket,
+    ) -> Vec<Vec<truesight_core::domain::HeroItemStat>> {
+        self.value
+            .hero_item_late_fallback_tiers(hero_id, role, bracket)
+    }
+}
+
+/// Number of times each memoized derived value was actually computed (not served from cache).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DerivedComputeCounts {
+    pub analysis: u32,
+    pub allied_recs: u32,
+    pub enemy_recs: u32,
+    pub build: u32,
+}
+
+/// Exact inputs of the 5v5 analysis and both recommendation lists.
+#[derive(Clone, PartialEq)]
+struct DraftInputsKey {
+    draft: DraftState,
+    weights: ModelWeights,
+    matrix_revision: u64,
+}
+
+/// Exact inputs of the recommended item build for the active allied hero.
+#[derive(Clone, PartialEq)]
+struct BuildInputsKey {
+    hero_id: HeroId,
+    role: Role,
+    bracket: Bracket,
+    enemy_ids: [Option<HeroId>; TEAM_SIZE],
+    owned_items: Vec<ItemId>,
+    game_time_secs: i32,
+    variants: Vec<VariantSelection>,
+    item_repo_revision: u64,
+}
+
+/// Full enemy candidate list computed for one target role.
+type EnemyRecsForRole = (Role, Vec<HeroRecommendation>);
+
+/// Memoized per-frame derived state. Each entry is valid only for the exact key it was computed
+/// from; a differing key recomputes, so there is no invalidation hook to forget. Recommendation
+/// lists hold every candidate (sort order is total), and callers receive a prefix.
+#[derive(Default)]
+struct DerivedCache {
+    analysis: Option<(DraftInputsKey, DraftAnalysis5v5)>,
+    allied: Option<(DraftInputsKey, Vec<HeroRecommendation>)>,
+    enemy: Option<(DraftInputsKey, Vec<EnemyRecsForRole>)>,
+    build: Option<(BuildInputsKey, Option<RecommendedBuild>)>,
+    counts: DerivedComputeCounts,
+}
+
 pub const DEFAULT_OVERLAY_OPACITY: f32 = 0.58;
 pub const MIN_OVERLAY_OPACITY: f32 = 0.35;
 pub const MAX_OVERLAY_OPACITY: f32 = 0.95;
@@ -49,7 +164,7 @@ pub const MAX_OVERLAY_OPACITY: f32 = 0.95;
 /// Active UI presentation state and persisted configuration backing the desktop/CLI views.
 pub struct AppSession {
     pub draft: DraftState,
-    pub matrix: MatchupMatrix,
+    pub matrix: Tracked<MatchupMatrix>,
     pub weights: ModelWeights,
     pub cache_mgr: LocalCacheManager,
     /// Active bracket selection policy (`Auto` from OpenDota `rank_tier` or `Explicit` override).
@@ -90,7 +205,8 @@ pub struct AppSession {
     pub stratz_api_token: Option<String>,
     pub stratz_token_exp: Option<u64>,
     pub pending_stratz_steam32_link: Option<u64>,
-    pub item_repo: SeededItemMetaRepository,
+    pub item_repo: Tracked<SeededItemMetaRepository>,
+    derived: RefCell<DerivedCache>,
     pub game_time_secs: i32,
     pub owned_items: Vec<ItemId>,
     /// Confirmed GSI owner of [`AppSession::owned_items`], kept across manual slot clears so fallback allies never inherit another hero's inventory.
@@ -223,7 +339,7 @@ impl AppSession {
                 bracket: initial_bracket,
                 ..DraftState::default()
             },
-            matrix,
+            matrix: Tracked::new(matrix),
             weights: ModelWeights::default(),
             cache_mgr,
             bracket_config: app_cfg.bracket,
@@ -260,7 +376,8 @@ impl AppSession {
             stratz_api_token: ui_cfg.stratz_api_token,
             stratz_token_exp: resolved_exp,
             pending_stratz_steam32_link: None,
-            item_repo,
+            item_repo: Tracked::new(item_repo),
+            derived: RefCell::new(DerivedCache::default()),
             game_time_secs: 0,
             owned_items: Vec::new(),
             owned_items_owner: None,
@@ -338,7 +455,7 @@ impl AppSession {
         self.bracket_config = BracketConfig::Explicit(bracket);
         self.draft.bracket = bracket;
         if let Ok(m) = self.cache_mgr.build_repository().load_matrix(bracket) {
-            self.matrix = m;
+            *self.matrix = m;
         }
         if let Some(path) = self.config_path.as_deref() {
             let _ = save_bracket_config_to(path, BracketConfig::Explicit(bracket));
@@ -354,7 +471,7 @@ impl AppSession {
             .unwrap_or(Bracket::Legend);
         self.draft.bracket = next;
         if let Ok(m) = self.cache_mgr.build_repository().load_matrix(next) {
-            self.matrix = m;
+            *self.matrix = m;
         }
         if let Some(path) = self.config_path.as_deref() {
             let _ = save_bracket_config_to(path, BracketConfig::Auto);
@@ -421,9 +538,9 @@ impl AppSession {
             .build_repository()
             .load_matrix(self.draft.bracket)
         {
-            self.matrix = m;
+            *self.matrix = m;
         }
-        self.item_repo = self.cache_mgr.build_item_repository();
+        *self.item_repo = self.cache_mgr.build_item_repository();
         self.active_game_patch = self
             .cache_mgr
             .read_cached_game_patch()
@@ -562,8 +679,8 @@ impl AppSession {
                     .load_matrix(self.draft.bracket);
                 match loaded {
                     Ok(m) if m.heroes().count() > 0 => {
-                        self.matrix = m;
-                        self.item_repo = self.cache_mgr.build_item_repository();
+                        *self.matrix = m;
+                        *self.item_repo = self.cache_mgr.build_item_repository();
                         self.active_game_patch = self
                             .cache_mgr
                             .read_cached_game_patch()
@@ -625,9 +742,9 @@ impl AppSession {
             .build_repository()
             .load_matrix(self.draft.bracket)
         {
-            self.matrix = m;
+            *self.matrix = m;
         }
-        self.item_repo = self.cache_mgr.build_item_repository();
+        *self.item_repo = self.cache_mgr.build_item_repository();
         self.active_game_patch = self
             .cache_mgr
             .read_cached_game_patch()
@@ -1308,8 +1425,54 @@ impl AppSession {
         self.refresh_item_build_if_hero_changed(prev_active);
     }
 
+    fn draft_inputs_key(&self) -> DraftInputsKey {
+        DraftInputsKey {
+            draft: self.draft,
+            weights: self.weights,
+            matrix_revision: Tracked::revision(&self.matrix),
+        }
+    }
+
+    /// Returns how many times each memoized derived value has been computed since startup.
+    pub fn derived_compute_counts(&self) -> DerivedComputeCounts {
+        self.derived.borrow().counts
+    }
+
     /// Evaluates top enemy draft candidates for `enemy_role` using neutral comfort (`0.0`).
+    ///
+    /// Memoized per exact draft, weights and matrix revision; see `recommend_enemy_heroes_uncached`.
     pub fn recommend_enemy_heroes(
+        &self,
+        enemy_role: Role,
+        top_n: usize,
+    ) -> Vec<HeroRecommendation> {
+        let key = self.draft_inputs_key();
+        let mut cache = self.derived.borrow_mut();
+        if cache.enemy.as_ref().is_none_or(|(k, _)| *k != key) {
+            cache.enemy = Some((key, Vec::new()));
+        }
+        let known = cache
+            .enemy
+            .as_ref()
+            .and_then(|(_, by_role)| by_role.iter().find(|(role, _)| *role == enemy_role))
+            .is_some();
+        if !known {
+            let all = self.recommend_enemy_heroes_uncached(enemy_role, usize::MAX);
+            cache.counts.enemy_recs = cache.counts.enemy_recs.saturating_add(1);
+            if let Some((_, by_role)) = cache.enemy.as_mut() {
+                by_role.push((enemy_role, all));
+            }
+        }
+        cache
+            .enemy
+            .as_ref()
+            .and_then(|(_, by_role)| by_role.iter().find(|(role, _)| *role == enemy_role))
+            .map(|(_, recs)| recs.iter().take(top_n).cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Computes enemy candidates from scratch (neutral comfort `0.0`), bypassing the memo.
+    pub(crate) fn recommend_enemy_heroes_uncached(
         &self,
         enemy_role: Role,
         top_n: usize,
@@ -1333,10 +1496,42 @@ impl AppSession {
         recs
     }
 
-    pub fn evaluate(&self) -> (DraftAnalysis5v5, Vec<HeroRecommendation>) {
+    /// Returns the memoized 5v5 analysis for the current draft, weights and matrix.
+    pub fn evaluate_analysis(&self) -> DraftAnalysis5v5 {
+        let key = self.draft_inputs_key();
+        let mut cache = self.derived.borrow_mut();
+        if let Some((cached_key, analysis)) = &cache.analysis
+            && *cached_key == key
+        {
+            return analysis.clone();
+        }
         let analysis = evaluate_draft_5v5(&self.draft, &self.matrix, &self.weights);
-        let recs = recommend_heroes(&self.draft, &self.matrix, &self.weights, 6);
-        (analysis, recs)
+        cache.counts.analysis = cache.counts.analysis.saturating_add(1);
+        cache.analysis = Some((key, analysis.clone()));
+        analysis
+    }
+
+    /// Returns the memoized top `top_n` allied candidates for `draft.target_role`.
+    ///
+    /// Equal to `recommend_heroes(&draft, &matrix, &weights, top_n)`, so `Projected Win%` keeps exact
+    /// parity with [`AppSession::evaluate_analysis`].
+    pub fn recommend_allied_heroes(&self, top_n: usize) -> Vec<HeroRecommendation> {
+        let key = self.draft_inputs_key();
+        let mut cache = self.derived.borrow_mut();
+        if cache.allied.as_ref().is_none_or(|(k, _)| *k != key) {
+            let all = recommend_heroes(&self.draft, &self.matrix, &self.weights, usize::MAX);
+            cache.counts.allied_recs = cache.counts.allied_recs.saturating_add(1);
+            cache.allied = Some((key, all));
+        }
+        cache
+            .allied
+            .as_ref()
+            .map(|(_, recs)| recs.iter().take(top_n).cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub fn evaluate(&self) -> (DraftAnalysis5v5, Vec<HeroRecommendation>) {
+        (self.evaluate_analysis(), self.recommend_allied_heroes(6))
     }
 
     fn persist_ui_config(&mut self) -> Result<(), String> {
@@ -1581,7 +1776,40 @@ impl AppSession {
     }
 
     /// Computes the recommended item build for the active allied hero, applying any selected variant swaps.
+    ///
+    /// Memoized per exact hero, role, bracket, enemies, owned items, game time, variant selections and
+    /// item repository revision.
     pub fn compute_recommended_build(&self) -> Option<RecommendedBuild> {
+        let (hero_id, role) = self.active_build_hero()?;
+        let key = BuildInputsKey {
+            hero_id,
+            role,
+            bracket: self.draft.bracket,
+            enemy_ids: self.draft.enemies.map(|slot| slot.map(|p| p.hero_id)),
+            owned_items: self.active_build_owned_items().to_vec(),
+            game_time_secs: self.game_time_secs,
+            variants: self
+                .selected_build_variants
+                .iter()
+                .filter(|sel| sel.hero_id == hero_id && sel.role == role)
+                .copied()
+                .collect(),
+            item_repo_revision: Tracked::revision(&self.item_repo),
+        };
+        let mut cache = self.derived.borrow_mut();
+        if let Some((cached_key, build)) = &cache.build
+            && *cached_key == key
+        {
+            return build.clone();
+        }
+        let build = self.compute_recommended_build_uncached();
+        cache.counts.build = cache.counts.build.saturating_add(1);
+        cache.build = Some((key, build.clone()));
+        build
+    }
+
+    /// Computes the recommended item build from scratch, bypassing the memo.
+    pub(crate) fn compute_recommended_build_uncached(&self) -> Option<RecommendedBuild> {
         let (hero_id, role) = self.active_build_hero()?;
         let owned_items = self.active_build_owned_items();
         let enemy_ids: [Option<HeroId>; TEAM_SIZE] =
