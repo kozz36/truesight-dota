@@ -1902,6 +1902,98 @@ fn overlay_build_view_stops_requesting_repaints_once_the_next_step_is_scrolled_i
 }
 
 #[test]
+fn overlay_build_view_recenters_next_step_when_a_resize_changes_the_phase_layout() {
+    fn next_badge_visible(shape: &egui::epaint::Shape, clip: Rect) -> bool {
+        match shape {
+            egui::epaint::Shape::Text(t) if t.galley.text() == "NEXT" => {
+                clip.contains_rect(t.visual_bounding_rect())
+            }
+            egui::epaint::Shape::Vec(v) => v.iter().any(|s| next_badge_visible(s, clip)),
+            _ => false,
+        }
+    }
+    // Renders `frames` passes at `size` and returns (NEXT fully visible, root repaint delay).
+    fn render(
+        app: &mut TrueSightGuiApp,
+        ctx: &egui::Context,
+        size: egui::Vec2,
+        frames: usize,
+    ) -> (bool, std::time::Duration) {
+        let mut out = None;
+        for _ in 0..frames {
+            out = Some(run_test_ui(
+                ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(pos2(0.0, 0.0), size)),
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default()
+                        .frame(egui::Frame::NONE)
+                        .show(ui, |ui| {
+                            let _ = app.render_overlay_panel(ui);
+                        });
+                },
+            ));
+        }
+        let out = out.expect("overlay output");
+        let visible = out
+            .shapes
+            .iter()
+            .any(|c| next_badge_visible(&c.shape, c.clip_rect));
+        let delay = out.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        (visible, delay)
+    }
+    let make_app = || {
+        let mut session = AppSession::new().unwrap();
+        assert!(execute_command(&mut session, "ally 1 anti-mage").unwrap());
+        assert!(execute_command(&mut session, "enemy 1 phantom assassin").unwrap());
+        session.apply_event(truesight_core::ports::DraftEvent::GameRulesStateChanged {
+            state_name: "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS".into(),
+            game_time_secs: 1800,
+        });
+        let build = session
+            .compute_recommended_build()
+            .expect("picked ally must produce a build");
+        let last = build.steps.len() - 1;
+        session.owned_items = build.steps[..last].iter().map(|s| s.item_id).collect();
+        TrueSightGuiApp::new(session, None, None)
+    };
+
+    // Changing the height flips the late phase between a 2x2 grid and a row and moves NEXT. After
+    // the resize it must be exactly as visible as when the overlay opens at that size, then idle.
+    let mut checked = 0;
+    for (w, th, sh) in [
+        (255.0, 230.0, 120.0),
+        (255.0, 300.0, 100.0),
+        (300.0, 230.0, 120.0),
+        (380.0, 120.0, 230.0),
+    ] {
+        let (tall, short) = (egui::vec2(w, th), egui::vec2(w, sh));
+        let (fresh_visible, _) = render(&mut make_app(), &egui::Context::default(), short, 8);
+        let mut app = make_app();
+        let ctx = egui::Context::default();
+        let _ = render(&mut app, &ctx, tall, 8);
+        let (resized_visible, delay) = render(&mut app, &ctx, short, 8);
+        assert_eq!(
+            resized_visible, fresh_visible,
+            "NEXT visibility after resizing {tall:?} -> {short:?} must match opening at {short:?}"
+        );
+        assert_eq!(
+            delay,
+            std::time::Duration::MAX,
+            "build overlay must go idle after the resize at width {w}; causes: {:?}",
+            ctx.repaint_causes()
+        );
+        checked += usize::from(fresh_visible);
+    }
+    assert!(
+        checked > 0,
+        "at least one width must show NEXT when opened directly"
+    );
+}
+
+#[test]
 fn live_overlay_viewport_geometry_preserves_secondary_monitor_and_avoids_offset_capture_strip() {
     let mut session = AppSession::new().unwrap();
     session.overlay_mode = true;

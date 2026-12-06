@@ -598,14 +598,20 @@ impl TrueSightGuiApp {
             .response;
 
         if is_next {
-            // Center the NEXT step once per (step, strip width). Re-requesting it every frame never
-            // converges when the step sits at a scroll edge: egui clamps the offset back and asks
-            // for another frame, which kept the overlay and main window repainting continuously.
-            let key = (idx, step.item_id, ui.clip_rect().width().round() as i32);
-            let memo_id = egui::Id::unique("truesight_overlay_build_scrolled_next");
-            let already = ui.data(|d| d.get_temp::<(usize, ItemId, i32)>(memo_id)) == Some(key);
-            if !already {
-                ui.data_mut(|d| d.insert_temp(memo_id, key));
+            // Scroll only while the NEXT step is horizontally out of view, and never twice for the
+            // same (tile, clip) placement. Requesting a centered scroll every frame never converged
+            // when egui clamps the offset at a scroll edge: it asked for another frame forever and
+            // kept the overlay and main window repainting (#119). Checking visibility also covers
+            // resizes that change the phase layout (late 2x2 grid vs row) at the same width.
+            let clip = ui.clip_rect();
+            let tile = step_resp.rect;
+            let visible = tile.min.x >= clip.min.x - 0.5 && tile.max.x <= clip.max.x + 0.5;
+            let placement =
+                [tile.min.x, tile.max.x, clip.min.x, clip.max.x].map(|v| v.round() as i32);
+            let attempt_id = egui::Id::unique("truesight_overlay_build_next_scroll_attempt");
+            let retried = ui.data(|d| d.get_temp::<[i32; 4]>(attempt_id)) == Some(placement);
+            if !visible && !retried {
+                ui.data_mut(|d| d.insert_temp(attempt_id, placement));
                 step_resp.scroll_to_me(Some(Align::Center));
             }
         }
