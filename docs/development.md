@@ -12,6 +12,18 @@ cargo test --workspace --no-default-features # headless CLI profile
 
 Both profiles must pass with zero warnings. Engineering rules, the five statistical invariants and the TDD policy live in [`AGENTS.md`](../AGENTS.md); local prerequisites and the PR checklist live in [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 
+## Developer Tools (`cargo xtask`)
+
+`xtask` is a workspace member that never ships in the release binary (plain `cargo build` skips it).
+
+```bash
+cargo xtask snapshots all                          # refresh the embedded OpenDota tables after a patch
+cargo xtask snapshots check                        # fail if the committed tables are stale
+cargo xtask simulate --duration 30m --speed 10     # play a synthetic GSI match against a running TrueSight
+```
+
+Details: [snapshot generator](platforms-and-assets.md#41-refreshing-the-embedded-opendota-snapshots) and [match simulator](platforms-and-assets.md#42-synthetic-match-simulator-cargo-xtask-simulate), including how to measure CPU and memory without opening Dota 2.
+
 ## Command-Line Modes
 
 ```bash

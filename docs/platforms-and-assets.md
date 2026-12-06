@@ -146,6 +146,14 @@ The script runs main menu, hero selection (4 bans, then 10 picks that appear one
 | `--no-post-game` | off | Stop after the game phase. |
 | `--dry-run` | off | Print every payload without sending (CI-friendly, no network). |
 
+**Make TrueSight believe Dota 2 is running.** The compact overlay, and with it the post-draft build view that dominated in-game CPU in #119, only shows while a process whose name is `dota2` is alive. Without one, a simulated match exercises GSI parsing and the main window but not the overlay. A stand-in process is enough:
+
+```bash
+cp /usr/bin/sleep /tmp/dota2 && /tmp/dota2 3600 &   # process name `dota2`, no game, no window
+```
+
+Use an isolated copy of the config (`HOME`/`XDG_*` pointing at a temporary directory with a copy of `~/.config/truesight-dota` and `~/.local/share/truesight-dota`) and a spare port (`TRUESIGHT_GSI_ADDR=127.0.0.1:4101`, `--addr 127.0.0.1:4101`) when another TrueSight is already open. To find what keeps a window repainting, log `ctx.repaint_causes()` from a temporary probe: it names the egui source line that requested the frame.
+
 It prints each phase change and ends with `posts sent: N, failed: M`; it gives up after 5 consecutive failures (usually TrueSight is not running or listens elsewhere) and exits non-zero when any POST failed.
 
 **Pairing it with measurements** (start the simulator, then sample the TrueSight process):
@@ -159,7 +167,7 @@ while kill -0 "$PID" 2>/dev/null; do
   sleep 5
 done
 
-perf record -F 99 -g -p "$PID" -- sleep 120   # CPU profile of 2 simulated minutes; then `perf report`
+perf record -F 99 -g -p "$PID" -- sleep 120   # CPU profile of 2 simulated minutes; then `perf report` (needs kernel.perf_event_paranoid <= 1)
 heaptrack -p "$PID"                           # allocation profile (attach, or launch the binary under `heaptrack` instead)
 ```
 
