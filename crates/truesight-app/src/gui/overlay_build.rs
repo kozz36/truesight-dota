@@ -598,7 +598,16 @@ impl TrueSightGuiApp {
             .response;
 
         if is_next {
-            step_resp.scroll_to_me(Some(Align::Center));
+            // Center the NEXT step once per (step, strip width). Re-requesting it every frame never
+            // converges when the step sits at a scroll edge: egui clamps the offset back and asks
+            // for another frame, which kept the overlay and main window repainting continuously.
+            let key = (idx, step.item_id, ui.clip_rect().width().round() as i32);
+            let memo_id = egui::Id::unique("truesight_overlay_build_scrolled_next");
+            let already = ui.data(|d| d.get_temp::<(usize, ItemId, i32)>(memo_id)) == Some(key);
+            if !already {
+                ui.data_mut(|d| d.insert_temp(memo_id, key));
+                step_resp.scroll_to_me(Some(Align::Center));
+            }
         }
     }
 

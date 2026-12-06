@@ -1850,6 +1850,58 @@ fn gui_overlay_keeps_next_badge_visible_for_fifth_step() {
 }
 
 #[test]
+fn overlay_build_view_stops_requesting_repaints_once_the_next_step_is_scrolled_into_view() {
+    let mut session = AppSession::new().unwrap();
+    assert!(execute_command(&mut session, "ally 1 anti-mage").unwrap());
+    assert!(execute_command(&mut session, "enemy 1 phantom assassin").unwrap());
+    session.apply_event(truesight_core::ports::DraftEvent::GameRulesStateChanged {
+        state_name: "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS".into(),
+        game_time_secs: 1800,
+    });
+    let build = session
+        .compute_recommended_build()
+        .expect("picked ally must produce a build");
+    let last = build.steps.len() - 1;
+
+    let mut app = TrueSightGuiApp::new(session, None, None);
+    let ctx = egui::Context::default();
+    // Next step at the start, in the middle and at the far end of the strip: the end ones can never
+    // be centered, which is where a per-frame scroll request never converges.
+    for owned in [0, 4, last] {
+        app.session.owned_items = build.steps[..owned].iter().map(|s| s.item_id).collect();
+        let mut repaint_delay = std::time::Duration::ZERO;
+        for _ in 0..8 {
+            let out = run_test_ui(
+                &ctx,
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        pos2(0.0, 0.0),
+                        egui::vec2(380.0, 230.0),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        let _ = app.render_overlay_panel(ui);
+                    });
+                },
+            );
+            repaint_delay = out
+                .viewport_output
+                .get(&egui::ViewportId::ROOT)
+                .expect("root viewport output")
+                .repaint_delay;
+        }
+        assert_eq!(
+            repaint_delay,
+            std::time::Duration::MAX,
+            "an unchanged build overlay must go idle (next step after {owned} owned items); causes: {:?}",
+            ctx.repaint_causes()
+        );
+    }
+}
+
+#[test]
 fn live_overlay_viewport_geometry_preserves_secondary_monitor_and_avoids_offset_capture_strip() {
     let mut session = AppSession::new().unwrap();
     session.overlay_mode = true;
