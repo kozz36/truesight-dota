@@ -410,9 +410,13 @@ fn script_is_parsed_by_the_real_gsi_listener() {
     });
     assert_eq!((summary.sent, summary.failed), (script.len(), 0));
 
-    assert!(events.contains(&DraftEvent::PlayerSteamIdDetected {
-        steam32: local.steam32
-    }));
+    // No Steam ID: with auto account linking it would trigger an OpenDota sync for whoever owns it.
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, DraftEvent::PlayerSteamIdDetected { .. })),
+        "the simulator must never send a Steam ID"
+    );
     assert!(events.contains(&DraftEvent::FactionDetected {
         faction: core_faction(local.faction)
     }));
@@ -520,4 +524,25 @@ fn dry_run_lists_every_payload_without_a_network() {
     let lines = dry_run_lines(&script);
     assert_eq!(lines.len() as u64, script.len());
     assert!(lines[0].contains("MainMenu") && lines[0].contains("\"activity\":\"menu\""));
+}
+
+#[test]
+fn payloads_never_carry_a_steam_id() {
+    let script = new_script(cfg(120, 100, 30.0, 9));
+    for i in 0..script.len() {
+        let body: serde_json::Value =
+            serde_json::from_str(&script.step(i).body).expect("payload is JSON");
+        assert!(
+            body["player"].get("steamid").is_none(),
+            "payload {i} carries a player.steamid"
+        );
+    }
+}
+
+#[test]
+fn script_rejects_a_tick_count_that_overflows_instead_of_panicking() {
+    let Err(err) = Script::new(cfg(1, 100, 1e-30, 1), data()) else {
+        panic!("an absurd --speed must be rejected");
+    };
+    assert!(err.contains("limit"), "unexpected error: {err}");
 }

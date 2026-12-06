@@ -183,12 +183,11 @@ fn run(opts: &Options) -> Result<(), String> {
     let script = Script::new(opts.config.clone(), &data)?;
     let local = script.local();
     eprintln!(
-        "simulate: {} payloads, local hero {} ({:?}, ally slot {}), steam32 {}",
+        "simulate: {} payloads, local hero {} ({:?}, ally slot {})",
         script.len(),
         local.hero_slug,
         local.faction,
-        local.ally_slot,
-        local.steam32
+        local.ally_slot
     );
     if opts.dry_run {
         for line in dry_run_lines(&script) {

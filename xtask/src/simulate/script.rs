@@ -94,7 +94,6 @@ pub struct Step {
 /// The local player the script impersonates; fully determined by the seed.
 #[derive(Debug, Clone)]
 pub struct LocalPlayer {
-    pub steam32: u64,
     pub faction: Faction,
     pub ally_slot: usize,
     pub hero_id: u16,
@@ -151,7 +150,15 @@ impl Script {
     pub fn new(cfg: ScriptConfig, data: &SimData) -> Result<Self, String> {
         cfg.validate()?;
         let step_ms = cfg.tick_ms as f64 * cfg.speed;
-        let game_ticks = (cfg.duration_secs as f64 * 1000.0 / step_ms).floor() as u64 + 1;
+        // Bound the tick count in f64 before converting: an absurd --speed saturates the `as u64`
+        // cast and the `+ 1` would overflow before the MAX_TICKS check below could report it.
+        let game_ticks_f = (cfg.duration_secs as f64 * 1000.0 / step_ms).floor() + 1.0;
+        if !game_ticks_f.is_finite() || game_ticks_f > MAX_TICKS as f64 {
+            return Err(format!(
+                "{game_ticks_f} game ticks exceed the {MAX_TICKS} limit; raise --tick-ms or --speed, or shorten --duration"
+            ));
+        }
+        let game_ticks = game_ticks_f as u64;
         let idle = u64::from(cfg.idle_ticks) + 1;
         let (menu_ticks, hero_ticks, strategy_ticks) =
             (idle, (BAN_COUNT + PICK_ORDER.len()) as u64 * idle, 2 * idle);
@@ -193,13 +200,11 @@ impl Script {
             .iter()
             .find(|h| h.0 == hero_id)
             .map_or_else(String::new, |h| h.1.clone());
-        let steam32 = 100_000_000 + rng.next() % 1_000_000_000;
         let needed = (cfg.duration_secs as i64 / ITEM_STEP_SECS) as usize + 1;
         let inventory = plan_inventory(&mut rng, &data.items, needed);
 
         Ok(Self {
             local: LocalPlayer {
-                steam32,
                 faction,
                 ally_slot,
                 hero_id,
@@ -283,7 +288,6 @@ impl Script {
         };
         let mut frame = Frame {
             index,
-            steam32: self.local.steam32,
             team_name: Some(team_name),
             map: None,
             hero: None,

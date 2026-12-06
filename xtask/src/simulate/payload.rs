@@ -1,20 +1,19 @@
 //! JSON builders for the Dota 2 GSI sections TrueSight reads (`provider`, `map`, `player`, `hero`,
 //! `items`, `draft`) plus the adapter's custom `truesight_pick` command.
 //!
-//! Field names and value shapes follow Valve's Game State Integration output (string Steam64 id,
-//! `team_name` in lower case, `item_<slug>` names, `empty` for free slots, `team2`/`team3` draft nodes).
+//! Field names and value shapes follow Valve's Game State Integration output (`team_name` in lower
+//! case, `item_<slug>` names, `empty` for free slots, `team2`/`team3` draft nodes). `player.steamid`
+//! is never sent: with automatic account linking TrueSight would adopt it and sync that account's
+//! OpenDota profile and match history, which could belong to a real person.
 
 use serde_json::{Map, Value, json};
 
-/// Steam64 = Steam32 + this offset (the adapter's `normalize_steam32_id` strips it again).
-const STEAM64_OFFSET: u64 = 76_561_197_960_265_728;
 /// Main inventory slots reported as `slot0..slot8` (6 active + 3 backpack).
 pub(super) const INVENTORY_SLOTS: usize = 9;
 
 /// Everything one GSI POST body may carry. `None` sections are omitted, as the game omits them.
 pub(super) struct Frame<'a> {
     pub index: u64,
-    pub steam32: u64,
     /// `radiant` / `dire`; `None` in the main menu.
     pub team_name: Option<&'static str>,
     /// `(game_state, clock_secs)`; `None` in the main menu (no `map` section).
@@ -25,10 +24,6 @@ pub(super) struct Frame<'a> {
     pub inventory: Option<&'a [String]>,
     pub draft: Option<Value>,
     pub pick_command: Option<Value>,
-}
-
-fn steam64(steam32: u64) -> String {
-    (steam32 + STEAM64_OFFSET).to_string()
 }
 
 fn items(inventory: &[String]) -> Value {
@@ -57,7 +52,6 @@ pub(super) fn build(frame: &Frame<'_>, tick_ms: u64) -> Value {
         }),
     );
     let mut player = json!({
-        "steamid": steam64(frame.steam32),
         "name": "TrueSight Simulator",
         "activity": if frame.map.is_some() { "playing" } else { "menu" },
     });
