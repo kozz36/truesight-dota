@@ -546,3 +546,15 @@ fn script_rejects_a_tick_count_that_overflows_instead_of_panicking() {
     };
     assert!(err.contains("limit"), "unexpected error: {err}");
 }
+
+#[test]
+fn script_rejects_a_tick_interval_beyond_one_minute_instead_of_overflowing() {
+    for tick_ms in [60_001, u64::MAX] {
+        let Err(err) = Script::new(cfg(1, tick_ms, 1.0, 1), data()) else {
+            panic!("--tick-ms {tick_ms} must be rejected");
+        };
+        assert!(err.contains("tick interval"), "unexpected error: {err}");
+    }
+    let script = new_script(cfg(1, 60_000, 1.0, 1));
+    let _ = script.step(script.len() - 1);
+}

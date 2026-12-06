@@ -134,13 +134,13 @@ A developer-only GSI client that plays a scripted match against a running TrueSi
 cargo xtask simulate --duration 30m --speed 10
 ```
 
-The script runs main menu, hero selection (4 bans, then 10 picks that appear one at a time for both teams), strategy time, `GAME_IN_PROGRESS` (clock advancing every tick, starting items followed by component and finished-item purchases every 45 in-game seconds), and an optional post-game. The local hero, team, Steam id, draft and item builds are all derived from `--seed`, so a run is repeatable; hero ids and item slugs match the embedded snapshots.
+The script runs main menu, hero selection (4 bans, then 10 picks that appear one at a time for both teams), strategy time, `GAME_IN_PROGRESS` (clock advancing every tick, starting items followed by component and finished-item purchases every 45 in-game seconds), and an optional post-game. The local hero, team, draft and item builds are all derived from `--seed`, so a run is repeatable; hero ids and item slugs match the embedded snapshots. No Steam id is ever sent, so a run never links an account or syncs a player profile from OpenDota.
 
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `--addr <host:port>` | `127.0.0.1:4001` | GSI listener (match the target's `TRUESIGHT_GSI_ADDR`). |
 | `--duration <time>` | `10m` | In-game length of the game phase (`90s`, `30m`, `1h30m`). |
-| `--tick-ms <ms>` | `100` | Real time between POSTs (the shipped `.cfg` throttles at 0.1 s). |
+| `--tick-ms <ms>` | `100` | Real time between POSTs, 1–60000 ms (the shipped `.cfg` throttles at 0.1 s). |
 | `--speed <factor>` | `1` | In-game seconds per real second; the run takes about `duration / speed` real time. |
 | `--seed <n>` | `1` | Selects hero, team, draft and builds. |
 | `--no-post-game` | off | Stop after the game phase. |

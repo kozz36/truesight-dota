@@ -29,7 +29,7 @@ Plays a synthetic match against a running TrueSight over its GSI listener
 options:
   --addr <host:port>   GSI listener (default: 127.0.0.1:4001, same as TRUESIGHT_GSI_ADDR)
   --duration <time>    in-game length of the GAME_IN_PROGRESS phase: 90s, 30m, 1h30m (default: 10m)
-  --tick-ms <ms>       real milliseconds between POSTs (default: 100)
+  --tick-ms <ms>       real milliseconds between POSTs, 1-60000 (default: 100)
   --speed <factor>     in-game seconds advanced per real second (default: 1)
   --seed <n>           picks the local hero, team, draft and item builds (default: 1)
   --no-post-game       stop at the end of the game instead of sending POST_GAME

@@ -52,11 +52,17 @@ pub struct ScriptConfig {
     pub idle_ticks: u32,
 }
 
+/// Sparsest POST interval accepted (one per minute). Keeps `index * tick_ms` timestamps and pacing
+/// far from `u64` overflow for any script within `MAX_TICKS`.
+pub const MAX_TICK_MS: u64 = 60_000;
+
 impl ScriptConfig {
     /// Rejects values that cannot produce a script.
     pub fn validate(&self) -> Result<(), String> {
-        if self.tick_ms == 0 {
-            return Err("tick interval must be at least 1 ms".into());
+        if !(1..=MAX_TICK_MS).contains(&self.tick_ms) {
+            return Err(format!(
+                "tick interval must be between 1 and {MAX_TICK_MS} ms"
+            ));
         }
         if !self.speed.is_finite() || self.speed <= 0.0 {
             return Err("speed must be a positive number".into());
