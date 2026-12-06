@@ -218,8 +218,8 @@ where
 ///
 /// `import` runs once per second on an 8%-height crop; OpenMP worker threads only spin-wait there
 /// and cost more CPU than the capture itself (#119), so both thread knobs are pinned to 1.
-pub fn build_x11_import_command(window_id: &str) -> Command {
-    let mut cmd = Command::new("import");
+pub fn build_x11_import_command(window_id: &str) -> std::process::Command {
+    let mut cmd = std::process::Command::new("import");
     cmd.args(build_x11_import_args(window_id))
         .env("MAGICK_THREAD_LIMIT", "1")
         .env("OMP_NUM_THREADS", "1");

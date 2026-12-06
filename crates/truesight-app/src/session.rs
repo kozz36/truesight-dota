@@ -1440,7 +1440,7 @@ impl AppSession {
 
     /// Evaluates top enemy draft candidates for `enemy_role` using neutral comfort (`0.0`).
     ///
-    /// Memoized per exact draft, weights and matrix revision; see [`AppSession::recommend_enemy_heroes_uncached`].
+    /// Memoized per exact draft, weights and matrix revision; see `recommend_enemy_heroes_uncached`.
     pub fn recommend_enemy_heroes(
         &self,
         enemy_role: Role,
