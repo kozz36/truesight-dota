@@ -23,7 +23,7 @@ gui = ["dep:eframe", "dep:global-hotkey", "dep:smithay-client-toolkit", "dep:win
 [dependencies]
 truesight-core = { path = "../truesight-core" }
 truesight-adapters = { path = "../truesight-adapters" }
-eframe = { version = "0.37", default-features = false, features = [
+eframe = { version = "0.38", default-features = false, features = [
     "accesskit",
     "clipboard",
     "default_fonts",
