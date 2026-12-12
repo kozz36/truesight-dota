@@ -33,7 +33,7 @@ eframe = { version = "0.37", default-features = false, features = [
     "wayland",
     "x11",
 ], optional = true }
-global-hotkey = { version = "0.10", optional = true }
+global-hotkey = { version = "0.11", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 smithay-client-toolkit = { version = "0.20", default-features = false, features = ["calloop"], optional = true }
