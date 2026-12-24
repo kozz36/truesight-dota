@@ -10142,3 +10142,133 @@ fn item_catalog_index_follows_custom_catalog_replacement() {
     assert_eq!(repo.item_by_slug("item_"), None);
     assert_eq!(repo.item_by_slug("not_an_item"), None);
 }
+
+struct RepeatedFrameSource(crate::vision::RgbFrame);
+
+impl crate::vision::ScreenFrameSource for RepeatedFrameSource {
+    fn capture_frame(
+        &mut self,
+    ) -> Result<Option<crate::vision::RgbFrame>, truesight_core::ports::PortError> {
+        Ok(Some(self.0.clone()))
+    }
+}
+
+/// Polls the same frame twice (the initial-confirmation window) and returns sorted picks.
+fn detect_picks_in_static_frame(
+    frame: crate::vision::RgbFrame,
+) -> Vec<(truesight_core::domain::Side, usize, HeroId)> {
+    use crate::vision::{HeroVisionCatalog, VisionCaptureAdapter};
+    use truesight_core::ports::{DraftEvent, DraftEventSource};
+
+    let catalog = HeroVisionCatalog::from_embedded().expect("vision catalog must load");
+    let mut adapter = VisionCaptureAdapter::new(RepeatedFrameSource(frame), catalog);
+    let mut picks = Vec::new();
+    for _ in 0..2 {
+        for event in adapter.poll_events().expect("static frame must poll") {
+            if let DraftEvent::PickDetected {
+                side,
+                slot,
+                hero_id,
+                ..
+            } = event
+            {
+                picks.push((side, slot, hero_id));
+            }
+        }
+    }
+    picks.sort_by_key(|(side, slot, id)| (*side as u8, *slot, id.0));
+    picks
+}
+
+#[test]
+fn pickphase_real_strategy_time_topbar_detects_skywrath_mage() {
+    use crate::vision::{RgbFrame, parse_ppm_p6};
+    use truesight_core::domain::Side;
+
+    // Anonymized top-bar-only capture (y = 0..47, no player names) of a live Strategy Time where
+    // Skywrath Mage (#101, Radiant slot 3) was never detected.
+    let strip = parse_ppm_p6(include_bytes!(
+        "../tests/fixtures/strategy_time_skywrath.ppm"
+    ))
+    .expect("Strategy Time topbar PPM must decode");
+    let frame = RgbFrame::with_source_height(strip.width, strip.height, 722, strip.rgb);
+
+    assert_eq!(
+        detect_picks_in_static_frame(frame),
+        vec![
+            (Side::Allies, 0, HeroId(31)),
+            (Side::Allies, 1, HeroId(90)),
+            (Side::Allies, 2, HeroId(136)),
+            (Side::Allies, 3, HeroId(101)),
+            (Side::Allies, 4, HeroId(18)),
+            (Side::Enemies, 0, HeroId(46)),
+            (Side::Enemies, 1, HeroId(84)),
+            (Side::Enemies, 2, HeroId(14)),
+            (Side::Enemies, 3, HeroId(26)),
+            (Side::Enemies, 4, HeroId(81)),
+        ]
+    );
+}
+
+#[test]
+fn pickphase_hud_framing_detects_every_embedded_portrait() {
+    use crate::hero_alt_atlas::parse_hero_alt_atlas;
+    use crate::vision::{RgbFrame, compute_pickphase_topbar_slot_rects, parse_hero_atlas};
+
+    const FRAME_W: usize = 2560;
+    const STRIP_H: usize = 116;
+    // Dota 2 draws each card portrait at 157x88 from y = 8, starting left of the slot rect; the
+    // slanted card borders hide both sides.
+    const CARD_W: usize = 157;
+    const CARD_H: usize = 88;
+    const CARD_Y: usize = 8;
+    const BADGE_RGB: [u8; 3] = [95, 45, 80];
+
+    let atlas = parse_hero_atlas().expect("base atlas must load");
+    let (src_w, src_h) = (atlas.hero_width, atlas.hero_height);
+    let mut portraits: Vec<_> = atlas.heroes.into_iter().collect();
+    portraits.extend(parse_hero_alt_atlas().expect("alt atlas must load").entries);
+    portraits.sort_by_key(|(id, _)| id.0);
+
+    // Spread variants of the same hero across different frames: a draft never repeats a hero.
+    let frame_count = portraits.len().div_ceil(10);
+    let (radiant, dire) = compute_pickphase_topbar_slot_rects(FRAME_W, 1440);
+    let mut missed = Vec::new();
+    for start in 0..frame_count {
+        let mut rgb = vec![0_u8; FRAME_W * STRIP_H * 3];
+        let mut expected = Vec::new();
+        let frame_portraits = portraits.iter().skip(start).step_by(frame_count);
+        for ((hero_id, portrait), (slot, rect)) in
+            frame_portraits.zip(radiant.iter().chain(&dire).enumerate())
+        {
+            let card_x = rect.x - if slot < 5 { 14 } else { 17 };
+            for y in 0..CARD_H {
+                for x in 0..CARD_W {
+                    let src = ((y * src_h / CARD_H) * src_w + x * src_w / CARD_W) * 3;
+                    let dst = ((CARD_Y + y) * FRAME_W + card_x + x) * 3;
+                    // Hero-level emblem over the bottom-right corner (Immortal-tier purple/red).
+                    let on_badge = (100..140).contains(&x) && y >= 46;
+                    let pixel = if on_badge {
+                        &BADGE_RGB
+                    } else {
+                        &portrait[src..src + 3]
+                    };
+                    rgb[dst..dst + 3].copy_from_slice(pixel);
+                }
+            }
+            expected.push((slot, *hero_id));
+        }
+        let picks =
+            detect_picks_in_static_frame(RgbFrame::with_source_height(FRAME_W, STRIP_H, 1440, rgb));
+        let detected: Vec<_> = picks
+            .into_iter()
+            .map(|(side, slot, id)| (slot + 5 * side as usize, id))
+            .collect();
+        missed.extend(expected.into_iter().filter(|pick| !detected.contains(pick)));
+    }
+    assert_eq!(
+        missed,
+        vec![],
+        "every portrait must match in real HUD framing"
+    );
+}

@@ -480,6 +480,8 @@ pub struct HeroVisionCatalog {
     upper_entries: Vec<(HeroId, [u8; DESC_LEN])>,
     ingame_core_entries: Vec<(HeroId, [u8; DESC_LEN])>,
     ingame_upper_core_entries: Vec<(HeroId, [u8; DESC_LEN])>,
+    pickphase_card_entries: Vec<(HeroId, [u8; DESC_LEN])>,
+    pickphase_card_upper_entries: Vec<(HeroId, [u8; DESC_LEN])>,
 }
 
 impl HeroVisionCatalog {
@@ -492,6 +494,10 @@ impl HeroVisionCatalog {
             (4, 2, hw.saturating_sub(8), 22.min(hh.saturating_sub(2))),
             (5, 2, hw.saturating_sub(13), hh.saturating_sub(8)),
             (5, 2, hw.saturating_sub(10), 20.min(hh.saturating_sub(2))),
+            // Dota 2 draws the 64x36 portrait at ~157x88 behind each slanted 126x82 PickPhase
+            // slot, so the slot (and its upper core) only shows this inner window of it.
+            (6, 0, hw.saturating_sub(13), hh.saturating_sub(2)),
+            (6, 0, hw.saturating_sub(13), 20.min(hh)),
         ];
 
         let alt_atlas = crate::hero_alt_atlas::parse_hero_alt_atlas()?;
@@ -499,7 +505,7 @@ impl HeroVisionCatalog {
             return None;
         }
         let total_entries = atlas.heroes.len() + alt_atlas.entries.len();
-        let mut buckets: [Vec<(HeroId, [u8; DESC_LEN])>; 5] =
+        let mut buckets: [Vec<(HeroId, [u8; DESC_LEN])>; 7] =
             std::array::from_fn(|_| Vec::with_capacity(total_entries));
 
         for (hero_id, rgb) in atlas.heroes.into_iter().chain(alt_atlas.entries) {
@@ -525,6 +531,8 @@ impl HeroVisionCatalog {
             upper_entries,
             ingame_core_entries,
             ingame_upper_core_entries,
+            pickphase_card_entries,
+            pickphase_card_upper_entries,
         ] = buckets;
 
         Some(Self {
@@ -533,6 +541,8 @@ impl HeroVisionCatalog {
             upper_entries,
             ingame_core_entries,
             ingame_upper_core_entries,
+            pickphase_card_entries,
+            pickphase_card_upper_entries,
         })
     }
 
@@ -576,12 +586,22 @@ impl HeroVisionCatalog {
             TopBarLayout::PickPhase => [
                 Some((
                     rect,
-                    &[&self.inner_entries, &self.full_entries, &self.upper_entries],
+                    &[
+                        &self.pickphase_card_entries,
+                        &self.inner_entries,
+                        &self.full_entries,
+                        &self.upper_entries,
+                    ],
                     PICKPHASE_L1_THRESHOLD,
                 )),
                 Some((
                     pickphase_upper_core_rect(rect),
-                    &[&self.upper_entries, &self.inner_entries, &self.full_entries],
+                    &[
+                        &self.pickphase_card_upper_entries,
+                        &self.upper_entries,
+                        &self.inner_entries,
+                        &self.full_entries,
+                    ],
                     PICKPHASE_UPPER_CORE_L1_THRESHOLD,
                 )),
             ],
