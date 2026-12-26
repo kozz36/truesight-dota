@@ -10,46 +10,79 @@ fn slice(rect: Rect, centre: bool) -> egui::Mesh {
         rect,
         20.0,
         10.0,
-        Color32::WHITE,
         centre,
     )
 }
 
+fn quads(mesh: &egui::Mesh) -> Vec<(Rect, egui::Vec2)> {
+    let quad =
+        |q: &[egui::epaint::Vertex]| (Rect::from_min_max(q[0].pos, q[2].pos), q[2].uv - q[0].uv);
+    mesh.vertices.chunks(4).map(quad).collect()
+}
+
 #[test]
-fn nine_slice_covers_the_card_without_stretching_corners() {
+fn nine_slice_covers_the_card_once_without_stretching_the_setting() {
     let rect = Rect::from_min_size(pos2(5.0, 9.0), vec2(300.0, 120.0));
     let mesh = slice(rect, true);
     assert!(mesh.is_valid());
-    assert_eq!((mesh.vertices.len(), mesh.indices.len()), (36, 54));
-    assert_eq!(mesh.calc_bounds(), rect);
-    let area: f32 = mesh
-        .vertices
-        .chunks(4)
-        .map(|q| (q[2].pos.x - q[0].pos.x) * (q[2].pos.y - q[0].pos.y))
-        .sum();
+    assert!(mesh.calc_bounds().min.distance(rect.min) < 1e-3);
+    assert!(mesh.calc_bounds().max.distance(rect.max) < 1e-3);
+    let quads = quads(&mesh);
+    let area: f32 = quads.iter().map(|(r, _)| r.area()).sum();
     assert!(
         (area - rect.area()).abs() < 0.5,
         "patches overlap or leave gaps"
     );
-    for patch in [0, 2, 6, 8] {
-        let q = &mesh.vertices[patch * 4..patch * 4 + 4];
-        assert!((q[2].pos - q[0].pos - vec2(10.0, 10.0)).length() < 1e-3);
-        assert!((q[2].uv - q[0].uv - vec2(0.1, 0.2)).length() < 1e-5);
+    let (centre, border) = quads.split_last().expect("patches");
+    assert_eq!(centre.0, rect.shrink(10.0));
+    for (r, uv) in border {
+        // Natural scale is half a point per texel (texture 200x100, 20 px corner drawn at 10 pt).
+        for stretch in [
+            r.width() / (uv.x.abs() * 200.0 * 0.5),
+            r.height() / (uv.y.abs() * 100.0 * 0.5),
+        ] {
+            assert!(
+                (0.57..=1.75).contains(&stretch),
+                "{r:?} stretched {stretch}"
+            );
+        }
+    }
+}
+
+#[test]
+fn nine_slice_side_joints_are_seamless() {
+    let mesh = slice(
+        Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 120.0)),
+        false,
+    );
+    let mut top: Vec<_> = mesh.vertices.iter().filter(|v| v.pos.y == 0.0).collect();
+    top.sort_by(|a, b| a.pos.x.total_cmp(&b.pos.x));
+    for pair in top
+        .windows(2)
+        .filter(|p| (p[0].pos.x - p[1].pos.x).abs() < 1e-3)
+    {
+        assert!(
+            (pair[0].uv.x - pair[1].uv.x).abs() < 1e-5,
+            "seam at {:?}",
+            pair[0].pos
+        );
     }
 }
 
 #[test]
 fn nine_slice_leaves_the_reading_area_open_and_survives_tiny_cards() {
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 120.0));
-    let open = slice(rect, false);
-    assert_eq!(open.vertices.len(), 32);
+    let hole = rect.shrink(10.1);
     assert!(
-        open.vertices
-            .chunks(4)
-            .all(|q| { !Rect::from_min_max(q[0].pos, q[2].pos).contains(rect.center()) })
+        quads(&slice(rect, false))
+            .iter()
+            .all(|(r, _)| !r.intersects(hole))
     );
     let tiny = Rect::from_min_size(pos2(0.0, 0.0), vec2(12.0, 8.0));
-    assert_eq!(slice(tiny, true).calc_bounds(), tiny);
+    assert!(
+        tiny.expand(0.01)
+            .contains_rect(slice(tiny, true).calc_bounds())
+    );
     assert!(slice(Rect::NOTHING, true).vertices.is_empty());
 }
 
@@ -120,9 +153,9 @@ fn gem_textures_load_once_and_are_freed_by_the_sober_theme() {
 #[test]
 fn overlay_opacity_changes_the_backdrop_but_not_the_frame() {
     let ctx = egui::Context::default();
-    sync_skin(&ctx, UiTheme::Gem);
     let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(380.0, 230.0));
     for theme in UiTheme::ALL {
+        sync_skin(&ctx, theme);
         let _guard = activate(theme);
         let parts = |opacity| match overlay_surface(&ctx, rect, opacity, false) {
             Some(Shape::Vec(shapes)) => shapes,

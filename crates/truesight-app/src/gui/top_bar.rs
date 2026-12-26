@@ -48,7 +48,7 @@ impl TrueSightGuiApp {
     }
 
     fn render_brand_block(&self, ui: &mut egui::Ui, compact: bool) {
-        if pal().theme == crate::session::UiTheme::Gem {
+        if pal().theme.is_rendered() {
             let (rect, _) = ui.allocate_exact_size(
                 if compact {
                     vec2(22.0, 18.0)

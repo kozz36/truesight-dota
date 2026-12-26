@@ -4,8 +4,8 @@ use super::TrueSightGuiApp;
 use super::skin::{self, pal, palette_of};
 use crate::session::{AppSession, OverlayTheme, UiTheme};
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, Id, Layout, Mesh, Pos2, Rect, RichText, Sense,
-    Stroke, StrokeKind, TextureId, Vec2, pos2, vec2,
+    self, Align, Color32, CornerRadius, Id, Layout, Mesh, Pos2, Rect, RichText, Sense, Stroke,
+    StrokeKind, TextureId, pos2, vec2,
 };
 
 /// Seconds a click light stays on screen.
@@ -18,20 +18,20 @@ impl TrueSightGuiApp {
         let tr = super::i18n::strings(self.session.ui_language);
         ui.horizontal(|ui| {
             section_label(ui, tr.appearance_section);
+            let name = theme_name(self.session.ui_theme, tr);
+            ui.label(RichText::new(name).size(9.5).strong().color(pal().accent));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 self.render_effects_toggle(ui, tr);
             });
         });
         let mut picked = None;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let width = ((ui.available_width() - 6.0) * 0.5).max(80.0);
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let count = UiTheme::ALL.len() as f32;
+            let width = ((ui.available_width() - 4.0 * (count - 1.0)) / count).floor();
             for theme in UiTheme::ALL {
-                let name = match theme {
-                    UiTheme::Gem => tr.theme_gem,
-                    UiTheme::Sober => tr.theme_sober,
-                };
-                if theme_card(ui, theme, name, theme == self.session.ui_theme, width).clicked() {
+                let selected = theme == self.session.ui_theme;
+                if theme_card(ui, theme, theme_name(theme, tr), selected, width).clicked() {
                     picked = Some(theme);
                 }
             }
@@ -47,7 +47,7 @@ impl TrueSightGuiApp {
 
     fn render_effects_toggle(&mut self, ui: &mut egui::Ui, tr: &super::i18n::UiStrings) {
         let mut effects = self.session.ambient_effects;
-        let has_effects = self.session.ui_theme != UiTheme::Sober;
+        let has_effects = self.session.ui_theme.is_rendered();
         if ui
             .add_enabled(
                 has_effects,
@@ -108,6 +108,24 @@ pub(super) fn section_label(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).size(9.5).strong().color(pal().muted));
 }
 
+/// Item names stay in English, as Dota 2 players know them.
+fn theme_name(theme: UiTheme, tr: &super::i18n::UiStrings) -> &'static str {
+    match theme {
+        UiTheme::Gem => "Gem of True Sight",
+        UiTheme::Bloodstone => "Bloodstone",
+        UiTheme::Octarine => "Octarine Core",
+        UiTheme::Aghanim => "Aghanim's Scepter",
+        UiTheme::Ethereal => "Ethereal Blade",
+        UiTheme::Aether => "Aether Lens",
+        UiTheme::Sober => tr.theme_sober,
+    }
+}
+
+/// Stable id of a theme card in the picker.
+pub(super) fn theme_card_id(theme: UiTheme) -> Id {
+    Id::unique(("truesight_theme_card", theme))
+}
+
 fn theme_card(
     ui: &mut egui::Ui,
     theme: UiTheme,
@@ -115,36 +133,32 @@ fn theme_card(
     selected: bool,
     width: f32,
 ) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
+    let resp = ui.interact(rect, theme_card_id(theme), Sense::click());
     let colours = palette_of(theme);
     let radius = CornerRadius::same(3);
     let painter = ui.painter();
     painter.rect_filled(rect, radius, colours.panel);
-    let mark = Rect::from_center_size(pos2(rect.left() + 18.0, rect.center().y), vec2(25.0, 20.0));
-    if theme == UiTheme::Gem {
-        if !paint_jewel(ui, mark) {
-            // The rendered textures are not resident while the sober theme is active.
-            paint_gem_glyph(painter, mark.center());
-        }
+    let mark = Rect::from_center_size(rect.center(), vec2(27.5, 22.0));
+    let cell = UiTheme::ALL.iter().position(|t| *t == theme);
+    let thumbnails = skin::thumbnails(ui.ctx()).filter(|_| theme.is_rendered());
+    if let (Some(texture), Some(cell)) = (thumbnails, cell) {
+        let cells = UiTheme::ALL.iter().filter(|t| t.is_rendered()).count() as f32;
+        let uv = Rect::from_min_max(
+            pos2(cell as f32 / cells, 0.0),
+            pos2((cell as f32 + 1.0) / cells, 1.0),
+        );
+        painter.image(texture.id(), mark, uv, Color32::WHITE);
     } else {
-        let bar = |y: f32, w: f32, c: Color32| {
-            painter.rect_filled(
-                Rect::from_min_size(pos2(mark.left() + 2.0, mark.top() + y), vec2(w, 3.0)),
-                CornerRadius::same(1),
-                c,
-            );
-        };
-        bar(3.0, 22.0, colours.accent);
-        bar(9.0, 16.0, colours.accent_deep);
-        bar(15.0, 19.0, colours.line);
+        for (y, w, colour) in [
+            (4.0, 22.0, colours.accent),
+            (10.0, 16.0, colours.accent_deep),
+            (16.0, 19.0, colours.line),
+        ] {
+            let bar = Rect::from_min_size(mark.min + vec2(3.0, y), vec2(w, 3.0));
+            painter.rect_filled(bar, CornerRadius::same(1), colour);
+        }
     }
-    painter.with_clip_rect(rect.shrink(2.0)).text(
-        pos2(mark.right() + 6.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        name,
-        egui::FontId::proportional(10.5),
-        colours.bright,
-    );
     let border = if selected {
         Stroke::new(2.0_f32, pal().accent)
     } else if resp.hovered() {
@@ -154,32 +168,14 @@ fn theme_card(
     };
     painter.rect_stroke(rect, radius, border, StrokeKind::Inside);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, name));
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    resp.on_hover_text(name)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-fn paint_gem_glyph(painter: &egui::Painter, centre: Pos2) {
-    let hexagon = |radius: f32| -> Vec<Pos2> {
-        (0..6)
-            .map(|i| centre + Vec2::angled(std::f32::consts::FRAC_PI_3 * i as f32) * radius)
-            .collect()
-    };
-    let gem = palette_of(UiTheme::Gem);
-    painter.add(egui::Shape::convex_polygon(
-        hexagon(9.0),
-        gem.accent_deep,
-        Stroke::new(1.0_f32, gem.accent),
-    ));
-    painter.add(egui::Shape::convex_polygon(
-        hexagon(4.5),
-        gem.accent,
-        Stroke::NONE,
-    ));
-}
-
-/// Paints the theme's jewel centred in `rect`. Returns `false` when the theme has none.
-pub(super) fn paint_jewel(ui: &egui::Ui, rect: Rect) -> bool {
-    let Some(skin) = skin::loaded_skin(ui.ctx()) else {
-        return false;
+/// Paints the theme's jewel centred in `rect`. Does nothing when the theme has none.
+pub(super) fn paint_jewel(ui: &egui::Ui, rect: Rect) {
+    let Some(skin) = skin::skin(ui.ctx()) else {
+        return;
     };
     let size = skin.jewel.size_vec2();
     let scale = (rect.width() / size.x).min(rect.height() / size.y);
@@ -189,12 +185,11 @@ pub(super) fn paint_jewel(ui: &egui::Ui, rect: Rect) -> bool {
         super::theme::uv_full(),
         Color32::WHITE,
     );
-    true
 }
 
 /// Whether click lights may run: enabled, on a rendered theme, and no match being played.
 pub(super) fn effects_active(session: &AppSession) -> bool {
-    session.ambient_effects && session.ui_theme != UiTheme::Sober && !session.is_match_running()
+    session.ambient_effects && session.ui_theme.is_rendered() && !session.is_match_running()
 }
 
 /// Paints a short light where the user clicked. Requests frames only while a light is visible.
@@ -234,8 +229,9 @@ pub(super) fn paint_click_light(ctx: &egui::Context, session: &AppSession) {
 pub(super) fn light_mesh(glow: TextureId, pos: Pos2, t: f32) -> Mesh {
     let ease = 1.0 - (1.0 - t).powi(3);
     let fade = (1.0 - t).powi(2);
-    let level = |v: f32| (v * fade).round() as u8;
-    let colour = Color32::from_rgb_additive(level(40.0), level(150.0), level(86.0));
+    let level = |v: u8| (f32::from(v) * 1.15 * fade).round() as u8;
+    let tint = pal().accent_deep;
+    let colour = Color32::from_rgb_additive(level(tint.r()), level(tint.g()), level(tint.b()));
     let radius = 24.0 + 86.0 * ease;
     let mut mesh = Mesh::with_texture(glow);
     for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {

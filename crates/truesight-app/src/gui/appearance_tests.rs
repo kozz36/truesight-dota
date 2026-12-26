@@ -63,6 +63,41 @@ fn click(app: &mut TrueSightGuiApp, ctx: &egui::Context, time: f64, pos: Pos2) {
     frame(app, ctx, time + 0.04, vec![button(false)]);
 }
 
+fn card_centre(ctx: &egui::Context, theme: UiTheme) -> Pos2 {
+    let card = ctx.read_response(super::appearance::theme_card_id(theme));
+    card.expect("theme card").rect.center()
+}
+
+#[test]
+fn every_theme_can_be_picked_and_loads_only_its_own_textures() {
+    let (mut app, ctx) = (app(), egui::Context::default());
+    app.options_open = true;
+    let mut jewels = Vec::new();
+    for (i, theme) in UiTheme::ALL.into_iter().rev().enumerate() {
+        let at = i as f64;
+        frame(&mut app, &ctx, at, vec![]);
+        frame(&mut app, &ctx, at + 0.1, vec![]);
+        let pos = card_centre(&ctx, theme);
+        click(&mut app, &ctx, at + 0.2, pos);
+        frame(&mut app, &ctx, at + 0.4, vec![]);
+        assert_eq!(app.session.ui_theme, theme);
+        let _guard = activate(theme);
+        let skin = super::skin::skin(&ctx);
+        assert_eq!(skin.is_some(), theme.is_rendered(), "{theme:?}");
+        jewels.extend(skin.map(|s| s.jewel.size()));
+        for other in UiTheme::ALL.into_iter().filter(|t| *t != theme) {
+            let _guard = activate(other);
+            assert!(
+                super::skin::skin(&ctx).is_none(),
+                "{other:?} still resident"
+            );
+        }
+    }
+    jewels.sort_unstable();
+    jewels.dedup();
+    assert_eq!(jewels.len(), 6, "each rendered theme has its own jewel");
+}
+
 #[test]
 fn settings_pick_the_theme_live_in_every_language() {
     for lang in UiLanguage::ALL {
@@ -80,8 +115,7 @@ fn settings_pick_the_theme_live_in_every_language() {
             text_pos(&shapes, tr.overlay_theme_label).is_some(),
             "{lang:?}"
         );
-        // The first match is the theme card; the overlay row comes later in the window.
-        let sober = text_pos(&shapes, tr.theme_sober).expect("sober card");
+        let sober = card_centre(&ctx, UiTheme::Sober);
         click(&mut app, &ctx, 0.2, sober);
         assert_eq!(app.session.ui_theme, UiTheme::Sober, "{lang:?}");
         assert_eq!(app.session.overlay_theme, OverlayTheme::SameAsApp);

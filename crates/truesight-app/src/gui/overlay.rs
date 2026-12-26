@@ -215,7 +215,7 @@ impl TrueSightGuiApp {
                             .on_hover_text(tr.overlay_drag_hover);
                     }
 
-                    if pal().theme == crate::session::UiTheme::Gem {
+                    if pal().theme.is_rendered() {
                         let (gem_r, _) = ui.allocate_exact_size(vec2(19.0, 16.0), Sense::hover());
                         super::appearance::paint_jewel(ui, gem_r);
                         drag_hit_rect = drag_hit_rect.union(gem_r);

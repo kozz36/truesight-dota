@@ -58,7 +58,7 @@ fn old_or_unknown_appearance_values_fall_back_and_keep_other_settings() {
 
     std::fs::write(
         &file,
-        "ui_theme = \"bloodstone\"\noverlay_theme = \"???\"\nambient_effects = maybe\nui_language = \"es\"\n",
+        "ui_theme = \"some_future_theme\"\noverlay_theme = \"???\"\nambient_effects = maybe\nui_language = \"es\"\n",
     )
     .expect("newer config");
     let newer = load_ui_config_from_dir(&dir);
@@ -81,5 +81,14 @@ fn overlay_theme_follows_the_app_unless_forced_sober() {
         session.set_overlay_theme(OverlayTheme::Sober);
         assert_eq!(session.effective_overlay_theme(), UiTheme::Sober);
         assert_eq!(session.ui_theme, theme);
+    }
+}
+
+#[test]
+fn every_theme_has_a_distinct_config_value_that_parses_back() {
+    let mut seen = std::collections::HashSet::new();
+    for theme in UiTheme::ALL {
+        assert_eq!(UiTheme::parse(theme.as_config_str()), Some(theme));
+        assert!(seen.insert(theme.as_config_str()), "{theme:?}");
     }
 }

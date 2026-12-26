@@ -66,7 +66,7 @@ Details per platform (Wayland, KDE shortcuts, troubleshooting capture): [`docs/p
 | **Comfort** | How well you play that hero, from your own recent matches. It only counts for your own slot, while Dota 2 is running and GSI has confirmed your hero. When you simulate picks by hand, the estimate is team-only. |
 | **Overlay** (`F8`) | A compact always-on-top window with picks or your item build. Drag the grip to move it, the corner to resize it. |
 | **PASS** (`Ctrl+Shift+T`) | Makes the overlay click-through so it never blocks the game. Press again to unlock. The shortcut can be changed in Options. |
-| **Theme** (Options → Appearance) | Gem of True Sight (default) or Sober. The overlay can follow the app or always stay Sober. Click light effects can be turned off and always pause during a match. |
+| **Theme** (Options → Appearance) | Gem of True Sight (default), Bloodstone, Octarine Core, Aghanim's Scepter, Ethereal Blade, Aether Lens or Sober. The overlay can follow the app or always stay Sober. Click light effects can be turned off and always pause during a match. |
 
 The in-app **Quick Guide** (the `i` button in the top bar) walks through the same steps.
 

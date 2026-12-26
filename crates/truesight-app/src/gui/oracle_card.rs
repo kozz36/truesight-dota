@@ -45,14 +45,14 @@ impl TrueSightGuiApp {
                 );
 
                 cols[1].vertical_centered(|ui| {
-                    let jewel = pal().theme == crate::session::UiTheme::Gem;
+                    let jewel = pal().theme.is_rendered();
                     if jewel {
                         // Mounted on the frame's top edge, so it costs no content height.
                         let mount = pos2(ui.max_rect().center().x, card_top + 4.0);
                         let size = if compact_h {
-                            vec2(46.0, 38.0)
+                            vec2(92.0, 38.0)
                         } else {
-                            vec2(62.0, 50.0)
+                            vec2(120.0, 50.0)
                         };
                         super::appearance::paint_jewel(ui, Rect::from_center_size(mount, size));
                         ui.add_space(if compact_h { 13.0 } else { 22.0 });

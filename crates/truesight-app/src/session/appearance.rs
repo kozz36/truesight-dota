@@ -10,20 +10,48 @@ pub enum UiTheme {
     /// Rendered Gem of True Sight stone set in rock.
     #[default]
     Gem,
+    /// Crimson shards around a glowing core.
+    Bloodstone,
+    /// Violet stone set in engraved gold.
+    Octarine,
+    /// Blue crystal with gold corner mounts.
+    Aghanim,
+    /// Translucent green blade shards.
+    Ethereal,
+    /// Star chart under polished glass, copper rim.
+    Aether,
     /// Matte graphite without images or effects.
     Sober,
 }
 
 impl UiTheme {
     /// Display order in the appearance picker.
-    pub const ALL: [Self; 2] = [Self::Gem, Self::Sober];
+    pub const ALL: [Self; 7] = [
+        Self::Gem,
+        Self::Bloodstone,
+        Self::Octarine,
+        Self::Aghanim,
+        Self::Ethereal,
+        Self::Aether,
+        Self::Sober,
+    ];
 
     /// Canonical value written to `ui_config.toml`.
     pub const fn as_config_str(self) -> &'static str {
         match self {
             Self::Gem => "gem",
+            Self::Bloodstone => "bloodstone",
+            Self::Octarine => "octarine",
+            Self::Aghanim => "aghanim",
+            Self::Ethereal => "ethereal",
+            Self::Aether => "aether",
             Self::Sober => "sober",
         }
+    }
+
+    /// Whether the theme uses rendered textures and click lights.
+    pub const fn is_rendered(self) -> bool {
+        !matches!(self, Self::Sober)
     }
 
     /// Parses a persisted value; unknown themes (e.g. from a newer version) return `None`.
