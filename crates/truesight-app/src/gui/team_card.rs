@@ -67,7 +67,7 @@ impl TrueSightGuiApp {
                     ui.label(
                         RichText::new(format!("{picked_count} / {TEAM_SIZE}"))
                             .size(10.5)
-                            .color(P_MUTED),
+                            .color(pal().muted),
                     );
                     let fac_col = match faction {
                         Faction::Radiant => P_GEM,
@@ -102,9 +102,9 @@ impl TrueSightGuiApp {
                     Color32::from_rgba_unmultiplied(46, 230, 122, 22)
                 } else {
                     Color32::from_rgba_unmultiplied(
-                        P_INDIGO_2.r(),
-                        P_INDIGO_2.g(),
-                        P_INDIGO_2.b(),
+                        pal().plate.r(),
+                        pal().plate.g(),
+                        pal().plate.b(),
                         105,
                     )
                 };
@@ -114,7 +114,11 @@ impl TrueSightGuiApp {
                 ui.painter()
                     .rect_filled(r, egui::CornerRadius::same(4), bg_fill);
                 if is_dragging_this || is_picking {
-                    let active_border = if is_dragging_this { P_NEUTRAL } else { P_GEM };
+                    let active_border = if is_dragging_this {
+                        P_NEUTRAL
+                    } else {
+                        pal().accent
+                    };
                     ui.painter().rect_stroke(
                         r,
                         egui::CornerRadius::same(4),
@@ -126,7 +130,12 @@ impl TrueSightGuiApp {
                         [pos2(r.min.x + 3.0, r.max.y), pos2(r.max.x - 2.0, r.max.y)],
                         Stroke::new(
                             1.0_f32,
-                            Color32::from_rgba_unmultiplied(P_LINE.r(), P_LINE.g(), P_LINE.b(), 65),
+                            Color32::from_rgba_unmultiplied(
+                                pal().line.r(),
+                                pal().line.g(),
+                                pal().line.b(),
+                                65,
+                            ),
                         ),
                     );
                 }
@@ -151,7 +160,12 @@ impl TrueSightGuiApp {
                         0.0,
                         Stroke::new(
                             1.0_f32,
-                            Color32::from_rgba_unmultiplied(P_LINE.r(), P_LINE.g(), P_LINE.b(), 85),
+                            Color32::from_rgba_unmultiplied(
+                                pal().line.r(),
+                                pal().line.g(),
+                                pal().line.b(),
+                                85,
+                            ),
                         ),
                         StrokeKind::Inside,
                     );
@@ -159,7 +173,7 @@ impl TrueSightGuiApp {
                     ui.painter().rect_stroke(
                         portrait_rect,
                         0.0,
-                        Stroke::new(1.0_f32, if is_picking { P_GEM } else { P_LINE }),
+                        Stroke::new(1.0_f32, if is_picking { pal().accent } else { pal().line }),
                         StrokeKind::Inside,
                     );
                     ui.painter().text(
@@ -167,7 +181,11 @@ impl TrueSightGuiApp {
                         Align2::CENTER_CENTER,
                         "?",
                         FontId::proportional(15.0),
-                        if is_picking { P_GEM } else { P_MUTED },
+                        if is_picking {
+                            pal().accent
+                        } else {
+                            pal().muted
+                        },
                     );
                 }
 
@@ -187,7 +205,7 @@ impl TrueSightGuiApp {
                     let x_col = if clear_resp.hovered() {
                         P_DIRE
                     } else {
-                        P_MUTED
+                        pal().muted
                     };
                     ui.painter().text(
                         cr.center(),
@@ -244,7 +262,7 @@ impl TrueSightGuiApp {
                         ui.label(
                             RichText::new(net_caption)
                                 .size(if compact_w { 7.5 } else { 8.5 })
-                                .color(P_MUTED),
+                                .color(pal().muted),
                         );
                     } else {
                         ui.add_space(6.0);
@@ -252,7 +270,11 @@ impl TrueSightGuiApp {
                             RichText::new("[Enter]")
                                 .size(if compact_w { 9.5 } else { 11.0 })
                                 .strong()
-                                .color(if is_picking { P_GEM } else { P_MUTED }),
+                                .color(if is_picking {
+                                    pal().accent
+                                } else {
+                                    pal().muted
+                                }),
                         );
                     }
                 }
@@ -302,7 +324,7 @@ impl TrueSightGuiApp {
                             ui.label(
                                 RichText::new(role_lbl)
                                     .size(if tight_mid { 8.0 } else { 9.0 })
-                                    .color(P_MUTED),
+                                    .color(pal().muted),
                             );
                             if let Some(h) = profile {
                                 let atk_lbl = match h.attack_type {
@@ -310,7 +332,12 @@ impl TrueSightGuiApp {
                                     AttackType::Ranged => "R",
                                 };
                                 paint_mini_badge_scaled(
-                                    ui, atk_lbl, P_SILVER, P_LINE, badge_font, badge_pad,
+                                    ui,
+                                    atk_lbl,
+                                    pal().text,
+                                    pal().line,
+                                    badge_font,
+                                    badge_pad,
                                 );
                                 if h.has_disable {
                                     paint_mini_badge_scaled(
@@ -336,15 +363,20 @@ impl TrueSightGuiApp {
                             }
                             if is_local_you {
                                 paint_mini_badge_scaled(
-                                    ui, "YOU", P_GEM, P_GEM, badge_font, badge_pad,
+                                    ui,
+                                    "YOU",
+                                    pal().accent,
+                                    pal().accent,
+                                    badge_font,
+                                    badge_pad,
                                 );
                             }
                             if is_locked {
                                 paint_mini_badge_scaled(
                                     ui,
                                     if tight_mid { "LCK" } else { "LOCK" },
-                                    P_SILVER,
-                                    P_LINE,
+                                    pal().text,
+                                    pal().line,
                                     badge_font,
                                     badge_pad,
                                 );
@@ -359,7 +391,7 @@ impl TrueSightGuiApp {
                                 RichText::new(hero_name)
                                     .size(if tight_mid { 11.0 } else { 12.5 })
                                     .strong()
-                                    .color(P_GLINT),
+                                    .color(pal().bright),
                             )
                             .truncate(),
                         );
@@ -374,7 +406,7 @@ impl TrueSightGuiApp {
                                 ui.label(
                                     RichText::new(if tight_mid { "M" } else { "Meta" })
                                         .size(stat_sz)
-                                        .color(P_MUTED),
+                                        .color(pal().muted),
                                 );
                                 ui.label(
                                     RichText::new(fmt_val(m_pct))
@@ -382,11 +414,11 @@ impl TrueSightGuiApp {
                                         .strong()
                                         .color(tone_for_user(m_pct, sign).color()),
                                 );
-                                ui.label(RichText::new("·").size(stat_sz).color(P_MUTED));
+                                ui.label(RichText::new("·").size(stat_sz).color(pal().muted));
                                 ui.label(
                                     RichText::new(if tight_mid { "C" } else { "Cnt" })
                                         .size(stat_sz)
-                                        .color(P_MUTED),
+                                        .color(pal().muted),
                                 );
                                 ui.label(
                                     RichText::new(fmt_val(c_pct))
@@ -394,11 +426,11 @@ impl TrueSightGuiApp {
                                         .strong()
                                         .color(tone_for_user(c_pct, sign).color()),
                                 );
-                                ui.label(RichText::new("·").size(stat_sz).color(P_MUTED));
+                                ui.label(RichText::new("·").size(stat_sz).color(pal().muted));
                                 ui.label(
                                     RichText::new(if tight_mid { "S" } else { "Syn" })
                                         .size(stat_sz)
-                                        .color(P_MUTED),
+                                        .color(pal().muted),
                                 );
                                 ui.label(
                                     RichText::new(fmt_val(s_pct))
@@ -429,7 +461,7 @@ impl TrueSightGuiApp {
                             .color(if is_picking {
                                 P_GEM
                             } else {
-                                P_MUTED
+                                pal().muted
                             }),
                         );
                         ui.add(
@@ -440,14 +472,14 @@ impl TrueSightGuiApp {
                                     "Click to pick hero..."
                                 })
                                 .size(if tight_mid { 10.5 } else { 12.0 })
-                                .color(P_MUTED),
+                                .color(pal().muted),
                             )
                             .truncate(),
                         );
                         ui.label(
                             RichText::new(format!("Synced with Pos {}", slot + 1))
                                 .size(if tight_mid { 8.0 } else { 9.5 })
-                                .color(P_MUTED),
+                                .color(pal().muted),
                         );
                     }
                     mid_content_bottom = ui.min_rect().max.y;

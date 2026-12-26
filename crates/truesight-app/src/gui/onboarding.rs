@@ -1,8 +1,6 @@
 use super::TrueSightGuiApp;
-use super::theme::{
-    P_GEM, P_GEM_DEEP, P_GLINT, P_INDIGO_1, P_INDIGO_2, P_LINE, P_MUTED, P_SILVER, P_VOID,
-    hud_modal_frame,
-};
+use super::skin::pal;
+use super::theme::hud_modal_frame;
 use eframe::egui::{self, Align, Align2, Layout, Margin, Rect, RichText, Stroke, vec2};
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -343,9 +341,9 @@ impl TrueSightGuiApp {
                         RichText::new(format!("LINK #{pending_id}"))
                             .size(10.0)
                             .strong()
-                            .color(P_VOID),
+                            .color(pal().void),
                     )
-                    .fill(P_GEM),
+                    .fill(pal().accent),
                 )
                 .clicked()
                 && let Some(linked) = self.session.confirm_pending_stratz_steam_link()
@@ -358,9 +356,9 @@ impl TrueSightGuiApp {
                     egui::Button::new(
                         RichText::new(tr.keep_current_btn)
                             .size(10.0)
-                            .color(P_SILVER),
+                            .color(pal().text),
                     )
-                    .fill(P_INDIGO_1),
+                    .fill(pal().panel),
                 )
                 .clicked()
             {
@@ -406,7 +404,12 @@ impl TrueSightGuiApp {
                     tr.guide_steps[self.onboarding_step.min(TOTAL_ONBOARDING_STEPS - 1)];
 
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(step_title).size(12.5).strong().color(P_GEM));
+                    ui.label(
+                        RichText::new(step_title)
+                            .size(12.5)
+                            .strong()
+                            .color(pal().accent),
+                    );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let (clicked_lang, rects) =
                             super::i18n::render_language_selector(ui, self.session.ui_language);
@@ -418,13 +421,13 @@ impl TrueSightGuiApp {
                 });
 
                 egui::Frame::NONE
-                    .fill(P_INDIGO_2)
-                    .stroke(Stroke::new(1.0_f32, P_LINE))
+                    .fill(pal().plate)
+                    .stroke(Stroke::new(1.0_f32, pal().line))
                     .inner_margin(Margin::symmetric(10, 8))
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
                         ui.add(
-                            egui::Label::new(RichText::new(step_body).size(11.0).color(P_SILVER))
+                            egui::Label::new(RichText::new(step_body).size(11.0).color(pal().text))
                                 .wrap(),
                         );
 
@@ -438,12 +441,12 @@ impl TrueSightGuiApp {
                             } else if let Some(days) = days_opt {
                                 (
                                     format!("STRATZ · {days}{}", tr.stratz_connected_suffix),
-                                    P_GEM,
+                                    pal().accent,
                                 )
                             } else if self.is_watching_stratz_clipboard(now) {
-                                (tr.stratz_watching.to_string(), P_MUTED)
+                                (tr.stratz_watching.to_string(), pal().muted)
                             } else {
-                                (tr.stratz_optional.to_string(), P_MUTED)
+                                (tr.stratz_optional.to_string(), pal().muted)
                             };
                             ui.label(RichText::new(stratz_status).size(10.0).color(status_col));
                             ui.horizontal(|ui| {
@@ -453,9 +456,9 @@ impl TrueSightGuiApp {
                                             RichText::new(tr.connect_stratz_btn)
                                                 .size(10.5)
                                                 .strong()
-                                                .color(P_VOID),
+                                                .color(pal().void),
                                         )
-                                        .fill(P_GEM),
+                                        .fill(pal().accent),
                                     )
                                     .clicked()
                                 {
@@ -466,9 +469,9 @@ impl TrueSightGuiApp {
                                         egui::Button::new(
                                             RichText::new(tr.paste_token_btn)
                                                 .size(10.5)
-                                                .color(P_GLINT),
+                                                .color(pal().bright),
                                         )
-                                        .fill(P_INDIGO_1),
+                                        .fill(pal().panel),
                                     )
                                     .clicked()
                                 {
@@ -502,9 +505,9 @@ impl TrueSightGuiApp {
                         .add_enabled(
                             self.onboarding_step > 0,
                             egui::Button::new(
-                                RichText::new(tr.guide_prev).size(10.5).color(P_GLINT),
+                                RichText::new(tr.guide_prev).size(10.5).color(pal().bright),
                             )
-                            .fill(P_INDIGO_2),
+                            .fill(pal().plate),
                         )
                         .clicked()
                     {
@@ -518,10 +521,10 @@ impl TrueSightGuiApp {
                                     RichText::new(tr.guide_next)
                                         .size(10.5)
                                         .strong()
-                                        .color(P_GEM),
+                                        .color(pal().accent),
                                 )
-                                .fill(P_INDIGO_2)
-                                .stroke(Stroke::new(1.0_f32, P_GEM_DEEP)),
+                                .fill(pal().plate)
+                                .stroke(Stroke::new(1.0_f32, pal().accent_deep)),
                             )
                             .clicked()
                         {
@@ -533,9 +536,9 @@ impl TrueSightGuiApp {
                                 RichText::new(tr.guide_finish)
                                     .size(10.5)
                                     .strong()
-                                    .color(P_VOID),
+                                    .color(pal().void),
                             )
-                            .fill(P_GEM),
+                            .fill(pal().accent),
                         )
                         .clicked()
                     {
@@ -546,9 +549,11 @@ impl TrueSightGuiApp {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new(tr.guide_dont_show).size(10.0).color(P_MUTED),
+                                    RichText::new(tr.guide_dont_show)
+                                        .size(10.0)
+                                        .color(pal().muted),
                                 )
-                                .fill(P_INDIGO_1),
+                                .fill(pal().panel),
                             )
                             .clicked()
                         {
@@ -559,9 +564,9 @@ impl TrueSightGuiApp {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    RichText::new(tr.guide_skip).size(10.0).color(P_SILVER),
+                                    RichText::new(tr.guide_skip).size(10.0).color(pal().text),
                                 )
-                                .fill(P_INDIGO_2),
+                                .fill(pal().plate),
                             )
                             .clicked()
                         {

@@ -8,19 +8,21 @@ use truesight_adapters::vision::parse_hero_atlas;
 use truesight_core::domain::{HeroId, ItemId};
 
 // =============================================================================
-// Gem of Truesight Color System (OKLCH tokens mapped to sRGB)
+// Data colours plus the Gem of True Sight neutrals (other themes: `skin::Palette`)
 // =============================================================================
-pub(super) const P_VOID: Color32 = Color32::from_rgb(10, 9, 24);
-pub(super) const P_INDIGO_1: Color32 = Color32::from_rgb(17, 16, 38);
-pub(super) const P_INDIGO_2: Color32 = Color32::from_rgb(25, 24, 54);
-pub(super) const P_INDIGO_3: Color32 = Color32::from_rgb(38, 37, 74);
-pub(super) const P_LINE: Color32 = Color32::from_rgb(53, 52, 92);
-pub(super) const P_SILVER: Color32 = Color32::from_rgb(206, 210, 224);
+pub(super) use super::skin::pal;
+
+pub(super) const P_VOID: Color32 = Color32::from_rgb(7, 8, 14);
+pub(super) const P_INDIGO_1: Color32 = Color32::from_rgb(11, 18, 16);
+pub(super) const P_INDIGO_2: Color32 = Color32::from_rgba_premultiplied(9, 16, 13, 208);
+pub(super) const P_INDIGO_3: Color32 = Color32::from_rgb(24, 44, 36);
+pub(super) const P_LINE: Color32 = Color32::from_rgb(44, 66, 57);
+pub(super) const P_SILVER: Color32 = Color32::from_rgb(214, 222, 218);
 pub(super) const P_GLINT: Color32 = Color32::from_rgb(244, 250, 252);
-pub(super) const P_MUTED: Color32 = Color32::from_rgb(138, 142, 168);
-pub(super) const P_GEM: Color32 = Color32::from_rgb(46, 230, 122);
-pub(super) const P_GEM_DEEP: Color32 = Color32::from_rgb(18, 128, 72);
-pub(super) const P_DIRE: Color32 = Color32::from_rgb(236, 78, 66);
+pub(super) const P_MUTED: Color32 = Color32::from_rgb(152, 168, 160);
+pub(super) const P_GEM: Color32 = Color32::from_rgb(92, 226, 152);
+pub(super) const P_GEM_DEEP: Color32 = Color32::from_rgb(28, 128, 84);
+pub(super) const P_DIRE: Color32 = Color32::from_rgb(244, 98, 86);
 pub(super) const P_DIRE_DEEP: Color32 = Color32::from_rgb(142, 42, 36);
 pub(super) const P_NEUTRAL: Color32 = Color32::from_rgb(224, 194, 96);
 pub(super) const P_CYAN: Color32 = Color32::from_rgb(76, 198, 232);
@@ -236,6 +238,10 @@ fn hud_card_with_mode(
             add_contents(ui);
         });
     let rect = prepared.response.rect;
+    if let Some(surface) = super::skin::card_surface(ui.ctx(), rect) {
+        ui.painter().set(bg_idx, surface);
+        return rect;
+    }
     let grain_id = super::surfaces::gem_grain_texture_id(ui.ctx());
     let glow_id = super::surfaces::gem_glow_texture_id(ui.ctx());
     ui.painter().set(
@@ -245,10 +251,10 @@ fn hud_card_with_mode(
     ui.painter().rect_stroke(
         rect,
         radius,
-        Stroke::new(1.0_f32, P_LINE),
+        Stroke::new(1.0_f32, pal().line),
         StrokeKind::Inside,
     );
-    paint_hud_corner_ticks(ui.painter(), rect.shrink(1.0), P_GEM);
+    paint_hud_corner_ticks(ui.painter(), rect.shrink(1.0), pal().accent);
     rect
 }
 
@@ -262,8 +268,8 @@ pub(super) fn hud_card_fill(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut eg
 
 pub(super) fn hud_modal_frame(ctx: &egui::Context) -> egui::Frame {
     egui::Frame::window(&ctx.global_style())
-        .fill(P_INDIGO_1)
-        .stroke(Stroke::new(1.0_f32, P_LINE))
+        .fill(pal().panel)
+        .stroke(Stroke::new(1.0_f32, pal().line))
         .corner_radius(CornerRadius::ZERO)
         .shadow(egui::Shadow::NONE)
         .inner_margin(Margin::same(10))
@@ -291,7 +297,7 @@ pub(super) fn paint_portrait_16_9(
 ) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 0.0, P_INDIGO_3);
+    painter.rect_filled(rect, 0.0, pal().raised);
     if let Some(t) = tex {
         painter.image(t.id(), rect, uv_full(), Color32::WHITE);
     }
@@ -342,7 +348,7 @@ pub(super) fn paint_item_icon_with_fallback(
     border_color: Color32,
     owned: bool,
 ) {
-    painter.rect_filled(rect, 0.0, P_INDIGO_1);
+    painter.rect_filled(rect, 0.0, pal().panel);
     if let Some(t) = tex {
         let tint = if owned {
             Color32::from_gray(145)
@@ -354,7 +360,7 @@ pub(super) fn paint_item_icon_with_fallback(
         let mono = item_monogram(name);
         if !mono.is_empty() {
             let font_sz = (rect.height() * 0.44).clamp(7.0, 12.0);
-            let txt_col = if owned { P_MUTED } else { P_SILVER };
+            let txt_col = if owned { pal().muted } else { pal().text };
             painter.text(
                 rect.center(),
                 Align2::CENTER_CENTER,
@@ -504,7 +510,7 @@ pub(super) fn paint_tinted_cell(
 ) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(cell_size, Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 0.0, P_INDIGO_2);
+    painter.rect_filled(rect, 0.0, pal().plate);
 
     if let Some(t) = tex {
         painter.image(t.id(), rect, uv_aspect_crop(cell_size), Color32::WHITE);
@@ -517,7 +523,7 @@ pub(super) fn paint_tinted_cell(
     } else if delta_pct <= -EPS_PCT {
         (Color32::from_rgba_unmultiplied(236, 78, 66, alpha), P_DIRE)
     } else {
-        (Color32::TRANSPARENT, P_LINE)
+        (Color32::TRANSPARENT, pal().line)
     };
 
     if tint_fill != Color32::TRANSPARENT {
@@ -545,7 +551,7 @@ pub(super) fn paint_tinted_cell(
         Align2::CENTER_BOTTOM,
         fmt_val(delta_pct),
         FontId::proportional(font_size),
-        P_GLINT,
+        pal().bright,
     );
     resp
 }
@@ -564,8 +570,13 @@ pub(super) fn paint_tinted_square_cell(
 pub(super) fn paint_avg_square_cell(ui: &mut egui::Ui, size: Vec2, avg_pct: Option<f32>) {
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 0.0, P_INDIGO_2);
-    painter.rect_stroke(rect, 0.0, Stroke::new(1.0_f32, P_LINE), StrokeKind::Inside);
+    painter.rect_filled(rect, 0.0, pal().plate);
+    painter.rect_stroke(
+        rect,
+        0.0,
+        Stroke::new(1.0_f32, pal().line),
+        StrokeKind::Inside,
+    );
 
     let val_font = (size.x * 0.25).clamp(7.5, 11.0);
     let y_off = (size.y * 0.13).clamp(3.0, 5.5);
@@ -585,7 +596,7 @@ pub(super) fn paint_avg_square_cell(ui: &mut egui::Ui, size: Vec2, avg_pct: Opti
             pos2(rect.center().x, rect.center().y + y_off + 2.0),
             vec2(bar_w, bar_h),
         );
-        painter.rect_filled(bar_rect, 0.0, P_INDIGO_3);
+        painter.rect_filled(bar_rect, 0.0, pal().raised);
         let frac = (pct.abs() / 1.5).clamp(0.0, 1.0) * 0.5;
         let mid_x = bar_rect.center().x;
         let fill_rect = if pct >= 0.0 {
@@ -605,7 +616,7 @@ pub(super) fn paint_avg_square_cell(ui: &mut egui::Ui, size: Vec2, avg_pct: Opti
                 pos2(mid_x, bar_rect.min.y - 2.0),
                 pos2(mid_x, bar_rect.max.y + 2.0),
             ],
-            Stroke::new(1.0_f32, P_MUTED),
+            Stroke::new(1.0_f32, pal().muted),
         );
     } else {
         painter.text(
@@ -613,7 +624,7 @@ pub(super) fn paint_avg_square_cell(ui: &mut egui::Ui, size: Vec2, avg_pct: Opti
             Align2::CENTER_CENTER,
             "...",
             FontId::proportional(val_font),
-            P_MUTED,
+            pal().muted,
         );
     }
 }
@@ -627,7 +638,7 @@ pub(super) fn paint_total_corner_cell(ui: &mut egui::Ui, size: Vec2, edge_pct: f
     } else if edge_pct <= -EPS_PCT {
         Color32::from_rgba_unmultiplied(236, 78, 66, 32)
     } else {
-        P_INDIGO_2
+        pal().plate
     };
     let val_font = (size.x * 0.25).clamp(7.5, 11.5);
     let sub_font = (size.x * 0.17).clamp(6.0, 8.5);
@@ -646,7 +657,7 @@ pub(super) fn paint_total_corner_cell(ui: &mut egui::Ui, size: Vec2, edge_pct: f
         Align2::CENTER_CENTER,
         label,
         FontId::proportional(sub_font),
-        P_MUTED,
+        pal().muted,
     );
 }
 
@@ -654,7 +665,7 @@ pub(super) fn paint_matrix_scale_bar(ui: &mut egui::Ui, left_label: &str, right_
     let w = ui.available_width();
     ui.allocate_ui_with_layout(vec2(w, 14.0), Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        ui.label(RichText::new(left_label).size(9.0).color(P_MUTED));
+        ui.label(RichText::new(left_label).size(9.0).color(pal().muted));
         let rem = (ui.available_width() - 62.0).max(40.0);
         let (bar_r, _) = ui.allocate_exact_size(vec2(rem, 4.0), Sense::hover());
         let mid = bar_r.center().x;
@@ -670,10 +681,10 @@ pub(super) fn paint_matrix_scale_bar(ui: &mut egui::Ui, left_label: &str, right_
         );
         ui.painter().line_segment(
             [pos2(mid, bar_r.min.y - 2.0), pos2(mid, bar_r.max.y + 2.0)],
-            Stroke::new(1.0_f32, P_GLINT),
+            Stroke::new(1.0_f32, pal().bright),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(RichText::new(right_label).size(9.0).color(P_MUTED));
+            ui.label(RichText::new(right_label).size(9.0).color(pal().muted));
         });
     });
 }
@@ -687,7 +698,7 @@ pub(super) fn paint_mini_badge_scaled(
     pad_x: i8,
 ) {
     egui::Frame::NONE
-        .fill(P_INDIGO_1)
+        .fill(pal().panel)
         .stroke(Stroke::new(1.0_f32, border_color))
         .inner_margin(Margin::symmetric(pad_x, 1))
         .show(ui, |ui| {
@@ -722,7 +733,7 @@ pub(super) fn paint_trend_badge_scaled(
     let col = if up { P_GEM } else { P_DIRE };
     let border = if up { P_GEM_DEEP } else { P_DIRE_DEEP };
     egui::Frame::NONE
-        .fill(P_INDIGO_1)
+        .fill(pal().panel)
         .stroke(Stroke::new(1.0_f32, border))
         .inner_margin(Margin::symmetric(pad_x, 1))
         .show(ui, |ui| {
@@ -790,7 +801,7 @@ pub(crate) fn build_gem_window_icon() -> Option<egui::IconData> {
                 || y == OUT_SIZE - 1
                 || ((x == 1 || x == OUT_SIZE - 2) && inner.contains(&y))
                 || ((y == 1 || y == OUT_SIZE - 2) && inner.contains(&x));
-            let base = if is_border { P_GEM_DEEP } else { P_VOID };
+            let base = if is_border { P_GEM_DEEP } else { pal().void };
             rgba[idx] = base.r();
             rgba[idx + 1] = base.g();
             rgba[idx + 2] = base.b();

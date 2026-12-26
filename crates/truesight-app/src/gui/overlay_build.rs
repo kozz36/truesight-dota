@@ -73,7 +73,7 @@ impl TrueSightGuiApp {
                                 RichText::new(format!("{hero_name} · P{}", role.index() + 1))
                                     .size(9.0)
                                     .strong()
-                                    .color(P_SILVER),
+                                    .color(pal().text),
                             )
                             .truncate(),
                         );
@@ -82,7 +82,7 @@ impl TrueSightGuiApp {
                             RichText::new(tr.overlay_item_build_label)
                                 .size(9.0)
                                 .strong()
-                                .color(P_SILVER),
+                                .color(pal().text),
                         );
                     }
                 });
@@ -95,21 +95,21 @@ impl TrueSightGuiApp {
                     let is_on =
                         active_build.is_some_and(|(active_id, _)| picked_hero == Some(active_id));
                     let txt_col = if picked_hero.is_none() {
-                        P_MUTED
+                        pal().muted
                     } else if is_on {
-                        P_VOID
+                        pal().void
                     } else {
-                        P_SILVER
+                        pal().text
                     };
                     let fill_col = if is_on {
-                        P_GEM
+                        pal().accent
                     } else {
-                        super::surfaces::translucent(P_INDIGO_2, 76)
+                        super::surfaces::translucent(pal().plate, 76)
                     };
                     let stroke_col = if is_on {
-                        P_GEM
+                        pal().accent
                     } else {
-                        super::surfaces::translucent(P_LINE, 130)
+                        super::surfaces::translucent(pal().line, 130)
                     };
                     let hover = match picked_hero
                         .and_then(|id| self.session.matrix.hero(id))
@@ -155,7 +155,7 @@ impl TrueSightGuiApp {
                 tr.overlay_pick_ally_hint,
                 9.5,
                 false,
-                P_SILVER,
+                pal().text,
             );
             return OverlayBuildOutput {
                 clicked_variant: None,
@@ -315,7 +315,7 @@ impl TrueSightGuiApp {
                                         ui.add_space((10.0 + tile_h * 0.40).max(12.0));
                                         let (cr, _) =
                                             ui.allocate_exact_size(vec2(8.0, 12.0), Sense::hover());
-                                        paint_chevron_right(ui.painter(), cr, P_GEM);
+                                        paint_chevron_right(ui.painter(), cr, pal().accent);
                                     });
                                 }
                                 self.render_overlay_phase_box(
@@ -376,7 +376,7 @@ impl TrueSightGuiApp {
                 .map(|e| (Cow::Borrowed(e.display_name.as_str()), e.cost))
                 .unwrap_or_else(|| (Cow::Owned(format!("#{}", item_id.0)), 0));
             let (r, resp) = ui.allocate_exact_size(vec2(19.0, 14.0), Sense::hover());
-            let border = if owned { P_GEM_DEEP } else { P_LINE };
+            let border = if owned { P_GEM_DEEP } else { pal().line };
             paint_item_icon_with_fallback(
                 ui.painter(),
                 r,
@@ -394,9 +394,9 @@ impl TrueSightGuiApp {
                 paint_chip(ui, id);
             }
             ui.add_space(2.0);
-            super::surfaces::overlay_scrim_label(ui, "START", 7.5, true, P_SILVER);
+            super::surfaces::overlay_scrim_label(ui, "START", 7.5, true, pal().text);
         } else {
-            super::surfaces::overlay_scrim_label(ui, "START", 7.5, true, P_SILVER);
+            super::surfaces::overlay_scrim_label(ui, "START", 7.5, true, pal().text);
             for &id in start_items.iter().take(5) {
                 paint_chip(ui, id);
             }
@@ -424,7 +424,7 @@ impl TrueSightGuiApp {
         } else if is_next {
             P_GEM
         } else {
-            P_LINE
+            pal().line
         };
         let (name, cost) = self
             .session
@@ -458,7 +458,7 @@ impl TrueSightGuiApp {
                         rect.min + vec2(1.0, 1.0),
                         Align2::LEFT_TOP,
                         "OK",
-                        P_VOID,
+                        pal().void,
                         P_GEM,
                         6.5,
                     );
@@ -468,7 +468,7 @@ impl TrueSightGuiApp {
                         rect.min + vec2(1.0, 1.0),
                         Align2::LEFT_TOP,
                         "NEXT",
-                        P_VOID,
+                        pal().void,
                         P_GEM,
                         6.5,
                     );
@@ -478,7 +478,7 @@ impl TrueSightGuiApp {
                         rect.min + vec2(1.0, 1.0),
                         Align2::LEFT_TOP,
                         &format!("{}/{}", step.owned_components, step.total_components),
-                        P_VOID,
+                        pal().void,
                         P_CYAN,
                         6.5,
                     );
@@ -490,8 +490,8 @@ impl TrueSightGuiApp {
                     rect.max - vec2(1.0, 1.0),
                     Align2::RIGHT_BOTTOM,
                     &timing_txt,
-                    P_GLINT,
-                    P_VOID.gamma_multiply(0.84),
+                    pal().bright,
+                    pal().void.gamma_multiply(0.84),
                     7.0,
                 );
 
@@ -545,7 +545,7 @@ impl TrueSightGuiApp {
                                     } else if !is_direct_upgrade && vresp.hovered() {
                                         P_GEM
                                     } else {
-                                        P_LINE
+                                        pal().line
                                     };
                                     paint_item_icon_with_fallback(
                                         ui.painter(),
@@ -557,9 +557,9 @@ impl TrueSightGuiApp {
                                     );
                                     if is_direct_upgrade && variant_w >= 18.0 {
                                         let (fg, bg) = if upgrade_ready {
-                                            (P_VOID, P_CYAN)
+                                            (pal().void, P_CYAN)
                                         } else {
-                                            (P_GLINT, P_VOID.gamma_multiply(0.84))
+                                            (pal().bright, pal().void.gamma_multiply(0.84))
                                         };
                                         paint_corner_pill(
                                             ui.painter(),
@@ -657,7 +657,7 @@ impl TrueSightGuiApp {
                             Align2::CENTER_CENTER,
                             "—",
                             FontId::proportional(9.5),
-                            P_MUTED,
+                            pal().muted,
                         );
                         return;
                     }
@@ -789,7 +789,7 @@ impl TrueSightGuiApp {
                                 r.min + vec2(1.0, 1.0),
                                 Align2::LEFT_TOP,
                                 "OK",
-                                P_VOID,
+                                pal().void,
                                 P_GEM,
                                 6.5,
                             );
@@ -800,8 +800,8 @@ impl TrueSightGuiApp {
                             r.max - vec2(1.0, 1.0),
                             Align2::RIGHT_BOTTOM,
                             &timing_txt,
-                            P_GLINT,
-                            P_VOID.gamma_multiply(0.84),
+                            pal().bright,
+                            pal().void.gamma_multiply(0.84),
                             7.0,
                         );
                         let reason = opt

@@ -720,9 +720,11 @@ impl super::TrueSightGuiApp {
         let overlay_ctx = self.overlay_ctx.clone();
         let mut panel_out = None;
         let mut full_output = overlay_ctx.run_ui(raw, |ui| {
-            if !self.overlay_ctx_style_configured {
+            let theme = self.session.effective_overlay_theme();
+            if self.overlay_ctx_style_configured != Some(theme) {
+                let _palette = super::skin::activate(theme);
                 Self::configure_visuals_for(ui.ctx());
-                self.overlay_ctx_style_configured = true;
+                self.overlay_ctx_style_configured = Some(theme);
             }
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE)

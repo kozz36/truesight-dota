@@ -1,4 +1,5 @@
-use super::theme::{P_GEM, P_GEM_DEEP, P_INDIGO_1, P_VOID, paint_hud_corner_ticks};
+use super::skin::pal;
+use super::theme::{P_GEM, P_GEM_DEEP, paint_hud_corner_ticks};
 use crate::session::AppSession;
 use eframe::egui::{
     self, Color32, ColorImage, CornerRadius, Mesh, Rect, Shape, Stroke, TextureFilter, TextureId,
@@ -247,7 +248,7 @@ pub(super) fn build_gemstone_card_background(
     let bl = rect.left_bottom();
 
     let mut shapes = Vec::with_capacity(11);
-    shapes.push(Shape::rect_filled(rect, corner_radius, P_INDIGO_1));
+    shapes.push(Shape::rect_filled(rect, corner_radius, pal().panel));
 
     // Smooth upper-left emerald inner radiance + lower-right obsidian depth vignette
     push_radial_glow_mesh(
@@ -345,7 +346,7 @@ pub(super) fn build_overlay_glass_background(
     shapes.push(Shape::rect_filled(
         rect,
         CornerRadius::same(6),
-        Color32::from_rgba_unmultiplied(P_VOID.r(), P_VOID.g(), P_VOID.b(), base_alpha),
+        Color32::from_rgba_unmultiplied(pal().void.r(), pal().void.g(), pal().void.b(), base_alpha),
     ));
 
     push_radial_glow_mesh(
@@ -440,18 +441,22 @@ pub(super) fn paint_empty_matrix_slot(
     label: Option<&str>,
     font_size: f32,
 ) {
-    painter.rect_filled(rect, CornerRadius::same(2), translucent(P_VOID, fill_alpha));
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(2),
+        translucent(pal().void, fill_alpha),
+    );
     painter.rect_stroke(
         rect,
         CornerRadius::same(2),
-        Stroke::new(1.0_f32, translucent(super::theme::P_LINE, border_alpha)),
+        Stroke::new(1.0_f32, translucent(pal().line, border_alpha)),
         egui::StrokeKind::Inside,
     );
     if let Some(txt) = label {
         let galley = painter.layout_no_wrap(
             txt.to_string(),
             egui::FontId::proportional(font_size),
-            super::theme::P_SILVER,
+            pal().text,
         );
         let max_sz = rect.shrink(1.0).size().max(egui::vec2(1.0, 1.0));
         let badge_sz = (galley.size() + egui::vec2(4.0, 2.0)).min(max_sz);
@@ -459,12 +464,12 @@ pub(super) fn paint_empty_matrix_slot(
         painter.rect_filled(
             badge_rect,
             CornerRadius::same(2),
-            translucent(P_VOID, OVERLAY_TEXT_SCRIM_ALPHA),
+            translucent(pal().void, OVERLAY_TEXT_SCRIM_ALPHA),
         );
         painter.galley(
             badge_rect.center() - galley.size() * 0.5,
             galley,
-            super::theme::P_SILVER,
+            pal().text,
         );
     }
 }
@@ -479,9 +484,9 @@ pub(super) const OVERLAY_DIRE_TEXT: Color32 = Color32::from_rgb(255, 132, 122);
 pub(super) fn overlay_text_scrim(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::NONE
         .fill(Color32::from_rgba_unmultiplied(
-            P_VOID.r(),
-            P_VOID.g(),
-            P_VOID.b(),
+            pal().void.r(),
+            pal().void.g(),
+            pal().void.b(),
             OVERLAY_TEXT_SCRIM_ALPHA,
         ))
         .corner_radius(CornerRadius::same(3))

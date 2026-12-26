@@ -35,6 +35,13 @@ pub(super) struct UiStrings {
     pub(super) reset_hover: &'static str,
     pub(super) options_window_title: &'static str,
     pub(super) language_label: &'static str,
+    pub(super) appearance_section: &'static str,
+    pub(super) theme_gem: &'static str,
+    pub(super) theme_sober: &'static str,
+    pub(super) ambient_effects_label: &'static str,
+    pub(super) ambient_effects_hover: &'static str,
+    pub(super) overlay_theme_label: &'static str,
+    pub(super) overlay_theme_same: &'static str,
     pub(super) live_capture_section: &'static str,
     pub(super) db_steam_section: &'static str,
     pub(super) sync_db_btn: &'static str,
@@ -177,6 +184,13 @@ static EN: UiStrings = UiStrings {
     reset_hover: "Reset draft",
     options_window_title: "OPTIONS · DEV & TELEMETRY",
     language_label: "LANGUAGE",
+    appearance_section: "APPEARANCE",
+    theme_gem: "Gem of True Sight",
+    theme_sober: "Sober",
+    ambient_effects_label: "Light effects on click",
+    ambient_effects_hover: "Paused while a match is being played.",
+    overlay_theme_label: "OVERLAY THEME",
+    overlay_theme_same: "Same as app",
     live_capture_section: "LIVE CAPTURE & GSI",
     db_steam_section: "DATABASE & STEAM LINK",
     sync_db_btn: "SYNC DB",
@@ -316,6 +330,13 @@ static ES: UiStrings = UiStrings {
     reset_hover: "Reiniciar draft",
     options_window_title: "OPCIONES · DEV Y TELEMETRÍA",
     language_label: "IDIOMA",
+    appearance_section: "APARIENCIA",
+    theme_gem: "Gem of True Sight",
+    theme_sober: "Sobrio",
+    ambient_effects_label: "Efectos de luz al hacer clic",
+    ambient_effects_hover: "Se pausan mientras se juega una partida.",
+    overlay_theme_label: "TEMA DEL OVERLAY",
+    overlay_theme_same: "Igual que la app",
     live_capture_section: "CAPTURA EN VIVO Y GSI",
     db_steam_section: "BASE DE DATOS Y STEAM",
     sync_db_btn: "SINCR. BD",
@@ -455,6 +476,13 @@ static RU: UiStrings = UiStrings {
     reset_hover: "Сбросить драфт",
     options_window_title: "ОПЦИИ · ТЕЛЕМЕТРИЯ",
     language_label: "ЯЗЫК",
+    appearance_section: "ОФОРМЛЕНИЕ",
+    theme_gem: "Gem of True Sight",
+    theme_sober: "Строгая",
+    ambient_effects_label: "Световые эффекты при клике",
+    ambient_effects_hover: "Отключаются во время матча.",
+    overlay_theme_label: "ТЕМА ОВЕРЛЕЯ",
+    overlay_theme_same: "Как в приложении",
     live_capture_section: "ЗАХВАТ И GSI",
     db_steam_section: "БАЗА И STEAM",
     sync_db_btn: "ОБНОВ. БД",
@@ -594,6 +622,13 @@ static PT_BR: UiStrings = UiStrings {
     reset_hover: "Reiniciar draft",
     options_window_title: "OPÇÕES · DEV E TELEMETRIA",
     language_label: "IDIOMA",
+    appearance_section: "APARÊNCIA",
+    theme_gem: "Gem of True Sight",
+    theme_sober: "Sóbrio",
+    ambient_effects_label: "Efeitos de luz ao clicar",
+    ambient_effects_hover: "Ficam pausados durante a partida.",
+    overlay_theme_label: "TEMA DO OVERLAY",
+    overlay_theme_same: "Igual ao app",
     live_capture_section: "CAPTURA AO VIVO E GSI",
     db_steam_section: "BANCO DE DADOS E STEAM",
     sync_db_btn: "SINCRONIZAR BD",
@@ -720,10 +755,13 @@ pub(super) fn render_language_selector(
                 RichText::new(lang.code())
                     .size(9.5)
                     .strong()
-                    .color(if is_on { P_VOID } else { P_MUTED }),
+                    .color(if is_on { pal().void } else { pal().muted }),
             )
-            .fill(if is_on { P_GEM } else { P_INDIGO_2 })
-            .stroke(Stroke::new(1.0_f32, if is_on { P_GEM } else { P_LINE }));
+            .fill(if is_on { pal().accent } else { pal().plate })
+            .stroke(Stroke::new(
+                1.0_f32,
+                if is_on { pal().accent } else { pal().line },
+            ));
             let resp = ui.add(btn).on_hover_text(hover);
             rects[idx] = resp.rect;
             if resp.clicked() && !is_on {

@@ -20,10 +20,16 @@ pub(super) fn normalized_inventory_signature(items: &[ItemId]) -> Vec<u16> {
 impl AppSession {
     /// Returns `true` when the bottom-left panel should display the post-draft item build bar.
     pub fn is_post_draft_build_view(&self) -> bool {
-        self.post_draft_view_override.unwrap_or(matches!(
+        self.post_draft_view_override
+            .unwrap_or_else(|| self.is_match_running())
+    }
+
+    /// `true` while the game is being played, regardless of the panel the user chose to see.
+    pub fn is_match_running(&self) -> bool {
+        matches!(
             self.last_rules_state.as_deref(),
             Some("DOTA_GAMERULES_STATE_PRE_GAME" | "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS")
-        ))
+        )
     }
 
     fn invalidate_inventory_on_identity_change(&mut self, new_hero_id: HeroId) {

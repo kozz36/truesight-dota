@@ -1,3 +1,4 @@
+use super::theme::{P_GEM, P_INDIGO_1, P_INDIGO_2, P_LINE, P_SILVER, P_VOID};
 use super::*;
 use crate::execute_command;
 use eframe::egui::pos2;

@@ -69,16 +69,16 @@ impl TrueSightGuiApp {
         clicked_variant: &mut Option<(ItemId, ItemId)>,
     ) {
         let fill_color = if step.owned {
-            Color32::from_rgba_unmultiplied(P_INDIGO_1.r(), P_INDIGO_1.g(), P_INDIGO_1.b(), 135)
+            Color32::from_rgba_unmultiplied(pal().panel.r(), pal().panel.g(), pal().panel.b(), 135)
         } else {
-            Color32::from_rgba_unmultiplied(P_INDIGO_2.r(), P_INDIGO_2.g(), P_INDIGO_2.b(), 180)
+            Color32::from_rgba_unmultiplied(pal().plate.r(), pal().plate.g(), pal().plate.b(), 180)
         };
         let card_border = if step.owned {
             P_GEM_DEEP
         } else if is_next {
             P_GEM
         } else {
-            Color32::from_rgba_unmultiplied(P_LINE.r(), P_LINE.g(), P_LINE.b(), 145)
+            Color32::from_rgba_unmultiplied(pal().line.r(), pal().line.g(), pal().line.b(), 145)
         };
         let icon_border = if step.owned {
             P_GEM_DEEP
@@ -107,7 +107,7 @@ impl TrueSightGuiApp {
                     ui.label(
                         RichText::new(format!("~{:.0}m", step.avg_time_mins))
                             .size(8.5)
-                            .color(P_MUTED),
+                            .color(pal().muted),
                     );
                     if step.owned {
                         paint_mini_badge_scaled(ui, "OK", P_GEM, P_GEM_DEEP, 8.0, 3);
@@ -118,7 +118,7 @@ impl TrueSightGuiApp {
                             ui,
                             &format!("{}/{}", step.owned_components, step.total_components),
                             P_CYAN,
-                            P_LINE,
+                            pal().line,
                             8.0,
                             3,
                         );
@@ -146,15 +146,20 @@ impl TrueSightGuiApp {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
                         ui.add(
-                            egui::Label::new(
-                                RichText::new(&*name)
-                                    .size(10.0)
-                                    .strong()
-                                    .color(if step.owned { P_MUTED } else { P_GLINT }),
-                            )
+                            egui::Label::new(RichText::new(&*name).size(10.0).strong().color(
+                                if step.owned {
+                                    pal().muted
+                                } else {
+                                    pal().bright
+                                },
+                            ))
                             .truncate(),
                         );
-                        ui.label(RichText::new(format!("{cost}g")).size(9.0).color(P_MUTED));
+                        ui.label(
+                            RichText::new(format!("{cost}g"))
+                                .size(9.0)
+                                .color(pal().muted),
+                        );
                     });
                 });
             });
@@ -190,9 +195,9 @@ impl TrueSightGuiApp {
                     let chip_stroke = if highlight {
                         Stroke::new(1.5_f32, P_CYAN)
                     } else {
-                        Stroke::new(1.0_f32, P_LINE)
+                        Stroke::new(1.0_f32, pal().line)
                     };
-                    let chip_text_col = if highlight { P_GLINT } else { P_SILVER };
+                    let chip_text_col = if highlight { pal().bright } else { pal().text };
                     let var_btn = egui::Button::opt_image_and_text(
                         var_img,
                         Some(
@@ -203,9 +208,9 @@ impl TrueSightGuiApp {
                         ),
                     )
                     .fill(Color32::from_rgba_unmultiplied(
-                        P_INDIGO_2.r(),
-                        P_INDIGO_2.g(),
-                        P_INDIGO_2.b(),
+                        pal().plate.r(),
+                        pal().plate.g(),
+                        pal().plate.b(),
                         165,
                     ))
                     .corner_radius(egui::CornerRadius::same(3))
@@ -272,7 +277,7 @@ impl TrueSightGuiApp {
                         let hdr_resp = ui.horizontal(|ui| {
                             ui.label(RichText::new(phase_title).size(9.5).strong().color(P_CYAN));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                ui.label(RichText::new(timing_summary).size(9.0).color(P_SILVER));
+                                ui.label(RichText::new(timing_summary).size(9.0).color(pal().text));
                             });
                         });
                         let rule_y = hdr_resp.response.rect.bottom() + 2.0;
@@ -286,7 +291,7 @@ impl TrueSightGuiApp {
                         ui.add_space(5.0);
 
                         if steps.is_empty() {
-                            ui.label(RichText::new("—").size(9.5).color(P_MUTED));
+                            ui.label(RichText::new("—").size(9.5).color(pal().muted));
                             return;
                         }
 
@@ -374,7 +379,7 @@ impl TrueSightGuiApp {
                             ui.label(
                                 RichText::new(tr.optional_items_empty)
                                     .size(9.5)
-                                    .color(P_MUTED),
+                                    .color(pal().muted),
                             );
                             return;
                         }
@@ -394,9 +399,9 @@ impl TrueSightGuiApp {
                                 let border = if opt.owned { P_GEM_DEEP } else { P_NEUTRAL };
                                 let chip_resp = egui::Frame::NONE
                                     .fill(Color32::from_rgba_unmultiplied(
-                                        P_INDIGO_2.r(),
-                                        P_INDIGO_2.g(),
-                                        P_INDIGO_2.b(),
+                                        pal().plate.r(),
+                                        pal().plate.g(),
+                                        pal().plate.b(),
                                         175,
                                     ))
                                     .stroke(Stroke::new(1.0_f32, border))
@@ -422,9 +427,9 @@ impl TrueSightGuiApp {
                                                             .size(9.5)
                                                             .strong()
                                                             .color(if opt.owned {
-                                                                P_MUTED
+                                                                pal().muted
                                                             } else {
-                                                                P_GLINT
+                                                                pal().bright
                                                             }),
                                                     );
                                                     if opt.owned {
@@ -443,7 +448,7 @@ impl TrueSightGuiApp {
                                                     format!("{reason} · ~{:.0}m", opt.avg_time_mins)
                                                 };
                                                 ui.label(RichText::new(sub).size(8.5).color(
-                                                    if opt.owned { P_MUTED } else { P_NEUTRAL },
+                                                    if opt.owned { pal().muted } else { P_NEUTRAL },
                                                 ));
                                             });
                                         });
@@ -509,7 +514,7 @@ impl TrueSightGuiApp {
                         RichText::new(hero_header)
                             .size(11.0)
                             .strong()
-                            .color(P_GLINT),
+                            .color(pal().bright),
                     )
                     .truncate(),
                 );
@@ -543,10 +548,10 @@ impl TrueSightGuiApp {
                         RichText::new(tr.picks_view_btn)
                             .size(10.0)
                             .strong()
-                            .color(P_GLINT),
+                            .color(pal().bright),
                     )
-                    .fill(P_INDIGO_2)
-                    .stroke(Stroke::new(1.0_f32, P_LINE));
+                    .fill(pal().plate)
+                    .stroke(Stroke::new(1.0_f32, pal().line));
                     if ui
                         .add(toggle_btn)
                         .on_hover_text(tr.picks_view_hover)
@@ -563,14 +568,14 @@ impl TrueSightGuiApp {
                             .is_some_and(|(active_id, _)| picked_hero == Some(active_id));
                         let role_lbl = format!("P{}", idx + 1);
                         let txt_col = if picked_hero.is_none() {
-                            P_MUTED
+                            pal().muted
                         } else if is_on {
-                            P_VOID
+                            pal().void
                         } else {
-                            P_SILVER
+                            pal().text
                         };
-                        let fill_col = if is_on { P_GEM } else { P_INDIGO_2 };
-                        let border_col = if is_on { P_GEM } else { P_LINE };
+                        let fill_col = if is_on { pal().accent } else { pal().plate };
+                        let border_col = if is_on { pal().accent } else { pal().line };
                         let btn = egui::Button::new(
                             RichText::new(&role_lbl).size(9.5).strong().color(txt_col),
                         )
@@ -606,7 +611,7 @@ impl TrueSightGuiApp {
                     ui.label(
                         RichText::new(tr.item_build_empty_hint)
                             .size(11.0)
-                            .color(P_MUTED),
+                            .color(pal().muted),
                     );
                 });
                 return;
@@ -626,7 +631,7 @@ impl TrueSightGuiApp {
                                 RichText::new(tr.starting_items_label)
                                     .size(10.0)
                                     .strong()
-                                    .color(P_MUTED),
+                                    .color(pal().muted),
                             );
                             for &item_id in &build.starting_items {
                                 let (name, cost) = self
@@ -640,17 +645,17 @@ impl TrueSightGuiApp {
                                 let tex = self.textures.items.get(&item_id);
                                 egui::Frame::NONE
                                     .fill(Color32::from_rgba_unmultiplied(
-                                        P_INDIGO_2.r(),
-                                        P_INDIGO_2.g(),
-                                        P_INDIGO_2.b(),
+                                        pal().plate.r(),
+                                        pal().plate.g(),
+                                        pal().plate.b(),
                                         165,
                                     ))
                                     .stroke(Stroke::new(
                                         1.0_f32,
                                         Color32::from_rgba_unmultiplied(
-                                            P_LINE.r(),
-                                            P_LINE.g(),
-                                            P_LINE.b(),
+                                            pal().line.r(),
+                                            pal().line.g(),
+                                            pal().line.b(),
                                             135,
                                         ),
                                     ))
@@ -670,7 +675,7 @@ impl TrueSightGuiApp {
                                             ui.label(
                                                 RichText::new(format!("{name} · {cost}g"))
                                                     .size(9.5)
-                                                    .color(P_SILVER),
+                                                    .color(pal().text),
                                             );
                                         });
                                     });
@@ -763,9 +768,9 @@ impl TrueSightGuiApp {
                         let div_stroke = Stroke::new(
                             1.0_f32,
                             Color32::from_rgba_unmultiplied(
-                                P_LINE.r(),
-                                P_LINE.g(),
-                                P_LINE.b(),
+                                pal().line.r(),
+                                pal().line.g(),
+                                pal().line.b(),
                                 120,
                             ),
                         );
