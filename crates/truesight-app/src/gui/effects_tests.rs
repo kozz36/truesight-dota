@@ -1,6 +1,8 @@
 use super::TrueSightGuiApp;
 use super::appearance_tests::{app, click, enter, frame};
-use super::effects::{ambient, effects_active};
+use super::effects::lens::Lens;
+use super::effects::{ambient, effects_active, paint_jewel_light};
+use super::skin::activate;
 use crate::session::UiTheme;
 use eframe::egui::{self, RawInput, Rect, Shape, pos2, vec2};
 
@@ -129,4 +131,65 @@ fn click_light_finishes_even_when_the_window_loses_focus() {
     }
     assert!(peak > 0.9, "{peak}");
     assert_eq!(ambient(&ctx).expect("state").energy(), 0.0);
+}
+
+#[test]
+fn repeated_clicks_do_not_restart_the_flare_until_it_has_rested() {
+    let (mut app, ctx) = (app(), egui::Context::default());
+    let at = pos2(700.0, 880.0);
+    let energy = |ctx: &egui::Context| ambient(ctx).expect("state").energy();
+    click(&mut app, &ctx, 0.5, at);
+    run(&mut app, &ctx, 0.54, 0.94);
+    assert!(energy(&ctx) > 0.8);
+    run(&mut app, &ctx, 0.94, 1.45);
+    // Someone working in the app clicks about once a second.
+    for i in 1..10 {
+        let time = 0.5 + f64::from(i);
+        click(&mut app, &ctx, time, at);
+        run(&mut app, &ctx, time + 0.05, time + 0.95);
+        if i >= 5 {
+            assert_eq!(energy(&ctx), 0.0, "click {i} s after the flare");
+        }
+    }
+    // Ignored clicks do not push the next flare further away.
+    click(&mut app, &ctx, 10.6, at);
+    run(&mut app, &ctx, 10.65, 11.05);
+    assert!(energy(&ctx) > 0.8);
+}
+
+#[test]
+fn only_gem_octarine_and_aghanim_jewels_shine() {
+    for theme in UiTheme::ALL {
+        let (mut app, ctx) = (app(), egui::Context::default());
+        app.session.ui_theme = theme;
+        run(&mut app, &ctx, 0.0, 0.2);
+        let mut out = ctx.run_ui(RawInput::default(), |ui| {
+            let _theme = activate(theme);
+            paint_jewel_light(ui, Rect::from_min_size(pos2(50.0, 50.0), vec2(92.0, 38.0)));
+        });
+        out.textures_delta.clear();
+        let shapes: Vec<Shape> = out.shapes.into_iter().map(|s| s.shape).collect();
+        let expected = matches!(theme, UiTheme::Gem | UiTheme::Octarine | UiTheme::Aghanim);
+        assert_eq!(light(&shapes) > 0.0, expected, "{theme:?}");
+    }
+}
+
+#[test]
+fn cards_of_the_lens_theme_magnify_what_passes_behind_them() {
+    let rect = Rect::from_min_size(pos2(40.0, 60.0), vec2(480.0, 300.0));
+    let width_at = |lens: Lens, x: f32| {
+        let y = rect.center().y;
+        (lens.bend(pos2(x + 2.0, y)).x - lens.bend(pos2(x - 2.0, y)).x) / 4.0
+    };
+    let (rest, clicked) = (Lens::new(rect, 0.0), Lens::new(rect, 1.0));
+    let (middle, edge) = (rect.center().x, rect.left() + 6.0);
+    assert!(width_at(rest, middle) > 1.8, "enlarged in the middle");
+    assert!(width_at(rest, edge) < 0.5, "squeezed at the rim");
+    assert!(width_at(clicked, middle) > width_at(rest, middle) * 1.25);
+    // The image is continuous with the scene outside the card.
+    for p in [rect.min, rect.max, pos2(10.0, 20.0)] {
+        assert!(rest.bend(p).distance(p) < 0.01, "{p:?}");
+    }
+    let pointer = pos2(170.0, 300.0);
+    assert!(clicked.bend(clicked.unbend(pointer)).distance(pointer) < 0.1);
 }

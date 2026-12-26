@@ -4,6 +4,8 @@
 //! Everything is additive geometry painted between a card's surface and its text, so it needs no custom
 //! shader. Soft light is evaluated on a coarse grid of vertices and interpolated by the renderer.
 
+pub(super) mod lens;
+
 use super::skin::{self, pal};
 use crate::session::{AppSession, UiTheme};
 use eframe::egui::{self, Color32, Id, Mesh, Pos2, Rect, Shape, Vec2, pos2, vec2};
@@ -17,6 +19,8 @@ const AMBIENT_FRAME: Duration = Duration::from_millis(50);
 /// Seconds a click takes to flare up and to fade.
 const FLARE_SECS: f32 = 0.25;
 const FADE_SECS: f32 = 4.2;
+/// Least time between two flares, so that working in the app does not keep setting it off.
+const CLICK_REST_SECS: f64 = 10.0;
 /// Seconds the wave takes to cross the window.
 const WAVE_SECS: f32 = 1.6;
 /// Half the gap between cards: each card also lights its side of the gap.
@@ -31,27 +35,29 @@ pub(super) struct Ambient {
     /// Animation clock in seconds. Stops while the window is in the background.
     clock: f32,
     last_time: f64,
-    /// Clock value of the last click and the energy left from earlier ones at that moment.
-    fired: Option<(f32, f32)>,
+    /// Clock value of the click whose light is running.
+    fired: Option<f32>,
+    /// Time from which a click may start the next flare.
+    ready_at: f64,
     /// Smoothed pointer, followed by one of the lens orbs.
     pointer: Pos2,
 }
 
 impl Ambient {
-    fn since_click(&self) -> Option<(f32, f32)> {
-        self.fired.map(|(at, carry)| (self.clock - at, carry))
+    fn since_click(&self) -> Option<f32> {
+        self.fired.map(|at| self.clock - at)
     }
 
     /// Whether the light of a click is still running.
     fn flaring(&self) -> bool {
         self.since_click()
-            .is_some_and(|(e, _)| (0.0..=FLARE_SECS + FADE_SECS).contains(&e))
+            .is_some_and(|e| (0.0..=FLARE_SECS + FADE_SECS).contains(&e))
     }
 
     fn raw_energy(&self) -> f32 {
         match self.since_click() {
-            Some((e, carry)) if e < FLARE_SECS => carry.max(e / FLARE_SECS),
-            Some((e, _)) => (1.0 - (e - FLARE_SECS) / FADE_SECS).max(0.0),
+            Some(e) if e < FLARE_SECS => e / FLARE_SECS,
+            Some(e) => (1.0 - (e - FLARE_SECS) / FADE_SECS).max(0.0),
             None => 0.0,
         }
     }
@@ -65,7 +71,7 @@ impl Ambient {
     /// Strength of the wave leaving the jewel: 1 when it starts, 0 once it is gone.
     pub(super) fn wave(&self) -> f32 {
         self.since_click()
-            .map_or(0.0, |(e, _)| (1.0 - e / WAVE_SECS).max(0.0))
+            .map_or(0.0, |e| (1.0 - e / WAVE_SECS).max(0.0))
     }
 }
 
@@ -90,10 +96,12 @@ pub(super) fn begin_frame(ctx: &egui::Context, session: &AppSession) {
         clock: 0.0,
         last_time: now,
         fired: None,
+        ready_at: 0.0,
         pointer: ctx.content_rect().center(),
     });
+    let clicked = pressed && now >= state.ready_at;
     let flaring = state.flaring();
-    if focused || flaring || pressed {
+    if focused || flaring || clicked {
         let step = (now - state.last_time).clamp(0.0, 0.1) as f32;
         state.clock = (state.clock + step) % 3600.0;
         let screen = ctx.content_rect();
@@ -105,15 +113,16 @@ pub(super) fn begin_frame(ctx: &egui::Context, session: &AppSession) {
         let follow = 1.0 - (-4.0 * step).exp();
         state.pointer += (pointer.unwrap_or(wander) - state.pointer) * follow;
         // A window in the background keeps its last light without asking for frames.
-        if flaring || pressed {
+        if flaring || clicked {
             ctx.request_repaint();
         } else {
             ctx.request_repaint_after(AMBIENT_FRAME);
         }
     }
     state.last_time = now;
-    if pressed {
-        state.fired = Some((state.clock, state.raw_energy()));
+    if clicked {
+        state.fired = Some(state.clock);
+        state.ready_at = now + CLICK_REST_SECS;
     } else if !state.flaring() {
         state.fired = None;
     }
@@ -128,7 +137,7 @@ pub(super) fn ambient(ctx: &egui::Context) -> Option<Ambient> {
 // Noise and colour helpers
 // ---------------------------------------------------------------------------------------------
 
-fn hash(x: f32, y: f32) -> f32 {
+pub(super) fn hash(x: f32, y: f32) -> f32 {
     let (mut x, mut y) = ((x * 123.34).rem_euclid(1.0), (y * 456.21).rem_euclid(1.0));
     let d = x * (x + 45.32) + y * (y + 45.32);
     x += d;
@@ -168,7 +177,7 @@ fn shine(light: &mut Light, colour: Light, amount: f32) {
     }
 }
 
-fn additive(light: Light, amount: f32) -> Color32 {
+pub(super) fn additive(light: Light, amount: f32) -> Color32 {
     let level = |v: f32| (v * amount * 255.0).round().clamp(0.0, 255.0) as u8;
     Color32::from_rgb_additive(level(light[0]), level(light[1]), level(light[2]))
 }
@@ -216,6 +225,13 @@ impl CardLight {
         }
         let radius = (1.0 - self.wave) * self.reach;
         (-((from_jewel - radius) / width).powi(2)).exp() * self.wave
+    }
+
+    /// Ring closing in on the jewel, brightest when it arrives.
+    fn drain(&self, from_jewel: f32, width: f32) -> f32 {
+        let radius = self.wave * self.reach;
+        let level = (self.wave * 8.0).min(1.0) * (1.0 - 0.6 * self.wave);
+        (-((from_jewel - radius) / width).powi(2)).exp() * level
     }
 
     fn at(&self, p: Pos2) -> Light {
@@ -272,7 +288,7 @@ impl CardLight {
                     let blush = beat * (0.10 + 0.16 * k) * readable;
                     shine(&mut out, [0.60, 0.05, 0.12], blush);
                 }
-                let ring = self.ring(from.length(), 30.0);
+                let ring = self.drain(from.length(), 30.0);
                 shine(
                     &mut out,
                     [1.0, 0.10, 0.16],
@@ -536,14 +552,18 @@ fn motes_of(theme: UiTheme) -> Vec<Motes> {
 // ---------------------------------------------------------------------------------------------
 
 /// Radial light: `stops` are `(radius fraction, brightness)` from the centre outwards.
-fn disc(
+pub(super) fn disc(
     mesh: &mut Mesh,
     centre: Pos2,
     radius: f32,
     stops: &[(f32, f32)],
     colour: impl Fn(f32) -> Color32,
 ) {
-    let segments = if radius < 6.0 { 8 } else { 32 };
+    let segments = match radius {
+        r if r < 6.0 => 8,
+        r if r < 90.0 => 32,
+        _ => 72,
+    };
     let base = mesh.vertices.len() as u32;
     for (at, level) in stops {
         for s in 0..segments {
@@ -588,51 +608,6 @@ fn star(mesh: &mut Mesh, centre: Pos2, size: f32, turn: f32, colour: Light, amou
     disc(mesh, centre, core, &falloff, |a| {
         additive(colour, a * amount * 0.8)
     });
-}
-
-/// Glass orb of the lens theme: dark body, iridescent rim, two highlights and a halo.
-fn orb(mesh: &mut Mesh, centre: Pos2, radius: f32, t: f32, k: f32, amount: f32) {
-    let rim = |phase: f32| {
-        let wave = |shift: f32| 0.5 + 0.5 * (TAU * (phase + shift) + t * 0.6).cos();
-        [
-            0.55 * 0.25 + 0.45 * wave(0.0),
-            0.55 * 0.75 + 0.45 * wave(0.33),
-            0.55 + 0.45 * wave(0.62),
-        ]
-    };
-    let body = [(0.0, 1.0), (1.0, 1.0)];
-    disc(mesh, centre, radius, &body, |a| {
-        additive([0.02, 0.12, 0.22], a * amount)
-    });
-    let edge = [
-        (0.5, 0.03),
-        (0.7, 0.17),
-        (0.85, 0.44),
-        (0.95, 0.77),
-        (1.0, 0.95),
-        (1.03, 0.0),
-    ];
-    disc(mesh, centre, radius, &edge, |a| {
-        additive(rim(a * 0.4), a * amount * 0.8)
-    });
-    let halo = 0.20 + 0.25 * k;
-    let glow = [
-        (1.0, 1.0),
-        (1.2, 0.53),
-        (1.5, 0.20),
-        (2.0, 0.04),
-        (2.4, 0.0),
-    ];
-    disc(mesh, centre, radius, &glow, |a| {
-        additive([0.12, 0.60, 1.0], a * halo * amount)
-    });
-    let spot = [(0.0, 1.0), (0.4, 0.7), (1.0, 0.0)];
-    for (dx, dy, size, level) in [(-0.40, -0.46, 0.16, 0.9), (0.42, 0.50, 0.10, 0.45)] {
-        let at = centre + vec2(dx, dy) * radius;
-        disc(mesh, at, radius * size, &spot, |a| {
-            additive([0.9, 0.98, 1.0], a * level * amount)
-        });
-    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -687,32 +662,7 @@ pub(super) fn card_light(ctx: &egui::Context, rect: Rect) -> Option<Shape> {
             }
         }
         UiTheme::Aether => {
-            let t = light.t;
-            for i in 0..4 {
-                let f = i as f32;
-                let (at, radius) = if i == 0 {
-                    (state.pointer, 46.0)
-                } else {
-                    let path = vec2(
-                        (t * (0.050 + 0.017 * f) + f * 2.1).sin() * 0.47 * screen.width(),
-                        (t * (0.041 + 0.013 * f) + f * 4.3).sin() * 0.43 * screen.height(),
-                    );
-                    (screen.center() + path, 26.0 + 7.0 * f)
-                };
-                // Each card is a lens that enlarges what drifts behind it.
-                const ZOOM: f32 = 1.5;
-                let centre = rect.center() + (at - rect.center()) * ZOOM;
-                if rect.expand(radius * ZOOM * 2.4).contains(centre) {
-                    orb(
-                        &mut details,
-                        centre,
-                        radius * ZOOM,
-                        t,
-                        light.k,
-                        0.30 + 0.25 * light.k,
-                    );
-                }
-            }
+            details = lens::seen_through(&light, screen, state.pointer);
         }
         UiTheme::Octarine => light.rim_glints(&mut details),
         _ => {}
@@ -772,7 +722,8 @@ pub(super) fn card_light_area(rect: Rect) -> Rect {
     rect.expand(GAP)
 }
 
-/// Marks the main jewel as the source of the light and makes it shine. Paint it right after the jewel.
+/// Marks the main jewel as the source of the light and, on the items whose stone shines by itself, makes it
+/// shine. Paint it right after the jewel.
 pub(super) fn paint_jewel_light(ui: &egui::Ui, jewel: Rect) {
     let ctx = ui.ctx();
     let Some(state) = ambient(ctx) else {
@@ -783,12 +734,9 @@ pub(super) fn paint_jewel_light(ui: &egui::Ui, jewel: Rect) {
     let pulse = 0.5 + 0.5 * (t * 0.9).sin();
     let (colour, size, amount) = match pal().theme {
         UiTheme::Gem => ([0.82, 1.0, 0.88], 30.0 + 56.0 * k, 0.62 + 0.38 * k),
-        UiTheme::Bloodstone => ([1.0, 0.55, 0.55], 18.0 + 44.0 * k, 0.30 + 0.55 * k),
         UiTheme::Octarine => ([1.0, 0.70, 0.96], 18.0 + 44.0 * k, 0.32 + 0.55 * k),
         UiTheme::Aghanim => ([0.70, 0.84, 1.0], 20.0 + 48.0 * k, 0.32 + 0.55 * k),
-        UiTheme::Ethereal => ([0.80, 1.0, 0.60], 16.0 + 40.0 * k, 0.26 + 0.50 * k),
-        UiTheme::Aether => ([0.70, 0.93, 1.0], 18.0 + 44.0 * k, 0.30 + 0.55 * k),
-        UiTheme::Sober => return,
+        UiTheme::Bloodstone | UiTheme::Ethereal | UiTheme::Aether | UiTheme::Sober => return,
     };
     let mut mesh = Mesh::default();
     let at = jewel.center() + vec2(jewel.height() * 0.14, -jewel.height() * 0.06);
