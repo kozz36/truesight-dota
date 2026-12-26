@@ -5,17 +5,22 @@
 //! shader. Soft light is evaluated on a coarse grid of vertices and interpolated by the renderer.
 
 pub(super) mod lens;
+pub(super) mod spectre;
 
 use super::skin::{self, pal};
 use crate::session::{AppSession, UiTheme};
 use eframe::egui::{self, Color32, Id, Mesh, Pos2, Rect, Shape, Vec2, pos2, vec2};
+use spectre::Spectre;
 use std::f32::consts::TAU;
 use std::time::Duration;
 
 const STATE_KEY: &str = "truesight_ambient_light";
 const JEWEL_KEY: &str = "truesight_ambient_jewel";
+const CACHE_KEY: &str = "truesight_ambient_cache";
 /// Frame interval while only the ambient light moves.
 const AMBIENT_FRAME: Duration = Duration::from_millis(50);
+/// Least time between two steps while a click flares.
+const FLARE_FRAME: Duration = Duration::from_nanos(16_666_667);
 /// Seconds a click takes to flare up and to fade.
 const FLARE_SECS: f32 = 0.25;
 const FADE_SECS: f32 = 4.2;
@@ -37,8 +42,10 @@ pub(super) struct Ambient {
     fired: Option<f32>,
     /// Time of the last flare. The next one has to wait `AppSession::click_rest_secs`.
     last_flare: Option<f64>,
-    /// Smoothed pointer, followed by one of the bubbles of the lens theme.
-    pointer: Pos2,
+    /// Counts the steps of the light. Frames between two steps, such as those of a moving pointer, paint
+    /// the same light again.
+    step: u64,
+    bubbles: lens::Bubbles,
 }
 
 impl Ambient {
@@ -50,6 +57,19 @@ impl Ambient {
     fn flaring(&self) -> bool {
         self.since_click()
             .is_some_and(|e| (0.0..=FLARE_SECS + FADE_SECS).contains(&e))
+    }
+
+    fn advance(&mut self, step: f32, screen: Rect, jewel: Pos2, theme: UiTheme) {
+        let before = self.since_click();
+        self.clock = (self.clock + step) % 3600.0;
+        self.step += 1;
+        if theme == UiTheme::Aether {
+            let front = before.filter(|e| *e < WAVE_SECS).map(|e| {
+                let speed = reach(screen, jewel) / WAVE_SECS;
+                (e * speed, (e + step) * speed)
+            });
+            self.bubbles.advance(step, self.clock, screen, jewel, front);
+        }
     }
 
     fn raw_energy(&self) -> f32 {
@@ -64,6 +84,13 @@ impl Ambient {
     pub(super) fn energy(&self) -> f32 {
         let k = self.raw_energy();
         k * k * (3.0 - 2.0 * k)
+    }
+
+    /// Energy that lights up the cards and what is behind them. The ghost of the Ethereal Blade is the light
+    /// of its click, so there the rest stays dim for it to stand out.
+    fn glow(&self, theme: UiTheme) -> f32 {
+        let share = if theme == UiTheme::Ethereal { 0.2 } else { 1.0 };
+        self.energy() * share
     }
 
     /// Strength of the wave leaving the jewel: 1 when it starts, 0 once it is gone.
@@ -86,39 +113,45 @@ pub(super) fn begin_frame(ctx: &egui::Context, session: &AppSession) {
         ctx.data_mut(|d| d.remove::<Ambient>(id));
         return;
     }
-    let (now, focused, pressed, pointer) = ctx.input(|i| {
-        let pointer = i.pointer.latest_pos();
-        (i.time, i.focused, i.pointer.primary_pressed(), pointer)
-    });
+    let (now, focused, pressed) = ctx.input(|i| (i.time, i.focused, i.pointer.primary_pressed()));
+    let screen = ctx.content_rect();
     let mut state = ctx.data(|d| d.get_temp::<Ambient>(id)).unwrap_or(Ambient {
         clock: 0.0,
         last_time: now,
         fired: None,
         last_flare: None,
-        pointer: ctx.content_rect().center(),
+        step: 0,
+        bubbles: lens::Bubbles::new(screen),
     });
     let rest = f64::from(session.click_rest_secs);
     let clicked = pressed && state.last_flare.is_none_or(|at| now >= at + rest);
     let flaring = state.flaring();
     if focused || flaring || clicked {
-        let step = (now - state.last_time).clamp(0.0, 0.1) as f32;
-        state.clock = (state.clock + step) % 3600.0;
-        let screen = ctx.content_rect();
-        let wander = screen.center()
-            + vec2(
-                screen.width() * 0.27 * (state.clock * 0.21).sin(),
-                screen.height() * 0.09 * (state.clock * 0.34).sin(),
-            );
-        let follow = 1.0 - (-4.0 * step).exp();
-        state.pointer += (pointer.unwrap_or(wander) - state.pointer) * follow;
         // A window in the background keeps its last light without asking for frames.
+        let interval = if flaring || clicked {
+            FLARE_FRAME
+        } else {
+            AMBIENT_FRAME
+        };
+        let elapsed = now - state.last_time;
+        let mut wait = interval.as_secs_f64();
+        // Frames never come at exact times, so a step may come a little early.
+        if clicked || state.step == 0 || elapsed >= 0.9 * wait {
+            let step = elapsed.clamp(0.0, 0.1) as f32;
+            state.advance(step, screen, jewel(ctx), session.ui_theme);
+            state.last_time = now;
+        } else {
+            wait -= elapsed;
+        }
         if flaring || clicked {
+            // The display sets the pace: waiting for the exact moment would miss some of its frames.
             ctx.request_repaint();
         } else {
-            ctx.request_repaint_after(AMBIENT_FRAME);
+            ctx.request_repaint_after(Duration::from_secs_f64(wait.max(0.0)));
         }
+    } else {
+        state.last_time = now;
     }
-    state.last_time = now;
     if clicked {
         state.fired = Some(state.clock);
         state.last_flare = Some(now);
@@ -130,6 +163,62 @@ pub(super) fn begin_frame(ctx: &egui::Context, session: &AppSession) {
 
 pub(super) fn ambient(ctx: &egui::Context) -> Option<Ambient> {
     ctx.data(|d| d.get_temp::<Ambient>(Id::unique(STATE_KEY)))
+}
+
+/// Main jewel, where the light comes from.
+fn jewel(ctx: &egui::Context) -> Pos2 {
+    ctx.data(|d| d.get_temp::<Pos2>(Id::unique(JEWEL_KEY)))
+        .unwrap_or(ctx.content_rect().center_top())
+}
+
+/// Distance from the jewel to the furthest corner of the window.
+fn reach(screen: Rect, jewel: Pos2) -> f32 {
+    let corners = [
+        screen.left_top(),
+        screen.right_top(),
+        screen.left_bottom(),
+        screen.right_bottom(),
+    ];
+    corners
+        .iter()
+        .map(|c| c.distance(jewel))
+        .fold(0.0, f32::max)
+}
+
+/// Light already built in this step.
+#[derive(Clone, Default)]
+struct Cache {
+    /// Everything besides the area that the light depends on.
+    stamp: Option<(u64, UiTheme, Rect, Pos2)>,
+    built: Vec<(Rect, Shape)>,
+}
+
+/// Light over `area`: the one built earlier in this step, or a new one.
+fn cached(
+    ctx: &egui::Context,
+    state: &Ambient,
+    area: Rect,
+    build: impl FnOnce() -> Shape,
+) -> Shape {
+    let id = Id::unique(CACHE_KEY);
+    let stamp = Some((state.step, pal().theme, ctx.content_rect(), jewel(ctx)));
+    let known = ctx.data_mut(|d| {
+        let cache = d.get_temp_mut_or_default::<Cache>(id);
+        if cache.stamp != stamp {
+            cache.stamp = stamp;
+            cache.built.clear();
+        }
+        let found = cache.built.iter().find(|(rect, _)| *rect == area);
+        found.map(|(_, shape)| shape.clone())
+    });
+    known.unwrap_or_else(|| {
+        let shape = build();
+        ctx.data_mut(|d| {
+            let cache = d.get_temp_mut_or_default::<Cache>(id);
+            cache.built.push((area, shape.clone()));
+        });
+        shape
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -323,12 +412,6 @@ impl CardLight {
                     let amount = smoothstep(0.38, 0.78, steam) * readable * energy * 0.85;
                     shine(&mut out, [0.28, 0.85, 0.16], amount);
                 }
-                let ring = self.ring(from.length(), 30.0);
-                shine(
-                    &mut out,
-                    [0.35, 0.95, 0.25],
-                    ring * 0.40 * (0.4 + 0.6 * readable),
-                );
             }
             UiTheme::Aether => {
                 let ring = self.ring(from.length(), 30.0);
@@ -448,30 +531,18 @@ impl CardLight {
 
     /// Glints running along the metal rim.
     fn rim_glints(&self, mesh: &mut Mesh) {
-        let rim = self.rect.expand(1.0);
-        let length = 2.0 * (rim.width() + rim.height());
+        let rim = spectre::Rim(self.rect.expand(1.0));
+        let length = rim.length();
         let count = (length / 74.0) as u32;
         for i in 0..count {
-            let seed = i as f32 + rim.left() * 0.013 + rim.top() * 0.007;
-            let mut along = (i as f32 + hash(seed, 1.7)) * length / count as f32;
+            let seed = i as f32 + rim.0.left() * 0.013 + rim.0.top() * 0.007;
+            let along = (i as f32 + hash(seed, 1.7)) * length / count as f32;
             let twinkle = 0.5 + 0.5 * (self.t * 1.1 + hash(seed, 4.1) * 44.0).sin();
             let twinkle = twinkle.powi(18);
             if twinkle < 0.02 {
                 continue;
             }
-            let (w, h) = (rim.width(), rim.height());
-            let p = if along < w {
-                pos2(rim.left() + along, rim.top())
-            } else if along < w + h {
-                along -= w;
-                pos2(rim.right(), rim.top() + along)
-            } else if along < 2.0 * w + h {
-                along -= w + h;
-                pos2(rim.right() - along, rim.bottom())
-            } else {
-                along -= 2.0 * w + h;
-                pos2(rim.left(), rim.bottom() - along)
-            };
+            let p = rim.point(along);
             let size = 13.0 + 11.0 * self.k;
             star(mesh, p, size, 0.0, [1.0, 0.86, 0.62], twinkle);
         }
@@ -617,28 +688,22 @@ fn star(mesh: &mut Mesh, centre: Pos2, size: f32, turn: f32, colour: Light, amou
 /// content, clipped to [`card_light_area`]. `None` while effects are off.
 pub(super) fn card_light(ctx: &egui::Context, rect: Rect) -> Option<Shape> {
     let state = ambient(ctx)?;
-    let theme = pal().theme;
     skin::skin(ctx)?;
-    let screen = ctx.content_rect();
-    let jewel = ctx
-        .data(|d| d.get_temp::<Pos2>(Id::unique(JEWEL_KEY)))
-        .unwrap_or(screen.center_top());
-    let corners = [
-        screen.left_top(),
-        screen.right_top(),
-        screen.left_bottom(),
-        screen.right_bottom(),
-    ];
+    Some(cached(ctx, &state, rect, || {
+        build_card_light(ctx, &state, rect)
+    }))
+}
+
+fn build_card_light(ctx: &egui::Context, state: &Ambient, rect: Rect) -> Shape {
+    let theme = pal().theme;
+    let (screen, jewel) = (ctx.content_rect(), jewel(ctx));
     let light = CardLight {
         theme,
         rect,
         jewel,
-        reach: corners
-            .map(|c| c.distance(jewel))
-            .into_iter()
-            .fold(0.0, f32::max),
+        reach: reach(screen, jewel),
         t: state.clock,
-        k: state.energy(),
+        k: state.glow(theme),
         wave: state.wave(),
     };
     let mut shapes = Vec::new();
@@ -659,9 +724,12 @@ pub(super) fn card_light(ctx: &egui::Context, rect: Rect) -> Option<Shape> {
                 let tint = additive(colour, amount * level);
                 shapes.extend(skin::card_ghost(ctx, rect, offset, tint));
             }
+            if let Some(since) = state.since_click() {
+                details = Spectre::new(screen, jewel, since).around(rect);
+            }
         }
         UiTheme::Aether => {
-            details = lens::seen_through(&light, screen, state.pointer);
+            details = state.bubbles.seen_through(&light);
         }
         UiTheme::Octarine => light.rim_glints(&mut details),
         _ => {}
@@ -673,7 +741,7 @@ pub(super) fn card_light(ctx: &egui::Context, rect: Rect) -> Option<Shape> {
     if !details.is_empty() {
         shapes.push(Shape::mesh(details));
     }
-    Some(Shape::Vec(shapes))
+    Shape::Vec(shapes)
 }
 
 /// Pool of light behind the cards, seen through the gaps between their frames and around them. Paint it
@@ -683,6 +751,12 @@ pub(super) fn paint_pool(ui: &egui::Ui) {
     let (Some(state), Some(_)) = (ambient(ctx), skin::skin(ctx)) else {
         return;
     };
+    let area = ctx.content_rect();
+    let pool = cached(ctx, &state, area, || build_pool(&state, area));
+    ui.painter().with_clip_rect(area).add(pool);
+}
+
+fn build_pool(state: &Ambient, area: Rect) -> Shape {
     let colour = match pal().theme {
         UiTheme::Gem => [0.38, 0.16, 0.95],
         UiTheme::Bloodstone => [0.80, 0.05, 0.10],
@@ -690,10 +764,9 @@ pub(super) fn paint_pool(ui: &egui::Ui) {
         UiTheme::Aghanim => [0.08, 0.28, 0.95],
         UiTheme::Ethereal => [0.26, 0.80, 0.16],
         UiTheme::Aether => [0.05, 0.50, 0.85],
-        UiTheme::Sober => return,
+        UiTheme::Sober => return Shape::Noop,
     };
-    let (t, k) = (state.clock, state.energy());
-    let area = ctx.content_rect();
+    let (t, k) = (state.clock, state.glow(pal().theme));
     let cols = (area.width() / 32.0).ceil().clamp(1.0, 200.0) as u32;
     let rows = (area.height() / 32.0).ceil().clamp(1.0, 200.0) as u32;
     let pulse = 0.5 + 0.5 * (t * 0.9).sin();
@@ -713,7 +786,7 @@ pub(super) fn paint_pool(ui: &egui::Ui) {
             mesh.add_triangle(i + 1, i + cols + 2, i + cols + 1);
         }
     }
-    ui.painter().with_clip_rect(area).add(Shape::mesh(mesh));
+    Shape::mesh(mesh)
 }
 
 /// Area a card's light may cover: the card and its half of the surrounding gap.

@@ -1,23 +1,23 @@
 //! Light of the Aether Lens theme: every card is a magnifying glass over bubbles that drift behind all of
-//! them. A bubble grows as it nears the middle of a card and is back to its own size at the edge.
+//! them. A bubble grows as it nears the middle of a card and is back to its own size at the edge. The wave of
+//! a click pushes them away.
 
 use super::{CardLight, additive, disc};
-use eframe::egui::{Mesh, Pos2, Rect, vec2};
+use eframe::egui::{Mesh, Pos2, Rect, Vec2, pos2, vec2};
 use std::f32::consts::TAU;
+
+/// Magnification in the middle of a card. It falls to 1 at the edge.
+const POWER: f32 = 2.7;
 
 /// Magnifying glass as large as a card.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::gui) struct Lens {
     rect: Rect,
-    /// Magnification in the middle. It falls to 1 at the edge.
-    power: f32,
 }
 
 impl Lens {
-    /// Lens of a card. The energy `k` of a click makes it stronger.
-    pub(in crate::gui) fn new(rect: Rect, k: f32) -> Self {
-        let power = 2.7 + 0.9 * k;
-        Self { rect, power }
+    pub(in crate::gui) fn new(rect: Rect) -> Self {
+        Self { rect }
     }
 
     /// Radius at which a bubble of `radius` behind the lens is seen when its centre is at `at`.
@@ -27,44 +27,109 @@ impl Lens {
         let nearness = inside(from.x) * inside(from.y);
         // In a low card the bubble must still fit, so it grows less.
         let fits = 0.40 * self.rect.size().min_elem() / radius.max(1.0);
-        let share = ((fits - 1.0) / 1.7).clamp(0.2, 1.0);
-        radius * (1.0 + (self.power - 1.0) * share * nearness)
+        let share = ((fits - 1.0) / (POWER - 1.0)).clamp(0.2, 1.0);
+        radius * (1.0 + (POWER - 1.0) * share * nearness)
     }
 }
 
-/// Bubbles behind the cards, besides the one under the pointer.
-const DRIFTING: u32 = 6;
+const COUNT: usize = 6;
+/// Speed a click gives to a bubble, in points per second, and how fast it wears off.
+const PUSH: f32 = 420.0;
+const DRAG: f32 = 1.3;
 
-/// The bubbles behind the cards as seen through one card.
-pub(super) fn seen_through(light: &CardLight, screen: Rect, pointer: Pos2) -> Mesh {
-    let (rect, t, k) = (light.rect, light.t, light.k);
-    let lens = Lens::new(rect, k);
-    let mut mesh = Mesh::default();
-    for i in 0..=DRIFTING {
-        let f = i as f32;
-        let (at, radius) = if i == 0 {
-            (pointer, 20.0)
-        } else {
-            // Each one crosses the window at a steady pace, so it does not linger where nothing grows, and
-            // comes back from the other side.
-            let radius = 14.0 + 2.5 * (f * 2.0 % 5.0);
-            let margin = radius * 2.4;
+/// The bubbles that drift behind all the cards.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::gui) struct Bubbles([Bubble; COUNT]);
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Bubble {
+    at: Pos2,
+    /// Speed left from a click.
+    push: Vec2,
+}
+
+fn radius_of(i: usize) -> f32 {
+    14.0 + 2.5 * ((i + 1) as f32 * 2.0 % 5.0)
+}
+
+/// Height a bubble tends to at this moment.
+fn lane(i: usize, t: f32, screen: Rect) -> f32 {
+    let f = (i + 1) as f32;
+    let sway = (t * (0.11 + 0.01 * f) + f * 4.3).sin() * 0.10;
+    screen.top() + (0.10 + 0.80 * (f * 0.618 + 0.12).fract() + sway) * screen.height()
+}
+
+impl Bubbles {
+    pub(in crate::gui) fn new(screen: Rect) -> Self {
+        Self(std::array::from_fn(|i| {
+            let along = ((i + 1) as f32 * 0.382).fract();
+            let at = pos2(screen.left() + along * screen.width(), lane(i, 0.0, screen));
+            Bubble {
+                at,
+                push: Vec2::ZERO,
+            }
+        }))
+    }
+
+    /// Moves the bubbles by `step` seconds. `front` is the span of distances from the jewel that the wave
+    /// of a click crosses in this step: the bubbles in it are pushed away.
+    pub(in crate::gui) fn advance(
+        &mut self,
+        step: f32,
+        t: f32,
+        screen: Rect,
+        jewel: Pos2,
+        front: Option<(f32, f32)>,
+    ) {
+        for (i, bubble) in self.0.iter_mut().enumerate() {
+            let from = bubble.at - jewel;
+            if front.is_some_and(|(start, end)| (start..end).contains(&from.length())) {
+                bubble.push += from.normalized() * PUSH;
+            }
+            // Each one crosses the window at a steady pace, so it does not linger where nothing grows,
+            // and comes back from the other side.
+            let heading = if i % 2 == 0 { -1.0 } else { 1.0 };
+            let pace = heading * (27.0 + 3.0 * i as f32);
+            bubble.at += (vec2(pace, 0.0) + bubble.push) * step;
+            bubble.push *= (-DRAG * step).exp();
+            bubble.at.y += (lane(i, t, screen) - bubble.at.y) * (1.0 - (-0.4 * step).exp());
+            let radius = radius_of(i);
+            let margin = radius * GLOW;
             let span = screen.width() + 2.0 * margin;
-            let heading = if i % 2 == 0 { 1.0 } else { -1.0 };
-            let x = (span * f * 0.382 + heading * t * (24.0 + 3.0 * f)).rem_euclid(span) - margin;
-            let lane = (f * 0.618 + 0.12).fract();
-            let sway = (t * (0.11 + 0.01 * f) + f * 4.3).sin() * 0.10;
-            let y = (0.10 + 0.80 * lane + sway) * screen.height();
-            (screen.min + vec2(x, y), radius)
-        };
-        let seen = lens.magnified(at, radius);
-        // The glow of a bubble reaches 2.4 times its radius.
-        if rect.expand(seen * 2.4).contains(at) {
-            bubble(&mut mesh, at, seen, t, k, 0.62 + 0.25 * k);
+            let x = (bubble.at.x - screen.left() + margin).rem_euclid(span);
+            bubble.at.x = screen.left() - margin + x;
+            // Top and bottom of the window send them back.
+            let (top, bottom) = (screen.top() + radius, screen.bottom() - radius);
+            if bubble.at.y < top {
+                bubble.push.y = bubble.push.y.abs();
+            } else if bubble.at.y > bottom {
+                bubble.push.y = -bubble.push.y.abs();
+            }
+            bubble.at.y = bubble.at.y.min(bottom).max(top);
         }
     }
-    mesh
+
+    #[cfg(test)]
+    pub(in crate::gui) fn positions(&self) -> [Pos2; COUNT] {
+        self.0.map(|b| b.at)
+    }
+
+    /// The bubbles as seen through one card.
+    pub(super) fn seen_through(&self, light: &CardLight) -> Mesh {
+        let lens = Lens::new(light.rect);
+        let mut mesh = Mesh::default();
+        for (i, Bubble { at, .. }) in self.0.into_iter().enumerate() {
+            let seen = lens.magnified(at, radius_of(i));
+            if light.rect.expand(seen * GLOW).contains(at) {
+                bubble(&mut mesh, at, seen, light.t, light.k, 0.62 + 0.25 * light.k);
+            }
+        }
+        mesh
+    }
 }
+
+/// Reach of the glow of a bubble, in radii.
+const GLOW: f32 = 2.4;
 
 /// Glass bubble: dark body, iridescent rim, two highlights and a halo.
 fn bubble(mesh: &mut Mesh, centre: Pos2, radius: f32, t: f32, k: f32, amount: f32) {

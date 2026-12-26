@@ -1,10 +1,12 @@
 use super::TrueSightGuiApp;
 use super::appearance_tests::{app, click, enter, frame};
-use super::effects::lens::Lens;
+use super::effects::lens::{Bubbles, Lens};
+use super::effects::spectre::Spectre;
 use super::effects::{ambient, effects_active, paint_jewel_light};
 use super::skin::activate;
 use crate::session::UiTheme;
-use eframe::egui::{self, RawInput, Rect, Shape, pos2, vec2};
+use eframe::egui::{self, Event, Mesh, Pos2, RawInput, Rect, Shape, pos2, vec2};
+use std::sync::Arc;
 
 /// Total additive light painted in a frame.
 fn light(shapes: &[Shape]) -> f64 {
@@ -198,25 +200,132 @@ fn bubbles_grow_towards_the_middle_of_a_card_and_not_at_its_edge() {
     for size in [vec2(300.0, 420.0), vec2(900.0, 220.0), vec2(400.0, 70.0)] {
         let rect = Rect::from_min_size(pos2(40.0, 60.0), size);
         let radius = 20.0;
-        let (rest, clicked) = (Lens::new(rect, 0.0), Lens::new(rect, 1.0));
+        let lens = Lens::new(rect);
         for edge in [
             rect.left_center(),
             rect.right_center(),
             rect.center_top(),
             rect.center_bottom(),
         ] {
-            assert_eq!(rest.magnified(edge, radius), radius);
-            assert_eq!(clicked.magnified(edge, radius), radius);
+            assert_eq!(lens.magnified(edge, radius), radius);
             let sizes: Vec<f32> = (0..=10)
-                .map(|i| rest.magnified(edge.lerp(rect.center(), i as f32 / 10.0), radius))
+                .map(|i| lens.magnified(edge.lerp(rect.center(), i as f32 / 10.0), radius))
                 .collect();
             assert!(sizes.windows(2).all(|w| w[1] > w[0]), "{size:?}: {sizes:?}");
         }
-        assert_eq!(rest.magnified(pos2(0.0, 0.0), radius), radius, "outside");
-        let middle = rest.magnified(rect.center(), radius);
-        assert!(clicked.magnified(rect.center(), radius) > middle);
+        assert_eq!(lens.magnified(pos2(0.0, 0.0), radius), radius, "outside");
+        let middle = lens.magnified(rect.center(), radius);
         if size.y > 200.0 {
             assert!(middle > radius * 2.0, "{size:?}: {middle}");
         }
     }
+}
+
+/// Meshes of the effects in a frame.
+fn light_meshes(shapes: &[Shape]) -> Vec<Arc<Mesh>> {
+    let mut found = Vec::new();
+    for shape in shapes {
+        match shape {
+            Shape::Vec(v) => found.extend(light_meshes(v)),
+            Shape::Mesh(m)
+                if m.vertices
+                    .iter()
+                    .any(|v| v.color.a() == 0 && v.color.g() > 0) =>
+            {
+                found.push(m.clone());
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+#[test]
+fn moving_the_pointer_reuses_the_light_until_its_next_step() {
+    for theme in UiTheme::ALL.into_iter().filter(|t| t.is_rendered()) {
+        let (mut app, ctx) = (app(), egui::Context::default());
+        app.session.ui_theme = theme;
+        run(&mut app, &ctx, 0.0, 1.0);
+        let moved = |x: f32| vec![Event::PointerMoved(pos2(x, 640.0))];
+        let first = light_meshes(&frame(&mut app, &ctx, 1.05, moved(300.0)));
+        let same = light_meshes(&frame(&mut app, &ctx, 1.06, moved(600.0)));
+        let next = light_meshes(&frame(&mut app, &ctx, 1.11, moved(900.0)));
+        assert!(!first.is_empty());
+        let shared = |a: &[Arc<Mesh>], b: &[Arc<Mesh>]| {
+            let known = |m: &&Arc<Mesh>| b.iter().any(|n| Arc::ptr_eq(m, n));
+            a.iter().filter(known).count()
+        };
+        // The star over the main jewel is the only light drawn anew.
+        assert!(shared(&first, &same) + 1 >= first.len(), "{theme:?}");
+        assert_eq!(shared(&first, &next), 0, "{theme:?}");
+    }
+}
+
+#[test]
+fn a_click_pushes_the_bubbles_away_and_they_slow_down_again() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1440.0, 900.0));
+    let jewel = pos2(720.0, 90.0);
+    let step = 1.0 / 60.0;
+    let mut bubbles = Bubbles::new(screen);
+    let mut clock = 0.0;
+    // Fastest bubble over one step; those that come back from the other side do not count.
+    let mut advance = |bubbles: &mut Bubbles, front: Option<(f32, f32)>| {
+        let before = bubbles.positions();
+        clock += step;
+        bubbles.advance(step, clock, screen, jewel, front);
+        let speeds = before.into_iter().zip(bubbles.positions()).map(|(a, b)| {
+            assert!(b.y > screen.top() && b.y < screen.bottom(), "{b:?}");
+            a.distance(b) / step
+        });
+        speeds.filter(|v| *v < 2000.0).fold(0.0, f32::max)
+    };
+    let calm = (0..120)
+        .map(|_| advance(&mut bubbles, None))
+        .fold(0.0, f32::max);
+    assert!(calm > 15.0 && calm < 80.0, "{calm}");
+    let pushed = (0..96)
+        .map(|i| {
+            let front = |i: f32| i * step / 1.6 * 1100.0;
+            advance(&mut bubbles, Some((front(i as f32), front(i as f32 + 1.0))))
+        })
+        .fold(0.0, f32::max);
+    assert!(pushed > calm * 4.0, "{calm} -> {pushed}");
+    for _ in 0..360 {
+        advance(&mut bubbles, None);
+    }
+    let later = advance(&mut bubbles, None);
+    assert!(later < calm * 1.5, "{pushed} -> {later}");
+}
+
+#[test]
+fn the_ghost_of_the_blade_runs_along_the_border_from_the_jewel_to_the_far_end() {
+    let rect = Rect::from_min_size(pos2(340.0, 60.0), vec2(500.0, 330.0));
+    let jewel = pos2(590.0, 70.0);
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1180.0, 700.0));
+    let lit = |since: f32| -> Vec<Pos2> {
+        let mesh = Spectre::new(screen, jewel, since).around(rect);
+        let lit = mesh.vertices.iter().filter(|v| v.color.g() > 40);
+        lit.map(|v| v.pos).collect()
+    };
+    let mut lowest = rect.top();
+    for i in 1..=80 {
+        let points = lit(0.05 * i as f32);
+        for p in &points {
+            let depth = (p.x - rect.left())
+                .min(rect.right() - p.x)
+                .min(p.y - rect.top())
+                .min(rect.bottom() - p.y);
+            assert!(depth < 40.0, "{p:?} is not at the border");
+        }
+        let reached = points.iter().map(|p| p.y).fold(rect.top(), f32::max);
+        if i <= 2 {
+            assert!(
+                !points.is_empty() && reached < rect.top() + 60.0,
+                "{points:?}"
+            );
+        }
+        lowest = lowest.max(reached);
+    }
+    assert!(lowest > rect.bottom() - 20.0, "{lowest}");
+    assert!(lit(4.2).is_empty(), "gone before the flare ends");
 }
