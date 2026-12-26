@@ -1,10 +1,13 @@
 use super::TrueSightGuiApp;
-use super::i18n::UiStrings;
+use super::i18n::{self as t, UiStrings};
+use super::skin::title_text;
 use super::theme::*;
+use crate::session::UiLanguage;
 use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, Stroke, vec2};
 use std::borrow::Cow;
 use truesight_core::domain::{
-    BuildStep, ItemId, ItemPhase, OptionalBuildItem, TEAM_SIZE, counter_trait_table_patch,
+    BuildStep, CounterTrait, ItemId, ItemPhase, OptionalBuildItem, TEAM_SIZE,
+    counter_trait_table_patch,
 };
 use truesight_core::ports::ItemMetaRepository;
 
@@ -15,6 +18,7 @@ pub(super) struct BuildBarRenderOutput {
 }
 
 pub(super) fn variant_chip_label_and_highlight(
+    lang: UiLanguage,
     var_name: &str,
     is_direct_upgrade: bool,
     parent_owned: bool,
@@ -23,10 +27,15 @@ pub(super) fn variant_chip_label_and_highlight(
     if !is_direct_upgrade {
         (var_name.to_string(), false)
     } else if parent_owned && !var_owned {
-        (format!("UPG READY · {var_name}"), true)
+        (t::UPGRADE_READY_CHIP.fill(lang, &[&var_name]), true)
     } else {
-        (format!("UPG · {var_name}"), false)
+        (t::UPGRADE_CHIP.fill(lang, &[&var_name]), false)
     }
+}
+
+/// `CNT: <trait>` in `lang`: the enemy trait an item answers.
+pub(super) fn counter_tag(lang: UiLanguage, counter: CounterTrait) -> String {
+    t::COUNTER_TAG.fill(lang, &[&t::localize(lang, counter.label())])
 }
 
 fn format_game_clock(secs: i32) -> String {
@@ -68,17 +77,18 @@ impl TrueSightGuiApp {
         is_next: bool,
         clicked_variant: &mut Option<(ItemId, ItemId)>,
     ) {
+        let lang = self.session.ui_language;
         let fill_color = if step.owned {
-            Color32::from_rgba_unmultiplied(P_INDIGO_1.r(), P_INDIGO_1.g(), P_INDIGO_1.b(), 135)
+            Color32::from_rgba_unmultiplied(pal().panel.r(), pal().panel.g(), pal().panel.b(), 135)
         } else {
-            Color32::from_rgba_unmultiplied(P_INDIGO_2.r(), P_INDIGO_2.g(), P_INDIGO_2.b(), 180)
+            Color32::from_rgba_unmultiplied(pal().plate.r(), pal().plate.g(), pal().plate.b(), 180)
         };
         let card_border = if step.owned {
             P_GEM_DEEP
         } else if is_next {
             P_GEM
         } else {
-            Color32::from_rgba_unmultiplied(P_LINE.r(), P_LINE.g(), P_LINE.b(), 145)
+            Color32::from_rgba_unmultiplied(pal().line.r(), pal().line.g(), pal().line.b(), 145)
         };
         let icon_border = if step.owned {
             P_GEM_DEEP
@@ -107,25 +117,25 @@ impl TrueSightGuiApp {
                     ui.label(
                         RichText::new(format!("~{:.0}m", step.avg_time_mins))
                             .size(8.5)
-                            .color(P_MUTED),
+                            .color(pal().muted),
                     );
                     if step.owned {
                         paint_mini_badge_scaled(ui, "OK", P_GEM, P_GEM_DEEP, 8.0, 3);
                     } else if is_next {
-                        paint_mini_badge_scaled(ui, "NEXT", P_GEM, P_GEM, 8.0, 3);
+                        paint_mini_badge_scaled(ui, t::NEXT_ITEM.get(lang), P_GEM, P_GEM, 8.0, 3);
                     } else if step.owned_components > 0 {
                         paint_mini_badge_scaled(
                             ui,
                             &format!("{}/{}", step.owned_components, step.total_components),
                             P_CYAN,
-                            P_LINE,
+                            pal().line,
                             8.0,
                             3,
                         );
                     }
-                    if let Some(tr) = step.counter_trait {
+                    if let Some(trait_) = step.counter_trait {
                         ui.label(
-                            RichText::new(format!("CNT: {}", tr.label()))
+                            RichText::new(counter_tag(lang, trait_))
                                 .size(8.0)
                                 .strong()
                                 .color(P_NEUTRAL),
@@ -146,15 +156,20 @@ impl TrueSightGuiApp {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
                         ui.add(
-                            egui::Label::new(
-                                RichText::new(&*name)
-                                    .size(10.0)
-                                    .strong()
-                                    .color(if step.owned { P_MUTED } else { P_GLINT }),
-                            )
+                            egui::Label::new(RichText::new(&*name).size(10.0).strong().color(
+                                if step.owned {
+                                    pal().muted
+                                } else {
+                                    pal().bright
+                                },
+                            ))
                             .truncate(),
                         );
-                        ui.label(RichText::new(format!("{cost}g")).size(9.0).color(P_MUTED));
+                        ui.label(
+                            RichText::new(format!("{cost}g"))
+                                .size(9.0)
+                                .color(pal().muted),
+                        );
                     });
                 });
             });
@@ -177,6 +192,7 @@ impl TrueSightGuiApp {
                         owned_items,
                     );
                     let (chip_label, highlight) = variant_chip_label_and_highlight(
+                        lang,
                         &var_name,
                         is_direct_upgrade,
                         parent_directly_owned,
@@ -190,9 +206,9 @@ impl TrueSightGuiApp {
                     let chip_stroke = if highlight {
                         Stroke::new(1.5_f32, P_CYAN)
                     } else {
-                        Stroke::new(1.0_f32, P_LINE)
+                        Stroke::new(1.0_f32, pal().line)
                     };
-                    let chip_text_col = if highlight { P_GLINT } else { P_SILVER };
+                    let chip_text_col = if highlight { pal().bright } else { pal().text };
                     let var_btn = egui::Button::opt_image_and_text(
                         var_img,
                         Some(
@@ -203,9 +219,9 @@ impl TrueSightGuiApp {
                         ),
                     )
                     .fill(Color32::from_rgba_unmultiplied(
-                        P_INDIGO_2.r(),
-                        P_INDIGO_2.g(),
-                        P_INDIGO_2.b(),
+                        pal().plate.r(),
+                        pal().plate.g(),
+                        pal().plate.b(),
                         165,
                     ))
                     .corner_radius(egui::CornerRadius::same(3))
@@ -217,23 +233,18 @@ impl TrueSightGuiApp {
                     });
                     let trait_note = var
                         .counter_trait
-                        .map(|t| format!(" | CNT: {}", t.label()))
+                        .map(|t| format!(" | {}", counter_tag(lang, t)))
                         .unwrap_or_default();
+                    let (score, mins) = (
+                        format!("{:.2}", var.score),
+                        format!("{:.0}", var.avg_time_mins),
+                    );
                     let hover = if highlight {
-                        format!(
-                            "Upgrade available ({var_name}) · ~{:.0}m{trait_note}",
-                            var.avg_time_mins
-                        )
+                        t::UPGRADE_AVAILABLE_TIP.fill(lang, &[&var_name, &mins, &trait_note])
                     } else if is_direct_upgrade {
-                        format!(
-                            "Upgrade ({var_name}, score {:.2}, ~{:.0}m{trait_note})",
-                            var.score, var.avg_time_mins
-                        )
+                        t::UPGRADE_TIP.fill(lang, &[&var_name, &score, &mins, &trait_note])
                     } else {
-                        format!(
-                            "Swap into primary slot (score {:.2}, ~{:.0}m{trait_note})",
-                            var.score, var.avg_time_mins
-                        )
+                        t::SWAP_TIP.fill(lang, &[&score, &mins, &trait_note])
                     };
                     let var_resp = ui.add(var_btn).on_hover_text(hover);
                     if !is_direct_upgrade && var_resp.clicked() {
@@ -272,7 +283,7 @@ impl TrueSightGuiApp {
                         let hdr_resp = ui.horizontal(|ui| {
                             ui.label(RichText::new(phase_title).size(9.5).strong().color(P_CYAN));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                ui.label(RichText::new(timing_summary).size(9.0).color(P_SILVER));
+                                ui.label(RichText::new(timing_summary).size(9.0).color(pal().text));
                             });
                         });
                         let rule_y = hdr_resp.response.rect.bottom() + 2.0;
@@ -286,7 +297,7 @@ impl TrueSightGuiApp {
                         ui.add_space(5.0);
 
                         if steps.is_empty() {
-                            ui.label(RichText::new("—").size(9.5).color(P_MUTED));
+                            ui.label(RichText::new("—").size(9.5).color(pal().muted));
                             return;
                         }
 
@@ -338,6 +349,7 @@ impl TrueSightGuiApp {
         optional_items: &[OptionalBuildItem],
         section_w: f32,
     ) {
+        let lang = self.session.ui_language;
         let inner_w = (section_w - 6.0).max(120.0);
         egui::Frame::NONE
             .fill(Color32::TRANSPARENT)
@@ -374,7 +386,7 @@ impl TrueSightGuiApp {
                             ui.label(
                                 RichText::new(tr.optional_items_empty)
                                     .size(9.5)
-                                    .color(P_MUTED),
+                                    .color(pal().muted),
                             );
                             return;
                         }
@@ -394,9 +406,9 @@ impl TrueSightGuiApp {
                                 let border = if opt.owned { P_GEM_DEEP } else { P_NEUTRAL };
                                 let chip_resp = egui::Frame::NONE
                                     .fill(Color32::from_rgba_unmultiplied(
-                                        P_INDIGO_2.r(),
-                                        P_INDIGO_2.g(),
-                                        P_INDIGO_2.b(),
+                                        pal().plate.r(),
+                                        pal().plate.g(),
+                                        pal().plate.b(),
                                         175,
                                     ))
                                     .stroke(Stroke::new(1.0_f32, border))
@@ -422,9 +434,9 @@ impl TrueSightGuiApp {
                                                             .size(9.5)
                                                             .strong()
                                                             .color(if opt.owned {
-                                                                P_MUTED
+                                                                pal().muted
                                                             } else {
-                                                                P_GLINT
+                                                                pal().bright
                                                             }),
                                                     );
                                                     if opt.owned {
@@ -435,7 +447,7 @@ impl TrueSightGuiApp {
                                                 });
                                                 let reason = opt
                                                     .counter_trait
-                                                    .map(|t| format!("CNT: {}", t.label()))
+                                                    .map(|c| counter_tag(lang, c))
                                                     .unwrap_or_default();
                                                 let sub = if reason.is_empty() {
                                                     format!("{cost}g · ~{:.0}m", opt.avg_time_mins)
@@ -443,7 +455,7 @@ impl TrueSightGuiApp {
                                                     format!("{reason} · ~{:.0}m", opt.avg_time_mins)
                                                 };
                                                 ui.label(RichText::new(sub).size(8.5).color(
-                                                    if opt.owned { P_MUTED } else { P_NEUTRAL },
+                                                    if opt.owned { pal().muted } else { P_NEUTRAL },
                                                 ));
                                             });
                                         });
@@ -451,9 +463,9 @@ impl TrueSightGuiApp {
                                     .response;
                                 let hover = match opt.counter_trait {
                                     Some(ct) => format!(
-                                        "{name} ({cost}g) · ~{:.0}m · Counter vs enemy {}",
+                                        "{name} ({cost}g) · ~{:.0}m · {}",
                                         opt.avg_time_mins,
-                                        ct.label()
+                                        t::COUNTER_VS.fill(lang, &[&t::localize(lang, ct.label())])
                                     ),
                                     None => {
                                         format!("{name} ({cost}g) · ~{:.0}m", opt.avg_time_mins)
@@ -476,6 +488,7 @@ impl TrueSightGuiApp {
     /// Renders the post-draft item build card with `INICIALES`, three responsive timed phase
     /// columns (`EARLY`, `CORE`, `LATE`), and a full-width role-filtered `OPTIONAL / COUNTERS` section.
     pub(super) fn render_item_build_card(&mut self, ui: &mut egui::Ui) -> BuildBarRenderOutput {
+        let lang = self.session.ui_language;
         let tr = super::i18n::strings(self.session.ui_language);
         let mut clicked_variant: Option<(ItemId, ItemId)> = None;
         let mut clicked_ally_hero = None;
@@ -506,10 +519,9 @@ impl TrueSightGuiApp {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.add(
                     egui::Label::new(
-                        RichText::new(hero_header)
-                            .size(11.0)
+                        title_text(ui, hero_header, 11.5)
                             .strong()
-                            .color(P_GLINT),
+                            .color(pal().bright),
                     )
                     .truncate(),
                 );
@@ -526,10 +538,12 @@ impl TrueSightGuiApp {
 
                 if self.session.is_counter_table_patch_stale() {
                     ui.label(
-                        RichText::new(format!(
-                            "PATCH {} TABLE (ACTIVE: {})",
-                            counter_trait_table_patch(),
-                            self.session.active_game_patch
+                        RichText::new(t::PATCH_TABLE.fill(
+                            lang,
+                            &[
+                                &counter_trait_table_patch(),
+                                &self.session.active_game_patch,
+                            ],
                         ))
                         .size(9.5)
                         .strong()
@@ -543,10 +557,10 @@ impl TrueSightGuiApp {
                         RichText::new(tr.picks_view_btn)
                             .size(10.0)
                             .strong()
-                            .color(P_GLINT),
+                            .color(pal().bright),
                     )
-                    .fill(P_INDIGO_2)
-                    .stroke(Stroke::new(1.0_f32, P_LINE));
+                    .fill(pal().plate)
+                    .stroke(Stroke::new(1.0_f32, pal().line));
                     if ui
                         .add(toggle_btn)
                         .on_hover_text(tr.picks_view_hover)
@@ -563,14 +577,14 @@ impl TrueSightGuiApp {
                             .is_some_and(|(active_id, _)| picked_hero == Some(active_id));
                         let role_lbl = format!("P{}", idx + 1);
                         let txt_col = if picked_hero.is_none() {
-                            P_MUTED
+                            pal().muted
                         } else if is_on {
-                            P_VOID
+                            pal().void
                         } else {
-                            P_SILVER
+                            pal().text
                         };
-                        let fill_col = if is_on { P_GEM } else { P_INDIGO_2 };
-                        let border_col = if is_on { P_GEM } else { P_LINE };
+                        let fill_col = if is_on { pal().accent } else { pal().plate };
+                        let border_col = if is_on { pal().accent } else { pal().line };
                         let btn = egui::Button::new(
                             RichText::new(&role_lbl).size(9.5).strong().color(txt_col),
                         )
@@ -606,7 +620,7 @@ impl TrueSightGuiApp {
                     ui.label(
                         RichText::new(tr.item_build_empty_hint)
                             .size(11.0)
-                            .color(P_MUTED),
+                            .color(pal().muted),
                     );
                 });
                 return;
@@ -626,7 +640,7 @@ impl TrueSightGuiApp {
                                 RichText::new(tr.starting_items_label)
                                     .size(10.0)
                                     .strong()
-                                    .color(P_MUTED),
+                                    .color(pal().muted),
                             );
                             for &item_id in &build.starting_items {
                                 let (name, cost) = self
@@ -640,17 +654,17 @@ impl TrueSightGuiApp {
                                 let tex = self.textures.items.get(&item_id);
                                 egui::Frame::NONE
                                     .fill(Color32::from_rgba_unmultiplied(
-                                        P_INDIGO_2.r(),
-                                        P_INDIGO_2.g(),
-                                        P_INDIGO_2.b(),
+                                        pal().plate.r(),
+                                        pal().plate.g(),
+                                        pal().plate.b(),
                                         165,
                                     ))
                                     .stroke(Stroke::new(
                                         1.0_f32,
                                         Color32::from_rgba_unmultiplied(
-                                            P_LINE.r(),
-                                            P_LINE.g(),
-                                            P_LINE.b(),
+                                            pal().line.r(),
+                                            pal().line.g(),
+                                            pal().line.b(),
                                             135,
                                         ),
                                     ))
@@ -670,7 +684,7 @@ impl TrueSightGuiApp {
                                             ui.label(
                                                 RichText::new(format!("{name} · {cost}g"))
                                                     .size(9.5)
-                                                    .color(P_SILVER),
+                                                    .color(pal().text),
                                             );
                                         });
                                     });
@@ -763,9 +777,9 @@ impl TrueSightGuiApp {
                         let div_stroke = Stroke::new(
                             1.0_f32,
                             Color32::from_rgba_unmultiplied(
-                                P_LINE.r(),
-                                P_LINE.g(),
-                                P_LINE.b(),
+                                pal().line.r(),
+                                pal().line.g(),
+                                pal().line.b(),
                                 120,
                             ),
                         );

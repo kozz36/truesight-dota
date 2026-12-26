@@ -2,6 +2,7 @@
 
 use super::derived::BuildInputsKey;
 use super::{AppSession, Tracked, VariantSelection};
+use std::time::{Duration, Instant};
 use truesight_core::domain::{
     BuildVariant, HeroId, ItemId, RecommendedBuild, Role, Side, TEAM_SIZE,
     counter_trait_table_patch,
@@ -17,13 +18,31 @@ pub(super) fn normalized_inventory_signature(items: &[ItemId]) -> Vec<u16> {
     ids
 }
 
+/// Three GSI heartbeats (`packaging/gamestate_integration_truesight.cfg` asks for one every 30 s).
+const MATCH_SILENCE: Duration = Duration::from_secs(90);
+
 impl AppSession {
     /// Returns `true` when the bottom-left panel should display the post-draft item build bar.
     pub fn is_post_draft_build_view(&self) -> bool {
-        self.post_draft_view_override.unwrap_or(matches!(
+        self.post_draft_view_override
+            .unwrap_or_else(|| self.is_match_running())
+    }
+
+    /// `true` while the game is being played, regardless of the panel the user chose to see.
+    pub fn is_match_running(&self) -> bool {
+        matches!(
             self.last_rules_state.as_deref(),
             Some("DOTA_GAMERULES_STATE_PRE_GAME" | "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS")
-        ))
+        )
+    }
+
+    /// `true` while a match is running and GSI still reports it at `now`. Quitting Dota 2 or leaving to its
+    /// menu sends no final state, so a match nobody reports for 90 seconds counts as over.
+    pub fn is_match_live(&self, now: Instant) -> bool {
+        let reported = self
+            .last_rules_state_at
+            .is_some_and(|at| now.saturating_duration_since(at) < MATCH_SILENCE);
+        self.is_match_running() && reported
     }
 
     fn invalidate_inventory_on_identity_change(&mut self, new_hero_id: HeroId) {

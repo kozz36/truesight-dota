@@ -590,6 +590,7 @@ impl TrueSightGuiApp {
             .as_ref()
             .map(GlobalHotkeyListener::status_label)
             .unwrap_or_else(|| format!("{hk_label} (In-App)"));
+        let hotkey_status = super::i18n::localize(self.session.ui_language, &hotkey_status);
         let is_wayland = self
             .hotkey_listener
             .as_ref()
@@ -602,18 +603,18 @@ impl TrueSightGuiApp {
                 RichText::new(tr.pass_hotkey_label)
                     .size(9.5)
                     .strong()
-                    .color(P_MUTED),
+                    .color(pal().muted),
             );
             ui.add(
                 egui::Label::new(
-                    RichText::new(&hotkey_status)
+                    RichText::new(&*hotkey_status)
                         .size(9.5)
                         .strong()
                         .color(P_CYAN),
                 )
                 .truncate(),
             )
-            .on_hover_text(&hotkey_status);
+            .on_hover_text(&*hotkey_status);
 
             let rec_lbl = if self.hotkey_recording {
                 tr.hotkey_recording_btn
@@ -621,14 +622,14 @@ impl TrueSightGuiApp {
                 tr.hotkey_change_btn
             };
             let rec_col = if self.hotkey_recording {
-                P_VOID
+                pal().void
             } else {
-                P_GLINT
+                pal().bright
             };
             let rec_fill = if self.hotkey_recording {
-                P_GEM
+                pal().accent
             } else {
-                P_INDIGO_2
+                pal().plate
             };
             if ui
                 .add(
@@ -636,7 +637,11 @@ impl TrueSightGuiApp {
                         .fill(rec_fill)
                         .stroke(Stroke::new(
                             1.0_f32,
-                            if self.hotkey_recording { P_GEM } else { P_LINE },
+                            if self.hotkey_recording {
+                                pal().accent
+                            } else {
+                                pal().line
+                            },
                         )),
                 )
                 .on_hover_text(tr.hotkey_record_hover)
@@ -649,9 +654,11 @@ impl TrueSightGuiApp {
                 && ui
                     .add(
                         egui::Button::new(
-                            RichText::new(tr.hotkey_reset_btn).size(9.0).color(P_SILVER),
+                            RichText::new(tr.hotkey_reset_btn)
+                                .size(9.0)
+                                .color(pal().text),
                         )
-                        .fill(P_INDIGO_2),
+                        .fill(pal().plate),
                     )
                     .clicked()
             {
@@ -677,9 +684,14 @@ impl TrueSightGuiApp {
             if ui
                 .add_enabled(
                     !in_flight,
-                    egui::Button::new(RichText::new(cfg_lbl).size(9.5).strong().color(P_GEM))
-                        .fill(P_INDIGO_2)
-                        .stroke(Stroke::new(1.0_f32, P_GEM_DEEP)),
+                    egui::Button::new(
+                        RichText::new(cfg_lbl)
+                            .size(9.5)
+                            .strong()
+                            .color(pal().accent),
+                    )
+                    .fill(pal().plate)
+                    .stroke(Stroke::new(1.0_f32, pal().accent_deep)),
                 )
                 .on_hover_text(tr.configure_shortcut_hover)
                 .clicked()

@@ -77,6 +77,7 @@ impl AppSession {
                 }
                 self.game_time_secs = game_time_secs;
                 self.last_rules_state = Some(state_name);
+                self.last_rules_state_at = Some(std::time::Instant::now());
                 if !was_build_view && self.is_post_draft_build_view() {
                     let _ = self.request_item_build_refresh_if_uncached();
                 }

@@ -1,9 +1,17 @@
+mod appearance;
+#[cfg(test)]
+mod appearance_tests;
 mod build_bar;
 mod dota_watch;
+mod effects;
+#[cfg(test)]
+mod effects_tests;
 mod hotkey;
 #[cfg(any(target_os = "linux", test))]
 mod hotkey_portal;
 mod i18n;
+#[cfg(test)]
+mod i18n_tests;
 mod matrix_card;
 mod onboarding;
 mod oracle_card;
@@ -15,12 +23,17 @@ mod overlay_layer_tests;
 #[cfg(any(target_os = "linux", test))]
 mod overlay_raster;
 mod overlay_sync;
+mod skin;
+#[cfg(test)]
+mod skin_tests;
 mod suggested_table;
 mod surfaces;
 mod team_card;
 #[cfg(test)]
 mod tests;
 pub mod theme;
+#[cfg(test)]
+mod theming_tests;
 mod top_bar;
 pub mod viewmodel;
 #[cfg(target_os = "linux")]
@@ -32,13 +45,10 @@ pub use theme::{Tone, fmt_pct, fmt_val, tone_for_user};
 pub use viewmodel::{compute_comp_diagnostic, compute_slot_breakdown, enemy_counter_col_avg};
 
 use crate::AppSession;
-use eframe::egui::{
-    self, Align, Align2, CornerRadius, Layout, Margin, Rect, RichText, Stroke, Vec2, vec2,
-};
-use theme::{
-    GuiTextureCache, P_GEM, P_GEM_DEEP, P_INDIGO_1, P_INDIGO_2, P_INDIGO_3, P_LINE, P_SILVER,
-    P_VOID, hud_modal_frame,
-};
+use crate::session::UiTheme;
+use eframe::egui::{self, Align, Align2, Layout, Margin, Rect, RichText, Vec2, vec2};
+use skin::pal;
+use theme::{GuiTextureCache, hud_modal_frame};
 use truesight_adapters::gsi::BoundedGsiListener;
 use truesight_adapters::sync::{AccountLinkConfig, normalize_steam32_id, save_account_config};
 use truesight_adapters::vision::BoundedVisionWorker;
@@ -68,7 +78,7 @@ pub struct TrueSightGuiApp {
     vision_worker: Option<BoundedVisionWorker>,
     textures: GuiTextureCache,
     overlay_textures: GuiTextureCache,
-    style_configured: bool,
+    style_configured: Option<UiTheme>,
     matrix_tab: MatrixTab,
     picker_target: Option<PickerTarget>,
     picker_search: String,
@@ -105,7 +115,7 @@ pub struct TrueSightGuiApp {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     overlay_ctx: egui::Context,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    overlay_ctx_style_configured: bool,
+    overlay_ctx_style_configured: Option<UiTheme>,
     #[cfg(target_os = "linux")]
     overlay_rasterizer: overlay_raster::OverlayRasterizer,
     #[cfg(target_os = "linux")]
@@ -167,7 +177,7 @@ impl TrueSightGuiApp {
             vision_worker,
             textures: GuiTextureCache::default(),
             overlay_textures: GuiTextureCache::default(),
-            style_configured: false,
+            style_configured: None,
             matrix_tab: MatrixTab::Counter,
             picker_target: None,
             picker_search: String::new(),
@@ -201,7 +211,7 @@ impl TrueSightGuiApp {
             last_overlay_is_post_draft: None,
             overlay_backend: overlay_backend::OverlayBackendKind::EframeViewport,
             overlay_ctx: egui::Context::default(),
-            overlay_ctx_style_configured: false,
+            overlay_ctx_style_configured: None,
             #[cfg(target_os = "linux")]
             overlay_rasterizer: overlay_raster::OverlayRasterizer::new(),
             #[cfg(target_os = "linux")]
@@ -319,43 +329,18 @@ impl TrueSightGuiApp {
     }
 
     fn configure_visuals(&mut self, ctx: &egui::Context) {
-        if self.style_configured {
-            return;
+        let theme = self.session.ui_theme;
+        if self.style_configured != Some(theme) {
+            self.style_configured = Some(theme);
+            Self::configure_visuals_for(ctx);
         }
-        self.style_configured = true;
-        Self::configure_visuals_for(ctx);
     }
 
-    /// Applies the Gem of True Sight dark HUD palette and borders to `ctx`.
+    /// Applies the active palette, its rendered textures and its fonts to `ctx`.
     pub(super) fn configure_visuals_for(ctx: &egui::Context) {
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = P_VOID;
-        visuals.window_fill = P_INDIGO_1;
-        visuals.window_corner_radius = CornerRadius::ZERO;
-        visuals.window_stroke = Stroke::new(1.0_f32, P_LINE);
-        visuals.window_shadow = egui::Shadow::NONE;
-        visuals.extreme_bg_color = P_INDIGO_2;
-        visuals.faint_bg_color = P_INDIGO_2;
-        visuals.override_text_color = Some(P_SILVER);
-        visuals.widgets.noninteractive.bg_fill = P_INDIGO_2;
-        visuals.widgets.noninteractive.weak_bg_fill = P_INDIGO_1;
-        visuals.widgets.open.weak_bg_fill = P_INDIGO_2;
-        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, P_LINE);
-        visuals.widgets.noninteractive.corner_radius = CornerRadius::same(2);
-        visuals.widgets.inactive.bg_fill = P_INDIGO_2;
-        visuals.widgets.inactive.weak_bg_fill = P_INDIGO_2;
-        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, P_LINE);
-        visuals.widgets.inactive.corner_radius = CornerRadius::same(2);
-        visuals.widgets.hovered.bg_fill = P_INDIGO_3;
-        visuals.widgets.hovered.weak_bg_fill = P_INDIGO_3;
-        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, P_GEM);
-        visuals.widgets.hovered.corner_radius = CornerRadius::same(2);
-        visuals.widgets.active.bg_fill = P_GEM_DEEP;
-        visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, P_GEM);
-        visuals.widgets.active.corner_radius = CornerRadius::same(2);
-        visuals.selection.bg_fill = P_GEM;
-        visuals.selection.stroke = Stroke::new(1.0_f32, P_VOID);
-        ctx.set_visuals(visuals);
+        ctx.set_visuals(skin::visuals());
+        skin::sync_skin(ctx, pal().theme);
+        skin::install_fonts(ctx, pal().theme);
     }
 }
 
@@ -428,6 +413,7 @@ impl TrueSightGuiApp {
     pub fn render_frame(&mut self, ui: &mut egui::Ui) -> LayoutRects {
         let ctx_owned = ui.ctx().clone();
         let ctx = &ctx_owned;
+        let _palette = skin::activate(self.session.ui_theme);
         self.configure_visuals(ctx);
         self.textures.ensure_loaded(ctx);
 
@@ -489,13 +475,15 @@ impl TrueSightGuiApp {
             scrollable_fallback: false,
         };
 
+        effects::begin_frame(ctx, &self.session);
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
-                    .fill(P_VOID)
+                    .fill(pal().void)
                     .inner_margin(Margin::same(10)),
             )
             .show(ui, |ui| {
+                effects::paint_pool(ui);
                 let avail_w = ui.available_width();
                 let avail_h = ui.available_height();
                 let needs_h_scroll = avail_w < MIN_UNSCROLLED_W;
@@ -578,7 +566,8 @@ impl TrueSightGuiApp {
             };
 
             let tr = i18n::strings(self.session.ui_language);
-            let acct_resp = egui::Window::new(tr.account_window_title)
+            let title = RichText::new(tr.account_window_title).font(skin::display_font(ctx, 15.0));
+            let acct_resp = egui::Window::new(title)
                 .id(egui::Id::unique("truesight_account_editor_window"))
                 .collapsible(false)
                 .resizable(false)
@@ -590,7 +579,9 @@ impl TrueSightGuiApp {
                 .show(ctx, |ui| {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(tr.account_prompt).size(11.0).color(P_SILVER),
+                            RichText::new(tr.account_prompt)
+                                .size(11.0)
+                                .color(pal().text),
                         )
                         .wrap(),
                     );
@@ -812,7 +803,7 @@ impl TrueSightGuiApp {
 
 impl eframe::App for TrueSightGuiApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        // Keep secondary overlay viewports transparent (primary viewport fills P_VOID explicitly).
+        // Keep secondary overlay viewports transparent (primary viewport fills pal().void explicitly).
         egui::Color32::TRANSPARENT.to_normalized_gamma_f32()
     }
 

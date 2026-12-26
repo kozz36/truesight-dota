@@ -1,3 +1,4 @@
+use super::theme::{P_GEM, P_INDIGO_1, P_INDIGO_2, P_LINE, P_SILVER, P_VOID};
 use super::*;
 use crate::execute_command;
 use eframe::egui::pos2;
@@ -1089,7 +1090,7 @@ fn responsive_900px_topbar_slot_headroom_and_non_overlapping_modals() {
                     && (s.rect.max - opts_win.max).length() <= 1.5
                     && s.corner_radius == egui::CornerRadius::ZERO
                     && s.fill == P_INDIGO_1
-                    && s.stroke == Stroke::new(1.0_f32, P_LINE)
+                    && s.stroke == egui::Stroke::new(1.0_f32, P_LINE)
             }),
             "vp={vp:?} OPTIONS window {:?} must render a square (CornerRadius::ZERO) frame with P_INDIGO_1 fill and P_LINE stroke",
             opts_win
@@ -1100,7 +1101,7 @@ fn responsive_900px_topbar_slot_headroom_and_non_overlapping_modals() {
                     && (s.rect.max - acct_win.max).length() <= 1.5
                     && s.corner_radius == egui::CornerRadius::ZERO
                     && s.fill == P_INDIGO_1
-                    && s.stroke == Stroke::new(1.0_f32, P_LINE)
+                    && s.stroke == egui::Stroke::new(1.0_f32, P_LINE)
             }),
             "vp={vp:?} STEAM ACCOUNT LINK window {:?} must render a square (CornerRadius::ZERO) frame with P_INDIGO_1 fill and P_LINE stroke",
             acct_win
@@ -4030,15 +4031,33 @@ fn build_bar_and_overlay_label_blessing_upgrade_and_highlight_child_when_scepter
     use truesight_core::domain::{HeroItemStat, ItemCatalogEntry, ItemId, ItemPhase};
 
     assert_eq!(
-        variant_chip_label_and_highlight("Eye of Skadi", false, true, false),
+        variant_chip_label_and_highlight(
+            crate::session::UiLanguage::En,
+            "Eye of Skadi",
+            false,
+            true,
+            false
+        ),
         ("Eye of Skadi".to_string(), false)
     );
     assert_eq!(
-        variant_chip_label_and_highlight("Aghanim's Blessing", true, false, false),
+        variant_chip_label_and_highlight(
+            crate::session::UiLanguage::En,
+            "Aghanim's Blessing",
+            true,
+            false,
+            false
+        ),
         ("UPG · Aghanim's Blessing".to_string(), false)
     );
     assert_eq!(
-        variant_chip_label_and_highlight("Aghanim's Blessing", true, true, false),
+        variant_chip_label_and_highlight(
+            crate::session::UiLanguage::En,
+            "Aghanim's Blessing",
+            true,
+            true,
+            false
+        ),
         ("UPG READY · Aghanim's Blessing".to_string(), true)
     );
 
@@ -5740,7 +5759,8 @@ fn overlay_picks_matrix_and_build_phases_center_when_space_allows() {
     );
     let picks_out = picks_out.expect("picks overlay output");
     let zone_left = picks_out.picks_col_rect.max.x + 8.0;
-    let zone_right = picks_out.rect.max.x - 8.0;
+    let margin = f32::from(super::skin::overlay_margin(vec2(580.0, 260.0), false).right);
+    let zone_right = picks_out.rect.max.x - margin;
     let left_margin = picks_out.matrix_rect.min.x - zone_left;
     let right_margin = zone_right - picks_out.matrix_rect.max.x;
     assert!(

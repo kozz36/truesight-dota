@@ -1,3 +1,5 @@
+use super::i18n as t;
+use super::skin::title_text;
 use super::theme::*;
 use super::viewmodel::*;
 use super::{MatrixTab, TrueSightGuiApp};
@@ -53,10 +55,13 @@ impl TrueSightGuiApp {
             // Header with COUNTER | SYNERGY | COMP tabs (COMP hidden when docked below)
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new(if compact_hdr { short_title } else { title })
-                        .size(if compact_hdr { 10.5 } else { 11.0 })
-                        .strong()
-                        .color(P_GLINT),
+                    title_text(
+                        ui,
+                        if compact_hdr { short_title } else { title },
+                        if compact_hdr { 10.5 } else { 11.5 },
+                    )
+                    .strong()
+                    .color(pal().bright),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 1.0;
@@ -78,10 +83,13 @@ impl TrueSightGuiApp {
                             RichText::new(lbl)
                                 .size(if compact_hdr { 9.5 } else { 10.0 })
                                 .strong()
-                                .color(if is_on { P_VOID } else { P_MUTED }),
+                                .color(if is_on { pal().void } else { pal().muted }),
                         )
-                        .fill(if is_on { P_GEM } else { P_INDIGO_2 })
-                        .stroke(Stroke::new(1.0_f32, if is_on { P_GEM } else { P_LINE }));
+                        .fill(if is_on { pal().accent } else { pal().plate })
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if is_on { pal().accent } else { pal().line },
+                        ));
                         if ui.add(btn).clicked() {
                             self.matrix_tab = tab;
                         }
@@ -137,10 +145,9 @@ impl TrueSightGuiApp {
         let mut comp_enemies_hdr = Rect::NOTHING;
         let card_rect = hud_card_fill(ui, |ui| {
             ui.label(
-                RichText::new(tr.comp_tab_title)
-                    .size(11.0)
+                title_text(ui, tr.comp_tab_title, 11.5)
                     .strong()
-                    .color(P_GLINT),
+                    .color(pal().bright),
             );
             ui.add_space(6.0);
             egui::ScrollArea::vertical()
@@ -170,6 +177,7 @@ impl TrueSightGuiApp {
         ui: &mut egui::Ui,
         analysis: &DraftAnalysis5v5,
     ) -> (Rect, Vec2, f32, f32, f32) {
+        let lang = self.session.ui_language;
         let avail_w = ui.available_width();
         let (cell_sz, h_gap, v_gap) = Self::matrix_grid_metrics(ui);
         let grid_w = 7.0 * cell_sz.x + 6.0 * h_gap;
@@ -207,7 +215,7 @@ impl TrueSightGuiApp {
                                 ui.painter().rect_stroke(
                                     r,
                                     0.0,
-                                    Stroke::new(1.0_f32, P_LINE),
+                                    Stroke::new(1.0_f32, pal().line),
                                     StrokeKind::Inside,
                                 );
                                 ui.painter().text(
@@ -215,7 +223,7 @@ impl TrueSightGuiApp {
                                     Align2::CENTER_CENTER,
                                     format!("E{}", j + 1),
                                     FontId::proportional(hdr_font),
-                                    P_MUTED,
+                                    pal().muted,
                                 );
                             }
                             ui.painter().line_segment(
@@ -224,19 +232,19 @@ impl TrueSightGuiApp {
                             );
                         }
                         let (avg_r, _) = ui.allocate_exact_size(cell_sz, Sense::hover());
-                        ui.painter().rect_filled(avg_r, 0.0, P_INDIGO_2);
+                        ui.painter().rect_filled(avg_r, 0.0, pal().plate);
                         ui.painter().rect_stroke(
                             avg_r,
                             0.0,
-                            Stroke::new(1.0_f32, P_LINE),
+                            Stroke::new(1.0_f32, pal().line),
                             StrokeKind::Inside,
                         );
                         ui.painter().text(
                             avg_r.center(),
                             Align2::CENTER_CENTER,
-                            "AVG",
+                            t::AVG.get(lang),
                             FontId::proportional(hdr_font),
-                            P_GLINT,
+                            pal().bright,
                         );
                     });
 
@@ -259,13 +267,13 @@ impl TrueSightGuiApp {
                                 }
                                 ui.painter().line_segment(
                                     [pos2(rh_r.max.x, rh_r.min.y), rh_r.max],
-                                    Stroke::new(2.0_f32, P_GEM),
+                                    Stroke::new(2.0_f32, pal().accent),
                                 );
                             } else {
                                 ui.painter().rect_stroke(
                                     rh_r,
                                     0.0,
-                                    Stroke::new(1.0_f32, P_GEM),
+                                    Stroke::new(1.0_f32, pal().accent),
                                     StrokeKind::Inside,
                                 );
                                 ui.painter().text(
@@ -273,7 +281,7 @@ impl TrueSightGuiApp {
                                     Align2::CENTER_CENTER,
                                     format!("P{}", i + 1),
                                     FontId::proportional(hdr_font),
-                                    P_GEM,
+                                    pal().accent,
                                 );
                             }
 
@@ -298,7 +306,7 @@ impl TrueSightGuiApp {
                                     ui.painter().rect_stroke(
                                         er,
                                         0.0,
-                                        Stroke::new(1.0_f32, P_LINE),
+                                        Stroke::new(1.0_f32, pal().line),
                                         StrokeKind::Inside,
                                     );
                                 }
@@ -317,19 +325,19 @@ impl TrueSightGuiApp {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = h_gap;
                         let (lbl_r, _) = ui.allocate_exact_size(cell_sz, Sense::hover());
-                        ui.painter().rect_filled(lbl_r, 0.0, P_INDIGO_2);
+                        ui.painter().rect_filled(lbl_r, 0.0, pal().plate);
                         ui.painter().rect_stroke(
                             lbl_r,
                             0.0,
-                            Stroke::new(1.0_f32, P_LINE),
+                            Stroke::new(1.0_f32, pal().line),
                             StrokeKind::Inside,
                         );
                         ui.painter().text(
                             lbl_r.center(),
                             Align2::CENTER_CENTER,
-                            "AVG",
+                            t::AVG.get(lang),
                             FontId::proportional(hdr_font),
-                            P_GLINT,
+                            pal().bright,
                         );
                         for j in 0..TEAM_SIZE {
                             let col_avg = enemy_counter_col_avg(analysis, j).map(|v| v * 100.0);
@@ -339,7 +347,7 @@ impl TrueSightGuiApp {
                             ui,
                             cell_sz,
                             analysis.total_counter_edge * 100.0,
-                            "EDGE",
+                            t::EDGE.get(lang),
                         );
                     });
                 })
@@ -349,12 +357,12 @@ impl TrueSightGuiApp {
             .inner;
 
         ui.add_space(6.0);
-        paint_matrix_scale_bar(ui, "Enemy wins", "Ally wins");
+        paint_matrix_scale_bar(ui, t::ENEMY_WINS.get(lang), t::ALLY_WINS.get(lang));
         ui.add_space(2.0);
         let note_resp = ui.label(
-            RichText::new("Cell portrait = matchup winner. Right col = ally avg; bottom row = enemy avg vs team.")
+            RichText::new(t::COUNTER_NOTE.get(lang))
                 .size(9.0)
-                .color(P_MUTED),
+                .color(pal().muted),
         );
         (grid_rect, cell_sz, h_gap, v_gap, note_resp.rect.max.y)
     }
@@ -364,6 +372,7 @@ impl TrueSightGuiApp {
         ui: &mut egui::Ui,
         analysis: &DraftAnalysis5v5,
     ) -> (Rect, Vec2, f32, f32, f32) {
+        let lang = self.session.ui_language;
         let avail_w = ui.available_width();
         let (cell_sz, h_gap, v_gap) = Self::matrix_grid_metrics(ui);
         let grid_w = 7.0 * cell_sz.x + 6.0 * h_gap;
@@ -401,7 +410,7 @@ impl TrueSightGuiApp {
                                 ui.painter().rect_stroke(
                                     r,
                                     0.0,
-                                    Stroke::new(1.0_f32, P_GEM),
+                                    Stroke::new(1.0_f32, pal().accent),
                                     StrokeKind::Inside,
                                 );
                                 ui.painter().text(
@@ -409,28 +418,28 @@ impl TrueSightGuiApp {
                                     Align2::CENTER_CENTER,
                                     format!("P{}", k + 1),
                                     FontId::proportional(hdr_font),
-                                    P_GEM,
+                                    pal().accent,
                                 );
                             }
                             ui.painter().line_segment(
                                 [pos2(r.min.x, r.max.y), r.max],
-                                Stroke::new(2.0_f32, P_GEM),
+                                Stroke::new(2.0_f32, pal().accent),
                             );
                         }
                         let (avg_r, _) = ui.allocate_exact_size(cell_sz, Sense::hover());
-                        ui.painter().rect_filled(avg_r, 0.0, P_INDIGO_2);
+                        ui.painter().rect_filled(avg_r, 0.0, pal().plate);
                         ui.painter().rect_stroke(
                             avg_r,
                             0.0,
-                            Stroke::new(1.0_f32, P_LINE),
+                            Stroke::new(1.0_f32, pal().line),
                             StrokeKind::Inside,
                         );
                         ui.painter().text(
                             avg_r.center(),
                             Align2::CENTER_CENTER,
-                            "AVG",
+                            t::AVG.get(lang),
                             FontId::proportional(hdr_font),
-                            P_GLINT,
+                            pal().bright,
                         );
                     });
 
@@ -452,13 +461,13 @@ impl TrueSightGuiApp {
                                 }
                                 ui.painter().line_segment(
                                     [pos2(rh_r.max.x, rh_r.min.y), rh_r.max],
-                                    Stroke::new(2.0_f32, P_GEM),
+                                    Stroke::new(2.0_f32, pal().accent),
                                 );
                             } else {
                                 ui.painter().rect_stroke(
                                     rh_r,
                                     0.0,
-                                    Stroke::new(1.0_f32, P_GEM),
+                                    Stroke::new(1.0_f32, pal().accent),
                                     StrokeKind::Inside,
                                 );
                                 ui.painter().text(
@@ -466,18 +475,18 @@ impl TrueSightGuiApp {
                                     Align2::CENTER_CENTER,
                                     format!("P{}", i + 1),
                                     FontId::proportional(hdr_font),
-                                    P_GEM,
+                                    pal().accent,
                                 );
                             }
 
                             for k in 0..TEAM_SIZE {
                                 if i == k {
                                     let (dr, _) = ui.allocate_exact_size(cell_sz, Sense::hover());
-                                    ui.painter().rect_filled(dr, 0.0, P_INDIGO_2);
+                                    ui.painter().rect_filled(dr, 0.0, pal().plate);
                                     ui.painter().rect_stroke(
                                         dr,
                                         0.0,
-                                        Stroke::new(1.0_f32, P_LINE),
+                                        Stroke::new(1.0_f32, pal().line),
                                         StrokeKind::Inside,
                                     );
                                     ui.painter().text(
@@ -485,7 +494,7 @@ impl TrueSightGuiApp {
                                         Align2::CENTER_CENTER,
                                         "—",
                                         FontId::proportional(hdr_font),
-                                        P_LINE,
+                                        pal().line,
                                     );
                                 } else if let (Some(partner), Some(syn)) = (
                                     self.session.draft.allies[k],
@@ -503,7 +512,7 @@ impl TrueSightGuiApp {
                                     ui.painter().rect_stroke(
                                         er,
                                         0.0,
-                                        Stroke::new(1.0_f32, P_LINE),
+                                        Stroke::new(1.0_f32, pal().line),
                                         StrokeKind::Inside,
                                     );
                                 }
@@ -525,7 +534,7 @@ impl TrueSightGuiApp {
                             ui.painter().rect_stroke(
                                 er,
                                 0.0,
-                                Stroke::new(1.0_f32, P_LINE),
+                                Stroke::new(1.0_f32, pal().line),
                                 StrokeKind::Inside,
                             );
                         }
@@ -533,7 +542,7 @@ impl TrueSightGuiApp {
                             ui,
                             cell_sz,
                             analysis.ally_synergy_norm * 100.0,
-                            "ALLY SYN",
+                            t::ALLY_SYN.get(lang),
                         );
                     });
                 })
@@ -543,18 +552,19 @@ impl TrueSightGuiApp {
             .inner;
 
         ui.add_space(6.0);
-        paint_matrix_scale_bar(ui, "Anti-synergy", "Synergy");
+        paint_matrix_scale_bar(ui, t::ANTI_SYNERGY.get(lang), t::SYNERGY.get(lang));
         ui.add_space(2.0);
         let note_resp = ui.label(
-            RichText::new("Symmetric ally pairs. Right col = avg synergy with allies; corner = normalized Ally Synergy.")
+            RichText::new(t::SYNERGY_NOTE.get(lang))
                 .size(9.0)
-                .color(P_MUTED),
+                .color(pal().muted),
         );
         (grid_rect, cell_sz, h_gap, v_gap, note_resp.rect.max.y)
     }
 
     fn render_comp_tab(&self, ui: &mut egui::Ui, analysis: &DraftAnalysis5v5) -> Rect {
         let tr = super::i18n::strings(self.session.ui_language);
+        let lang = self.session.ui_language;
         let ally_diag = compute_comp_diagnostic(&self.session.draft.allies, &self.session.matrix);
         let enemy_diag = compute_comp_diagnostic(&self.session.draft.enemies, &self.session.matrix);
         let ally_pct = ally_diag.score * 100.0;
@@ -572,7 +582,7 @@ impl TrueSightGuiApp {
                 ui.label(
                     RichText::new(format!("{} · {} / 5", tr.allies_title, ally_diag.picked))
                         .size(9.5)
-                        .color(P_MUTED),
+                        .color(pal().muted),
                 );
                 ui.label(
                     RichText::new(fmt_pct(ally_pct))
@@ -588,14 +598,18 @@ impl TrueSightGuiApp {
                         .strong()
                         .color(tone_for_user(comp_edge, 1.0).color()),
                 );
-                ui.label(RichText::new(tr.comp_edge_label).size(9.0).color(P_MUTED));
+                ui.label(
+                    RichText::new(tr.comp_edge_label)
+                        .size(9.0)
+                        .color(pal().muted),
+                );
             });
             cols[2].with_layout(Layout::top_down(Align::Max), |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.label(
                     RichText::new(format!("{} · {} / 5", tr.enemies_title, enemy_diag.picked))
                         .size(9.5)
-                        .color(P_MUTED),
+                        .color(pal().muted),
                 );
                 ui.label(
                     RichText::new(fmt_pct(enemy_pct))
@@ -610,18 +624,24 @@ impl TrueSightGuiApp {
         ui.add_space(6.0);
 
         // 2. Four Symmetrical Mirror Rows (Melee, Ranged, Disables, Initiators)
-        let mirror_rows: [(&str, &str, &[HeroId], &[HeroId]); 4] = [
-            ("MELEE", "1-3 ideal", &ally_diag.melee, &enemy_diag.melee),
-            ("RANGED", "avoid 5", &ally_diag.ranged, &enemy_diag.ranged),
+        let ideal = |range: &str| t::IDEAL.fill(lang, &[&range]);
+        let mirror_rows: [(t::Phrase, String, &[HeroId], &[HeroId]); 4] = [
+            (t::MELEE, ideal("1-3"), &ally_diag.melee, &enemy_diag.melee),
             (
-                "DISABLES",
-                ">= 2 ideal",
+                t::RANGED,
+                t::AVOID_5.get(lang).into(),
+                &ally_diag.ranged,
+                &enemy_diag.ranged,
+            ),
+            (
+                t::DISABLES,
+                ideal(">= 2"),
                 &ally_diag.disables,
                 &enemy_diag.disables,
             ),
             (
-                "INITIATORS",
-                ">= 1 ideal",
+                t::INITIATORS,
+                ideal(">= 1"),
                 &ally_diag.initiators,
                 &enemy_diag.initiators,
             ),
@@ -676,8 +696,13 @@ impl TrueSightGuiApp {
                         |ui| {
                             ui.set_min_width(mir_mid_w);
                             ui.spacing_mut().item_spacing.y = 0.0;
-                            ui.label(RichText::new(title).size(9.5).strong().color(P_SILVER));
-                            ui.label(RichText::new(sub).size(8.5).color(P_MUTED));
+                            ui.label(
+                                RichText::new(title.get(lang))
+                                    .size(9.5)
+                                    .strong()
+                                    .color(pal().text),
+                            );
+                            ui.label(RichText::new(sub).size(8.5).color(pal().muted));
                         },
                     );
 
@@ -731,16 +756,21 @@ impl TrueSightGuiApp {
                     Layout::left_to_right(Align::Center),
                     |ui| {
                         ui.set_min_width(rule_col_w);
-                        ui.label(RichText::new("RULE").size(9.0).strong().color(P_MUTED));
+                        ui.label(
+                            RichText::new(t::RULE.get(lang))
+                                .size(9.0)
+                                .strong()
+                                .color(pal().muted),
+                        );
                     },
                 );
-                for h in ["IMP", "ALLIES", "ENEMIES"] {
+                for h in [t::IMPACT.get(lang), tr.allies_title, tr.enemies_title] {
                     ui.allocate_ui_with_layout(
                         vec2(stat_col_w, 16.0),
                         Layout::centered_and_justified(egui::Direction::LeftToRight),
                         |ui| {
                             ui.set_min_width(stat_col_w);
-                            ui.label(RichText::new(h).size(9.0).strong().color(P_MUTED));
+                            ui.label(RichText::new(h).size(9.0).strong().color(pal().muted));
                         },
                     );
                 }
@@ -756,9 +786,9 @@ impl TrueSightGuiApp {
                             ui.set_max_width(rule_col_w);
                             ui.add(
                                 egui::Label::new(
-                                    RichText::new(rule_name)
+                                    RichText::new(t::localize(lang, rule_name))
                                         .size(if narrow_comp { 9.0 } else { 10.0 })
-                                        .color(P_SILVER),
+                                        .color(pal().text),
                                 )
                                 .truncate(),
                             );
@@ -783,7 +813,7 @@ impl TrueSightGuiApp {
                                 let c = tone_for_user(imp_pct, 1.0).color();
                                 paint_mini_badge(ui, &fmt_pct(imp_pct), c, c);
                             } else {
-                                ui.label(RichText::new("·").size(10.0).color(P_LINE));
+                                ui.label(RichText::new("·").size(10.0).color(pal().line));
                             }
                         },
                     );
@@ -795,7 +825,7 @@ impl TrueSightGuiApp {
                                 let c = tone_for_user(imp_pct, -1.0).color();
                                 paint_mini_badge(ui, &fmt_pct(imp_pct), c, c);
                             } else {
-                                ui.label(RichText::new("·").size(10.0).color(P_LINE));
+                                ui.label(RichText::new("·").size(10.0).color(pal().line));
                             }
                         },
                     );
@@ -810,22 +840,24 @@ impl TrueSightGuiApp {
         let m_cnt = ally_diag.melee.len();
         let r_cnt = ally_diag.ranged.len();
         let hint_fr = egui::Frame::NONE
-            .fill(P_INDIGO_2)
+            .fill(pal().plate)
             .inner_margin(Margin::symmetric(8, 6))
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.add(
                     egui::Label::new(
-                        RichText::new(format!(
-                            "Next pick (Pos {}): melee -> {}M / {}R · ranged -> {}M / {}R.",
-                            target_idx + 1,
-                            m_cnt + 1,
-                            r_cnt,
-                            m_cnt,
-                            r_cnt + 1
+                        RichText::new(t::NEXT_PICK.fill(
+                            lang,
+                            &[
+                                &(target_idx + 1),
+                                &(m_cnt + 1),
+                                &r_cnt,
+                                &m_cnt,
+                                &(r_cnt + 1),
+                            ],
                         ))
                         .size(10.0)
-                        .color(P_SILVER),
+                        .color(pal().text),
                     )
                     .wrap(),
                 );
@@ -834,7 +866,7 @@ impl TrueSightGuiApp {
         ui.painter().rect_filled(
             Rect::from_min_max(hr.min, pos2(hr.min.x + 3.0, hr.max.y)),
             0.0,
-            P_GEM,
+            pal().accent,
         );
         enemies_hdr_rect
     }

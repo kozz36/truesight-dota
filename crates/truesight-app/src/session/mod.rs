@@ -4,6 +4,9 @@
 //! `impl AppSession` block (or the supporting types) and the public items are re-exported here so
 //! `crate::session::X` paths stay stable.
 
+mod appearance;
+#[cfg(test)]
+mod appearance_tests;
 mod build;
 mod config;
 mod derived;
@@ -16,6 +19,11 @@ mod stratz;
 mod sync;
 
 // Re-exports preserve the pre-split `session::X` paths even where no in-crate caller uses them.
+#[cfg(feature = "gui")]
+pub use appearance::CLICK_REST_RANGE;
+use appearance::DEFAULT_CLICK_REST_SECS;
+#[allow(unused_imports)]
+pub use appearance::{OverlayTheme, UiTheme};
 #[allow(unused_imports)]
 pub use config::{UiConfig, UiLanguage, load_ui_config_from_dir, save_ui_config_to_dir};
 #[allow(unused_imports)]
@@ -95,6 +103,8 @@ pub struct AppSession {
     sync_workers: Vec<std::thread::JoinHandle<()>>,
     sync_runner: BackgroundSyncRunner,
     last_rules_state: Option<String>,
+    /// When GSI last reported a game state.
+    last_rules_state_at: Option<std::time::Instant>,
     vision_reset_pending: bool,
     vision_slots: [[Option<HeroId>; TEAM_SIZE]; 2],
     vision_owned: Vec<(Side, HeroId)>,
@@ -122,6 +132,10 @@ pub struct AppSession {
     pub known_monitors: Vec<MonitorRect>,
     pub active_capture_strip_rect: Option<(f32, f32, f32, f32)>,
     pub ui_language: UiLanguage,
+    pub ui_theme: UiTheme,
+    pub overlay_theme: OverlayTheme,
+    pub ambient_effects: bool,
+    pub click_rest_secs: u32,
     pub pass_hotkey: PassHotkey,
 }
 
@@ -216,6 +230,7 @@ impl AppSession {
                 mgr.sync_from_opendota(force).map_err(|e| e.to_string())
             }),
             last_rules_state: None,
+            last_rules_state_at: None,
             vision_reset_pending: false,
             vision_slots: [[None; TEAM_SIZE]; 2],
             vision_owned: Vec::new(),
@@ -242,6 +257,10 @@ impl AppSession {
             known_monitors: Vec::new(),
             active_capture_strip_rect: None,
             ui_language: ui_cfg.ui_language,
+            ui_theme: ui_cfg.ui_theme,
+            overlay_theme: ui_cfg.overlay_theme,
+            ambient_effects: ui_cfg.ambient_effects,
+            click_rest_secs: ui_cfg.click_rest_secs,
             pass_hotkey: ui_cfg.pass_hotkey,
         })
     }

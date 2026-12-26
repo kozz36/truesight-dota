@@ -1,4 +1,6 @@
 use super::TrueSightGuiApp;
+use super::i18n as t;
+use super::skin::title_text;
 use super::theme::*;
 use eframe::egui::{
     self, Align, Align2, CornerRadius, FontId, Layout, Rect, RichText, Sense, Stroke, StrokeKind,
@@ -22,6 +24,7 @@ impl TrueSightGuiApp {
         ui: &mut egui::Ui,
     ) -> SuggestedRenderOutput {
         let tr = super::i18n::strings(self.session.ui_language);
+        let lang = self.session.ui_language;
         let target_role = self.session.draft.target_role;
         let target_slot_idx = target_role.index();
         let mut last_col_max_x = 0.0_f32;
@@ -38,14 +41,17 @@ impl TrueSightGuiApp {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = if compact_hdr { 4.0 } else { 8.0 };
                 ui.label(
-                    RichText::new(format!(
-                        "{} · {}",
-                        tr.suggested_picks_title,
-                        target_role.label().to_ascii_uppercase()
-                    ))
-                    .size(if compact_hdr { 10.0 } else { 11.0 })
+                    title_text(
+                        ui,
+                        format!(
+                            "{} · {}",
+                            tr.suggested_picks_title,
+                            target_role.label().to_ascii_uppercase()
+                        ),
+                        if compact_hdr { 10.0 } else { 11.5 },
+                    )
                     .strong()
-                    .color(P_GLINT),
+                    .color(pal().bright),
                 );
                 let build_btn = egui::Button::new(
                     RichText::new(tr.build_view_btn)
@@ -53,8 +59,8 @@ impl TrueSightGuiApp {
                         .strong()
                         .color(P_CYAN),
                 )
-                .fill(P_INDIGO_2)
-                .stroke(Stroke::new(1.0_f32, P_GEM_DEEP));
+                .fill(pal().plate)
+                .stroke(Stroke::new(1.0_f32, pal().accent_deep));
                 if ui
                     .add(build_btn)
                     .on_hover_text(tr.build_view_hover)
@@ -71,7 +77,7 @@ impl TrueSightGuiApp {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.suggest_filter)
                             .desired_width(if compact_hdr { 88.0 } else { 135.0 })
-                            .hint_text("Filter..."),
+                            .hint_text(t::FILTER.get(lang)),
                     );
 
                     ui.horizontal(|ui| {
@@ -87,10 +93,13 @@ impl TrueSightGuiApp {
                                 RichText::new(lbl)
                                     .size(if compact_hdr { 9.5 } else { 10.0 })
                                     .strong()
-                                    .color(if is_on { P_VOID } else { P_MUTED }),
+                                    .color(if is_on { pal().void } else { pal().muted }),
                             )
-                            .fill(if is_on { P_GEM } else { P_INDIGO_2 })
-                            .stroke(Stroke::new(1.0_f32, if is_on { P_GEM } else { P_LINE }));
+                            .fill(if is_on { pal().accent } else { pal().plate })
+                            .stroke(Stroke::new(
+                                1.0_f32,
+                                if is_on { pal().accent } else { pal().line },
+                            ));
                             if ui.add(btn).clicked() {
                                 self.session.draft.target_role = role;
                             }
@@ -154,7 +163,7 @@ impl TrueSightGuiApp {
                         .matrix
                         .hero(rec.hero_id)
                         .map(|h| h.display_name.as_str())
-                        .unwrap_or("Unknown")
+                        .unwrap_or(t::UNKNOWN.get(lang))
                         .to_ascii_lowercase()
                         .contains(&filter_lower)
                 })
@@ -187,7 +196,7 @@ impl TrueSightGuiApp {
                                                     RichText::new("#")
                                                         .size(hdr_font)
                                                         .strong()
-                                                        .color(P_MUTED),
+                                                        .color(pal().muted),
                                                 );
                                                 hdr_y_center = rank_hdr.rect.center().y;
                                                 ui.allocate_ui_with_layout(
@@ -196,80 +205,95 @@ impl TrueSightGuiApp {
                                                     |ui| {
                                                         ui.set_min_width(hero_col_w);
                                                         ui.label(
-                                                            RichText::new("HERO")
+                                                            RichText::new(t::COL_HERO.get(lang))
                                                                 .size(hdr_font)
                                                                 .strong()
-                                                                .color(P_MUTED),
+                                                                .color(pal().muted),
                                                         );
                                                     },
                                                 );
                                                 ui.label(
-                                                    RichText::new(if compact_tbl {
-                                                        "WIN%"
-                                                    } else {
-                                                        "PROJECTED WIN"
-                                                    })
+                                                    RichText::new(
+                                                        if compact_tbl {
+                                                            t::COL_WIN_SHORT
+                                                        } else {
+                                                            t::COL_WIN
+                                                        }
+                                                        .get(lang),
+                                                    )
                                                     .size(hdr_font)
                                                     .strong()
-                                                    .color(P_MUTED),
+                                                    .color(pal().muted),
                                                 );
                                                 ui.label(
-                                                    RichText::new("GAIN")
+                                                    RichText::new(t::COL_GAIN.get(lang))
                                                         .size(hdr_font)
                                                         .strong()
-                                                        .color(P_MUTED),
+                                                        .color(pal().muted),
                                                 );
                                                 ui.label(
-                                                    RichText::new(if compact_tbl {
-                                                        "META"
-                                                    } else {
-                                                        "META WR"
-                                                    })
+                                                    RichText::new(
+                                                        if compact_tbl {
+                                                            t::COL_META_SHORT
+                                                        } else {
+                                                            t::COL_META
+                                                        }
+                                                        .get(lang),
+                                                    )
                                                     .size(hdr_font)
                                                     .strong()
-                                                    .color(P_MUTED),
+                                                    .color(pal().muted),
                                                 );
                                                 ui.label(
-                                                    RichText::new("7D")
+                                                    RichText::new(t::COL_7D.get(lang))
                                                         .size(hdr_font)
                                                         .strong()
-                                                        .color(P_MUTED),
+                                                        .color(pal().muted),
                                                 );
                                                 ui.label(
-                                                    RichText::new("VS ENEMIES")
+                                                    RichText::new(t::COL_VS.get(lang))
                                                         .size(hdr_font)
                                                         .strong()
-                                                        .color(P_MUTED),
+                                                        .color(pal().muted),
                                                 );
                                                 ui.label(
-                                                    RichText::new(if compact_tbl {
-                                                        "CNT"
-                                                    } else {
-                                                        "AVG CNT"
-                                                    })
+                                                    RichText::new(
+                                                        if compact_tbl {
+                                                            t::COL_CNT_SHORT
+                                                        } else {
+                                                            t::COL_CNT
+                                                        }
+                                                        .get(lang),
+                                                    )
                                                     .size(hdr_font)
                                                     .strong()
-                                                    .color(P_MUTED),
+                                                    .color(pal().muted),
                                                 );
                                                 ui.label(
-                                                    RichText::new(if compact_tbl {
-                                                        "SYN"
-                                                    } else {
-                                                        "AVG SYN"
-                                                    })
+                                                    RichText::new(
+                                                        if compact_tbl {
+                                                            t::COL_SYN_SHORT
+                                                        } else {
+                                                            t::COL_SYN
+                                                        }
+                                                        .get(lang),
+                                                    )
                                                     .size(hdr_font)
                                                     .strong()
-                                                    .color(P_MUTED),
+                                                    .color(pal().muted),
                                                 );
                                                 let comfort_hdr = ui.label(
-                                                    RichText::new(if compact_tbl {
-                                                        "CMFT"
-                                                    } else {
-                                                        "COMFORT"
-                                                    })
+                                                    RichText::new(
+                                                        if compact_tbl {
+                                                            t::COL_COMFORT_SHORT
+                                                        } else {
+                                                            t::COL_COMFORT
+                                                        }
+                                                        .get(lang),
+                                                    )
                                                     .size(hdr_font)
                                                     .strong()
-                                                    .color(P_MUTED),
+                                                    .color(pal().muted),
                                                 );
                                                 comfort_hdr_max_x = comfort_hdr.rect.max.x;
                                                 ui.end_row();
@@ -279,14 +303,14 @@ impl TrueSightGuiApp {
                                                         self.session.matrix.hero(rec.hero_id);
                                                     let name = profile
                                                         .map(|h| h.display_name.as_str())
-                                                        .unwrap_or("Unknown");
+                                                        .unwrap_or(t::UNKNOWN.get(lang));
 
                                                     // 1. Rank
                                                     ui.label(
                                                         RichText::new(format!("{}", idx + 1))
                                                             .size(body_font)
                                                             .strong()
-                                                            .color(P_MUTED),
+                                                            .color(pal().muted),
                                                     );
 
                                                     // 2. Hero Portrait + Name (exact row bounds for pinned PICK)
@@ -307,15 +331,14 @@ impl TrueSightGuiApp {
                                                                 ui,
                                                                 tex,
                                                                 portrait_sz,
-                                                                P_LINE,
+                                                                pal().line,
                                                                 1.0,
                                                             );
                                                             ui.add(
                                                                 egui::Label::new(
-                                                                    RichText::new(name)
-                                                                        .size(body_font)
+                                                                    title_text(ui, name, body_font)
                                                                         .strong()
-                                                                        .color(P_GLINT),
+                                                                        .color(pal().bright),
                                                                 )
                                                                 .truncate(),
                                                             );
@@ -342,7 +365,7 @@ impl TrueSightGuiApp {
                                                                 ))
                                                                 .size(body_font)
                                                                 .strong()
-                                                                .color(P_GLINT),
+                                                                .color(pal().bright),
                                                             );
                                                             let (bar_r, _) = ui
                                                                 .allocate_exact_size(
@@ -350,7 +373,9 @@ impl TrueSightGuiApp {
                                                                     Sense::hover(),
                                                                 );
                                                             ui.painter().rect_filled(
-                                                                bar_r, 0.0, P_INDIGO_3,
+                                                                bar_r,
+                                                                0.0,
+                                                                pal().raised,
                                                             );
                                                             let fw = bar_r.width()
                                                                 * (proj / 100.0).clamp(0.0, 1.0);
@@ -386,7 +411,7 @@ impl TrueSightGuiApp {
                                                             rec.base_meta_wr * 100.0
                                                         ))
                                                         .size(stat_font)
-                                                        .color(P_SILVER),
+                                                        .color(pal().text),
                                                     );
 
                                                     // 6. 7d Trend
@@ -404,7 +429,7 @@ impl TrueSightGuiApp {
                                                         ui.label(
                                                             RichText::new("·")
                                                                 .size(stat_font)
-                                                                .color(P_MUTED),
+                                                                .color(pal().muted),
                                                         );
                                                     }
 
@@ -457,7 +482,8 @@ impl TrueSightGuiApp {
                                                                         r,
                                                                         0.0,
                                                                         Stroke::new(
-                                                                            1.0_f32, P_LINE,
+                                                                            1.0_f32,
+                                                                            pal().line,
                                                                         ),
                                                                         StrokeKind::Inside,
                                                                     );
@@ -535,7 +561,7 @@ impl TrueSightGuiApp {
                                                                     if k < pips {
                                                                         P_CYAN
                                                                     } else {
-                                                                        P_INDIGO_3
+                                                                        pal().raised
                                                                     },
                                                                 );
                                                             }
@@ -558,9 +584,9 @@ impl TrueSightGuiApp {
                         ui.painter().text(
                             pos2(pick_area.center().x, hdr_y_center),
                             Align2::CENTER_CENTER,
-                            "ACT",
+                            t::COL_ACTION.get(lang),
                             FontId::proportional(hdr_font),
-                            P_MUTED,
+                            pal().muted,
                         );
                         if compact_tbl {
                             ui.spacing_mut().interact_size.y = 14.0;
@@ -576,7 +602,7 @@ impl TrueSightGuiApp {
                             let row_bg = if is_striped {
                                 ui.visuals().faint_bg_color
                             } else {
-                                P_INDIGO_1
+                                pal().panel
                             };
                             let stripe_rect = if is_striped {
                                 let r = Rect::from_min_max(
@@ -595,16 +621,19 @@ impl TrueSightGuiApp {
                                 .matrix
                                 .hero(rec.hero_id)
                                 .map(|h| h.display_name.clone())
-                                .unwrap_or_else(|| "Unknown".to_owned());
+                                .unwrap_or_else(|| t::UNKNOWN.get(lang).to_owned());
                             let btn_rect = Rect::from_center_size(
                                 pos2(pick_area.center().x, row_r.center().y),
                                 pick_btn_sz,
                             );
                             let pick_btn = egui::Button::new(
-                                RichText::new("PICK").size(pick_font).strong().color(P_GEM),
+                                RichText::new(t::PICK.get(lang))
+                                    .size(pick_font)
+                                    .strong()
+                                    .color(pal().accent),
                             )
                             .fill(row_bg)
-                            .stroke(Stroke::new(1.0_f32, P_GEM));
+                            .stroke(Stroke::new(1.0_f32, pal().accent));
                             let pick_resp = ui.put(btn_rect, pick_btn);
                             last_col_max_x = last_col_max_x.max(pick_resp.rect.max.x);
                             pick_rects.push(pick_resp.rect);

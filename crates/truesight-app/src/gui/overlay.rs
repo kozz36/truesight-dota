@@ -1,12 +1,14 @@
 use super::TrueSightGuiApp;
+use super::i18n as t;
 use super::overlay_backend::OverlayHostMode;
+use super::skin::{overlay_icon_button, stone_button, title_text};
 use super::surfaces::{paint_empty_matrix_slot, translucent};
 use super::theme::*;
 use super::viewmodel::compute_overlay_summary;
 use crate::session::OverlayGeometry;
 use eframe::egui::{
     self, Align, Color32, CornerRadius, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind,
-    Vec2, pos2, vec2,
+    pos2, vec2,
 };
 use truesight_core::domain::{Faction, HeroId, ItemId, Role, TEAM_SIZE};
 
@@ -55,44 +57,8 @@ fn paint_monitor_switch_icon(painter: &egui::Painter, rect: Rect, color: Color32
     let back = Rect::from_min_max(pos2(c.x - 5.5, c.y - 4.5), pos2(c.x + 1.5, c.y + 1.5));
     let front = Rect::from_min_max(pos2(c.x - 1.5, c.y - 1.5), pos2(c.x + 5.5, c.y + 4.5));
     painter.rect_stroke(back, 1.0, stroke, StrokeKind::Inside);
-    painter.rect_filled(front, 1.0, P_INDIGO_2);
+    painter.rect_filled(front, 1.0, pal().plate);
     painter.rect_stroke(front, 1.0, stroke, StrokeKind::Inside);
-}
-
-fn overlay_icon_button(
-    ui: &mut egui::Ui,
-    size: Vec2,
-    accent: Color32,
-    active: bool,
-    hover_text: &str,
-    paint_icon: impl FnOnce(&egui::Painter, Rect, Color32),
-) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let bg = if active || resp.hovered() {
-        translucent(P_INDIGO_3, 155)
-    } else {
-        translucent(P_INDIGO_2, 72)
-    };
-    let border = if active || resp.hovered() {
-        accent
-    } else {
-        translucent(P_LINE, 130)
-    };
-    let fg = if active || resp.hovered() {
-        accent
-    } else {
-        P_GLINT
-    };
-    let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(3), bg);
-    painter.rect_stroke(
-        rect,
-        CornerRadius::same(3),
-        Stroke::new(1.0_f32, border),
-        StrokeKind::Inside,
-    );
-    paint_icon(painter, rect, fg);
-    resp.on_hover_text(hover_text)
 }
 
 /// Layout and interaction telemetry returned by [`TrueSightGuiApp::render_overlay_panel`].
@@ -152,6 +118,11 @@ impl TrueSightGuiApp {
         ui: &mut egui::Ui,
         host_mode: OverlayHostMode,
     ) -> OverlayPanelOutput {
+        let _palette = super::skin::activate(self.session.effective_overlay_theme());
+        if host_mode == OverlayHostMode::Viewport && pal().theme != self.session.ui_theme {
+            // This viewport shares the window's context, whose fonts and widgets are the app theme's.
+            super::skin::apply_overlay_style(ui);
+        }
         match host_mode {
             OverlayHostMode::Viewport => self.textures.ensure_loaded(ui.ctx()),
             OverlayHostMode::LayerShell => self.overlay_textures.ensure_loaded(ui.ctx()),
@@ -181,14 +152,23 @@ impl TrueSightGuiApp {
         let mut build_ally_buttons = [Rect::NOTHING; TEAM_SIZE];
         let mut build_phases_rect = None;
 
+        let margin = super::skin::overlay_margin(ui.available_size(), summary.is_post_draft);
         let bg_idx = ui.painter().add(egui::Shape::Noop);
         let panel_resp = egui::Frame::NONE
             .fill(Color32::TRANSPARENT)
             .stroke(Stroke::NONE)
-            .inner_margin(Margin::same(8))
+            .inner_margin(margin)
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.set_min_height(ui.available_height());
+
+                // Low windows give up spacing before they give up rows.
+                let tight = ui.available_height() < 116.0;
+                if tight {
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                }
+                // Narrow windows drop the jewel so the title never meets the buttons.
+                let narrow = ui.available_width() < 276.0;
 
                 // Top mini-bar: hold-drag grip + title + WIN% on left; crisp vector icon controls on right
                 ui.horizontal(|ui| {
@@ -199,9 +179,9 @@ impl TrueSightGuiApp {
                     drag_handle = grip_rect;
                     let drag_active = self.overlay_drag_armed.is_some();
                     let grip_color = if drag_active || grip_resp.hovered() {
-                        P_GEM
+                        pal().accent
                     } else {
-                        P_MUTED
+                        pal().muted
                     };
                     paint_drag_grip_icon(ui.painter(), grip_rect, grip_color);
                     if interactive {
@@ -214,10 +194,9 @@ impl TrueSightGuiApp {
                             .on_hover_text(tr.overlay_drag_hover);
                     }
 
-                    if let Some(gem_tex) = textures.gem.as_ref() {
-                        let (gem_r, _) = ui.allocate_exact_size(vec2(14.0, 10.5), Sense::hover());
-                        ui.painter()
-                            .image(gem_tex.id(), gem_r, uv_full(), Color32::WHITE);
+                    if pal().theme.is_rendered() && !narrow {
+                        let (gem_r, _) = ui.allocate_exact_size(vec2(19.0, 16.0), Sense::hover());
+                        super::appearance::paint_jewel(ui, gem_r);
                         drag_hit_rect = drag_hit_rect.union(gem_r);
                     }
 
@@ -231,10 +210,9 @@ impl TrueSightGuiApp {
                             ui.spacing_mut().item_spacing.x = 4.0;
                             let title_resp = ui.add(
                                 egui::Label::new(
-                                    RichText::new(tr.overlay_title)
-                                        .size(9.5)
+                                    title_text(ui, tr.overlay_title, 9.5)
                                         .strong()
-                                        .color(P_GEM),
+                                        .color(pal().accent),
                                 )
                                 .sense(Sense::hover()),
                             );
@@ -266,7 +244,7 @@ impl TrueSightGuiApp {
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 3.0;
-                        let icon_sz = vec2(20.0, 18.0);
+                        let icon_sz = vec2(if narrow { 18.0 } else { 20.0 }, 18.0);
 
                         if overlay_icon_button(
                             ui,
@@ -283,7 +261,7 @@ impl TrueSightGuiApp {
 
                         if self.session.overlay_geometry.click_through {
                             egui::Frame::NONE
-                                .fill(translucent(P_INDIGO_2, 110))
+                                .fill(translucent(pal().plate, 110))
                                 .corner_radius(CornerRadius::same(3))
                                 .stroke(Stroke::new(1.0_f32, P_NEUTRAL))
                                 .inner_margin(Margin::symmetric(4, 1))
@@ -325,7 +303,7 @@ impl TrueSightGuiApp {
                         let reset_resp = overlay_icon_button(
                             ui,
                             icon_sz,
-                            P_GEM,
+                            pal().accent,
                             false,
                             tr.reset_hover,
                             paint_reset_icon,
@@ -376,7 +354,7 @@ impl TrueSightGuiApp {
                                 icon_sz,
                                 P_CYAN,
                                 false,
-                                "Move overlay to next monitor",
+                                t::NEXT_MONITOR.get(self.session.ui_language),
                                 paint_monitor_switch_icon,
                             )
                             .clicked()
@@ -386,57 +364,29 @@ impl TrueSightGuiApp {
                     });
                 });
 
-                ui.add_space(4.0);
+                ui.add_space(if tight { 1.0 } else { 4.0 });
 
                 if !summary.is_post_draft {
-                    // Role selector P1..P5
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0;
-                        for (idx, role) in Role::ALL.into_iter().enumerate() {
-                            let is_on = summary.target_role == role;
-                            let btn = egui::Button::new(
-                                RichText::new(format!("P{}", idx + 1))
-                                    .size(9.0)
-                                    .strong()
-                                    .color(if is_on { P_VOID } else { P_SILVER }),
-                            )
-                            .fill(if is_on {
-                                P_GEM
-                            } else {
-                                translucent(P_INDIGO_2, 76)
-                            })
-                            .stroke(Stroke::new(
-                                1.0_f32,
-                                if is_on {
-                                    P_GEM
-                                } else {
-                                    translucent(P_LINE, 130)
-                                },
-                            ))
-                            .corner_radius(CornerRadius::same(3));
-                            if ui.add(btn).clicked() {
-                                clicked_role = Some(role);
-                            }
-                        }
-                    });
-
-                    ui.add_space(4.0);
-
                     let body_w = ui.available_width();
-                    // Reserve 14px strip at the bottom so the resize corner handle stays clear.
-                    let body_h = (ui.available_height() - 14.0).max(52.0);
+                    // Keep the resize corner handle clear where the margin does not already do it.
+                    let handle_strip = (22.0 - margin.bottomf()).max(0.0);
+                    let body_h = (ui.available_height() - handle_strip).max(52.0);
                     let matrix_col_w = (body_w * 0.44).clamp(84.0, 260.0);
                     let picks_col_w = (body_w - matrix_col_w - 8.0).max(96.0);
                     let grid_gap = 2.0_f32;
                     let cell_side = ((matrix_col_w - 5.0 * grid_gap) / 6.0)
-                        .min(((body_h - 14.0 - 5.0 * grid_gap) / 6.0).max(10.0))
+                        .min(((body_h - 18.0 - 5.0 * grid_gap) / 6.0).max(10.0))
                         .clamp(10.0, 38.0);
                     let matrix_content_w = 6.0 * cell_side + 5.0 * grid_gap;
                     let cell_sz = vec2(cell_side, cell_side);
                     let cell_font = (cell_side * 0.27).clamp(6.8, 10.5);
-                    let max_picks = ((body_h - 14.0) / 18.0).floor().clamp(2.0, 8.0) as usize;
+                    let pill_h = 16.0_f32;
+                    let max_picks = ((body_h - pill_h - 4.0 - 14.0) / 18.6)
+                        .floor()
+                        .clamp(2.0, 8.0) as usize;
 
-                    // Draft phase: Hero-portrait Top Suggestions (left) + 5x5 Intensity Matrix (centered right)
+                    // Draft phase: role selector and Top Suggestions (left) + 5x5 Intensity Matrix, which
+                    // uses the whole height next to them (centered right)
                     ui.horizontal_top(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
 
@@ -445,15 +395,34 @@ impl TrueSightGuiApp {
                             Layout::top_down(Align::Min),
                             |ui| {
                                 ui.spacing_mut().item_spacing.y = 2.0;
+                                // Rows are as tall as their portrait, so whole rows fit.
+                                ui.spacing_mut().interact_size.y = 14.6;
+                                // Role selector P1..P5, never wider than its column.
+                                let pill_w = ((picks_col_w - 8.0) / 5.0).min(28.0);
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 2.0;
+                                    ui.spacing_mut().button_padding = vec2(1.0, 0.0);
+                                    for (idx, role) in Role::ALL.into_iter().enumerate() {
+                                        let on = summary.target_role == role;
+                                        let label = RichText::new(format!("P{}", idx + 1))
+                                            .size(9.0)
+                                            .strong();
+                                        let size = vec2(pill_w, pill_h);
+                                        if stone_button(ui, label, on, true, size).clicked() {
+                                            clicked_role = Some(role);
+                                        }
+                                    }
+                                });
+                                ui.add_space(2.0);
                                 super::surfaces::overlay_scrim_label(
                                     ui,
-                                    format!(
-                                        "TOP {} PICKS",
-                                        summary.target_role.label().to_ascii_uppercase()
+                                    t::TOP_PICKS.fill(
+                                        self.session.ui_language,
+                                        &[&summary.target_role.label().to_ascii_uppercase()],
                                     ),
                                     9.0,
                                     true,
-                                    P_SILVER,
+                                    pal().text,
                                 );
                                 if summary.top_suggestions.is_empty() {
                                     super::surfaces::overlay_scrim_label(
@@ -461,7 +430,7 @@ impl TrueSightGuiApp {
                                         tr.overlay_no_suggestions,
                                         9.5,
                                         false,
-                                        P_SILVER,
+                                        pal().text,
                                     );
                                 } else {
                                     for (idx, (hid, name, win_pct)) in
@@ -490,7 +459,7 @@ impl TrueSightGuiApp {
                                                             idx + 1
                                                         ))
                                                         .size(9.5)
-                                                        .color(P_GLINT),
+                                                        .color(pal().bright),
                                                     )
                                                     .truncate(),
                                                 );
@@ -525,9 +494,11 @@ impl TrueSightGuiApp {
                                             tr.overlay_cnt_label,
                                             9.0,
                                             true,
-                                            P_SILVER,
+                                            pal().text,
                                         );
                                         ui.spacing_mut().item_spacing = vec2(grid_gap, grid_gap);
+                                        // Rows are as tall as their cells, so the grid always fits.
+                                        ui.spacing_mut().interact_size.y = cell_side;
 
                                         // Column Header Row: Blank corner + 5 Enemy Hero Portraits
                                         ui.horizontal(|ui| {
@@ -556,8 +527,11 @@ impl TrueSightGuiApp {
                                                             Color32::WHITE,
                                                         );
                                                     } else {
-                                                        ui.painter()
-                                                            .rect_filled(r, 0.0, P_INDIGO_2);
+                                                        ui.painter().rect_filled(
+                                                            r,
+                                                            0.0,
+                                                            pal().plate,
+                                                        );
                                                     }
                                                 } else {
                                                     let lbl = format!("E{}", col + 1);
@@ -596,8 +570,11 @@ impl TrueSightGuiApp {
                                                             Color32::WHITE,
                                                         );
                                                     } else {
-                                                        ui.painter()
-                                                            .rect_filled(rh, 0.0, P_INDIGO_2);
+                                                        ui.painter().rect_filled(
+                                                            rh,
+                                                            0.0,
+                                                            pal().plate,
+                                                        );
                                                     }
                                                 } else {
                                                     let lbl = format!("A{}", row + 1);
@@ -638,14 +615,20 @@ impl TrueSightGuiApp {
                                                                 self.session.matrix.hero(p.hero_id)
                                                             })
                                                             .map(|h| h.display_name.as_str())
-                                                            .unwrap_or("Ally");
+                                                            .unwrap_or(
+                                                                t::ALLY
+                                                                    .get(self.session.ui_language),
+                                                            );
                                                         let e_name = self.session.draft.enemies
                                                             [col]
                                                             .and_then(|p| {
                                                                 self.session.matrix.hero(p.hero_id)
                                                             })
                                                             .map(|h| h.display_name.as_str())
-                                                            .unwrap_or("Enemy");
+                                                            .unwrap_or(
+                                                                t::ENEMY
+                                                                    .get(self.session.ui_language),
+                                                            );
                                                         cell_resp.on_hover_text(format!(
                                                             "{a_name} vs {e_name}: {}",
                                                             fmt_pct(delta * 100.0)
@@ -683,18 +666,28 @@ impl TrueSightGuiApp {
             });
 
         let panel_rect = panel_resp.response.rect;
-        let grain_id = super::surfaces::gem_grain_texture_id(ui.ctx());
-        let glow_id = super::surfaces::gem_glow_texture_id(ui.ctx());
-        ui.painter().set(
-            bg_idx,
-            super::surfaces::build_overlay_glass_background(
-                panel_rect,
-                self.session.overlay_opacity,
-                grain_id,
-                glow_id,
-            ),
-        );
-        super::surfaces::paint_overlay_glass_frame(ui.painter(), panel_rect);
+        // Content can be taller than a small window: keep the whole frame on screen.
+        let frame_rect = panel_rect.intersect(ui.ctx().content_rect());
+        let opacity = crate::AppSession::sanitize_overlay_opacity(self.session.overlay_opacity);
+        let build_view = summary.is_post_draft;
+        if let Some(surface) =
+            super::skin::overlay_surface(ui.ctx(), frame_rect, opacity, build_view)
+        {
+            ui.painter().set(bg_idx, surface);
+        } else {
+            let grain_id = super::surfaces::gem_grain_texture_id(ui.ctx());
+            let glow_id = super::surfaces::gem_glow_texture_id(ui.ctx());
+            ui.painter().set(
+                bg_idx,
+                super::surfaces::build_overlay_glass_background(
+                    panel_rect,
+                    self.session.overlay_opacity,
+                    grain_id,
+                    glow_id,
+                ),
+            );
+            super::surfaces::paint_overlay_glass_frame(ui.painter(), panel_rect);
+        }
         let visible_rect = ui.ctx().content_rect();
         let clamped_panel = visible_rect.intersect(panel_rect);
         let handle_anchor = if clamped_panel.width() >= 20.0 && clamped_panel.height() >= 20.0 {
@@ -724,9 +717,9 @@ impl TrueSightGuiApp {
                 .on_hover_text(tr.overlay_resize_hover);
             let resize_active = self.overlay_resize_armed.is_some();
             let line_col = if resize_active || resize_resp.hovered() {
-                P_GEM
+                pal().accent
             } else {
-                P_MUTED
+                pal().muted
             };
             let fg_painter = ui.ctx().layer_painter(egui::LayerId::new(
                 egui::Order::Foreground,
@@ -738,7 +731,7 @@ impl TrueSightGuiApp {
                     resize_handle.max,
                     egui::pos2(resize_handle.left(), resize_handle.bottom()),
                 ],
-                P_VOID.gamma_multiply(0.92),
+                pal().void.gamma_multiply(0.92),
                 Stroke::NONE,
             ));
             for offset in [3.5_f32, 7.0, 10.5] {
