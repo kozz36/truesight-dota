@@ -4,6 +4,9 @@
 //! `impl AppSession` block (or the supporting types) and the public items are re-exported here so
 //! `crate::session::X` paths stay stable.
 
+mod appearance;
+#[cfg(test)]
+mod appearance_tests;
 mod build;
 mod config;
 mod derived;
@@ -16,6 +19,8 @@ mod stratz;
 mod sync;
 
 // Re-exports preserve the pre-split `session::X` paths even where no in-crate caller uses them.
+#[allow(unused_imports)]
+pub use appearance::{OverlayTheme, UiTheme};
 #[allow(unused_imports)]
 pub use config::{UiConfig, UiLanguage, load_ui_config_from_dir, save_ui_config_to_dir};
 #[allow(unused_imports)]
@@ -122,6 +127,9 @@ pub struct AppSession {
     pub known_monitors: Vec<MonitorRect>,
     pub active_capture_strip_rect: Option<(f32, f32, f32, f32)>,
     pub ui_language: UiLanguage,
+    pub ui_theme: UiTheme,
+    pub overlay_theme: OverlayTheme,
+    pub ambient_effects: bool,
     pub pass_hotkey: PassHotkey,
 }
 
@@ -242,6 +250,9 @@ impl AppSession {
             known_monitors: Vec::new(),
             active_capture_strip_rect: None,
             ui_language: ui_cfg.ui_language,
+            ui_theme: ui_cfg.ui_theme,
+            overlay_theme: ui_cfg.overlay_theme,
+            ambient_effects: ui_cfg.ambient_effects,
             pass_hotkey: ui_cfg.pass_hotkey,
         })
     }

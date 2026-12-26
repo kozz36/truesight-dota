@@ -1,7 +1,9 @@
 //! Persisted UI configuration (`ui_config.toml`): UI language, config model, load/save and persistence setters.
 
 use super::stratz::{is_stratz_exp_expired, resolve_stratz_exp};
-use super::{AppSession, DEFAULT_OVERLAY_OPACITY, OverlayGeometry, PassHotkey};
+use super::{
+    AppSession, DEFAULT_OVERLAY_OPACITY, OverlayGeometry, OverlayTheme, PassHotkey, UiTheme,
+};
 use std::path::{Path, PathBuf};
 use truesight_adapters::sync::{LocalCacheManager, config_file_path};
 
@@ -69,6 +71,9 @@ pub struct UiConfig {
     pub overlay_opacity: f32,
     pub ui_language: UiLanguage,
     pub pass_hotkey: PassHotkey,
+    pub ui_theme: UiTheme,
+    pub overlay_theme: OverlayTheme,
+    pub ambient_effects: bool,
 }
 
 impl Default for UiConfig {
@@ -84,6 +89,9 @@ impl Default for UiConfig {
             overlay_opacity: DEFAULT_OVERLAY_OPACITY,
             ui_language: UiLanguage::default(),
             pass_hotkey: PassHotkey::default(),
+            ui_theme: UiTheme::default(),
+            overlay_theme: OverlayTheme::default(),
+            ambient_effects: true,
         }
     }
 }
@@ -173,6 +181,9 @@ pub fn load_ui_config_from_dir(config_dir: &Path) -> UiConfig {
                     cfg.ui_language = lang;
                 }
             }
+            "ui_theme" => cfg.ui_theme = UiTheme::parse(val).unwrap_or_default(),
+            "overlay_theme" => cfg.overlay_theme = OverlayTheme::parse(val).unwrap_or_default(),
+            "ambient_effects" => cfg.ambient_effects = val != "false",
             "pass_hotkey" => {
                 if let Some(hk) = PassHotkey::parse(val) {
                     cfg.pass_hotkey = hk;
@@ -255,6 +266,15 @@ pub fn save_ui_config_to_dir(config_dir: &Path, cfg: &UiConfig) -> Result<(), St
         "pass_hotkey = \"{}\"\n",
         cfg.pass_hotkey.format_label()
     ));
+    body.push_str(&format!(
+        "ui_theme = \"{}\"\n",
+        cfg.ui_theme.as_config_str()
+    ));
+    body.push_str(&format!(
+        "overlay_theme = \"{}\"\n",
+        cfg.overlay_theme.as_config_str()
+    ));
+    body.push_str(&format!("ambient_effects = {}\n", cfg.ambient_effects));
     if let Some(token) = cfg.stratz_api_token.as_deref().filter(|t| !t.is_empty()) {
         let escaped = token.replace('"', "");
         body.push_str(&format!("stratz_api_token = \"{escaped}\"\n"));
@@ -323,6 +343,9 @@ impl AppSession {
             self.overlay_opacity = Self::sanitize_overlay_opacity(ui_cfg.overlay_opacity);
             self.ui_language = ui_cfg.ui_language;
             self.pass_hotkey = ui_cfg.pass_hotkey;
+            self.ui_theme = ui_cfg.ui_theme;
+            self.overlay_theme = ui_cfg.overlay_theme;
+            self.ambient_effects = ui_cfg.ambient_effects;
             if is_stratz_exp_expired(resolved_exp, now) {
                 self.cache_mgr.stratz_api_token = None;
                 self.cache_mgr.stratz_token_exp = None;
@@ -347,6 +370,9 @@ impl AppSession {
                 overlay_opacity: self.overlay_opacity,
                 ui_language: self.ui_language,
                 pass_hotkey: self.pass_hotkey,
+                ui_theme: self.ui_theme,
+                overlay_theme: self.overlay_theme,
+                ambient_effects: self.ambient_effects,
             };
             if let Err(err) = save_ui_config_to_dir(dir, &cfg) {
                 self.last_sync_notice = Some(format!(
