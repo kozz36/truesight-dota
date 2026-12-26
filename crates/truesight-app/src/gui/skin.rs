@@ -556,29 +556,41 @@ pub(super) fn overlay_surface(
     } else {
         &skin.overlay_draft
     };
+    let fit = overlay_frame_fit(rect.size(), build_view);
+    let frame = FrameSkin {
+        corner: frame.corner * fit,
+        outset: frame.outset * fit,
+        ..frame.clone()
+    };
     Some(Shape::Vec(vec![
-        Shape::rect_filled(rect.shrink(skin.overlay_seat), radius, fill(backdrop)),
+        Shape::rect_filled(rect.shrink(skin.overlay_seat * fit), radius, fill(backdrop)),
         frame.shape(rect, false),
     ]))
 }
 
-/// Space the overlay content keeps from the window edge so it never sits on the frame.
-///
-/// Low windows (`height` under 160 points) keep the compact vertical margin so no row is dropped.
-pub(super) fn overlay_margin(height: f32) -> egui::Margin {
-    let low = height < 160.0;
-    let vertical = |roomy: i8| if low { 8 } else { roomy };
-    match pal().theme {
-        UiTheme::Sober => egui::Margin::same(8),
+/// Size of the overlay frame relative to its full size: thinner in windows below the default size, so
+/// small overlays keep their room for data.
+fn overlay_frame_fit(window: Vec2, build_view: bool) -> f32 {
+    let full = if build_view {
+        vec2(420.0, 168.0)
+    } else {
+        vec2(380.0, 230.0)
+    };
+    let ratio = (window.x / full.x).min(window.y / full.y);
+    (1.0 - 1.9 * (1.0 - ratio)).clamp(0.6, 1.0)
+}
+
+/// Space the overlay content keeps from the edges of its window: more than the thickness of the
+/// frame, so nothing ever sits on it.
+pub(super) fn overlay_margin(window: Vec2, build_view: bool) -> egui::Margin {
+    let thickness = match pal().theme {
+        UiTheme::Sober => return egui::Margin::same(8),
         // Their corner shards reach the window edge, which pushes the setting further in.
-        UiTheme::Bloodstone | UiTheme::Ethereal => egui::Margin {
-            left: 17,
-            right: 20,
-            top: vertical(13),
-            bottom: vertical(13),
-        },
-        _ => egui::Margin::symmetric(14, vertical(12)),
-    }
+        UiTheme::Bloodstone => 23.0,
+        UiTheme::Ethereal => 24.0,
+        _ => 20.0,
+    };
+    egui::Margin::same((thickness * overlay_frame_fit(window, build_view)).ceil() as i8)
 }
 
 /// How lit a stone control is.
@@ -632,6 +644,51 @@ pub(super) fn stone_control(rect: Rect, lit: Color32, state: StoneState) -> Opti
         ]);
     }
     Some(Shape::Vec(parts))
+}
+
+pub(super) fn overlay_icon_button(
+    ui: &mut egui::Ui,
+    size: Vec2,
+    accent: Color32,
+    active: bool,
+    hover_text: &str,
+    paint_icon: impl FnOnce(&egui::Painter, Rect, Color32),
+) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    let bg = if active || resp.hovered() {
+        super::surfaces::translucent(pal().raised, 155)
+    } else {
+        super::surfaces::translucent(pal().plate, 72)
+    };
+    let border = if active || resp.hovered() {
+        accent
+    } else {
+        super::surfaces::translucent(pal().line, 130)
+    };
+    let fg = if active || resp.hovered() {
+        accent
+    } else {
+        pal().bright
+    };
+    let painter = ui.painter();
+    let state = if resp.hovered() || active {
+        StoneState::Hovered
+    } else {
+        StoneState::Idle
+    };
+    if let Some(stone) = stone_control(rect, accent, state) {
+        painter.add(stone);
+    } else {
+        painter.rect_filled(rect, CornerRadius::same(3), bg);
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(3),
+            egui::Stroke::new(1.0_f32, border),
+            egui::StrokeKind::Inside,
+        );
+    }
+    paint_icon(painter, rect, fg);
+    resp.on_hover_text(hover_text)
 }
 
 /// Adds a text button of the overlay, set as a stone in rendered themes and flat in the Sober one.

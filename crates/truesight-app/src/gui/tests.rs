@@ -5741,7 +5741,7 @@ fn overlay_picks_matrix_and_build_phases_center_when_space_allows() {
     );
     let picks_out = picks_out.expect("picks overlay output");
     let zone_left = picks_out.picks_col_rect.max.x + 8.0;
-    let margin = f32::from(super::skin::overlay_margin(260.0).right);
+    let margin = f32::from(super::skin::overlay_margin(vec2(580.0, 260.0), false).right);
     let zone_right = picks_out.rect.max.x - margin;
     let left_margin = picks_out.matrix_rect.min.x - zone_left;
     let right_margin = zone_right - picks_out.matrix_rect.max.x;

@@ -46,12 +46,16 @@ impl TrueSightGuiApp {
             .map(|b| b.starting_items.as_slice())
             .unwrap_or(&[]);
 
+        let tight = ui.available_height() < 100.0;
         let hdr_avail_w = ui.available_width();
         let inline_starting = !start_items.is_empty() && hdr_avail_w >= 330.0;
 
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
+            // The hero name shortens before it pushes the selector out of the window.
+            let selector_w = 158.0;
             super::surfaces::overlay_text_scrim(ui, |ui| {
+                ui.set_max_width((hdr_avail_w - selector_w).max(40.0));
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.label(
@@ -141,16 +145,17 @@ impl TrueSightGuiApp {
 
         let avail_w = ui.available_width();
         let rem_h_after_hdr = (ui.available_height() - 4.0).max(32.0);
-        if !inline_starting && !start_items.is_empty() && rem_h_after_hdr >= 80.0 {
+        if !inline_starting && !start_items.is_empty() && rem_h_after_hdr >= 70.0 {
             ui.add_space(1.0);
             ui.horizontal(|ui| {
                 self.render_overlay_starting_icons(ui, start_items, false, textures);
             });
         }
-        ui.add_space(3.0);
+        ui.add_space(if tight { 0.0 } else { 3.0 });
 
-        let avail_h = (ui.available_height() - 2.0).max(30.0);
-        let show_opt_row = !build.optional_items.is_empty() && avail_h >= 60.0;
+        let spare = if tight { 0.0 } else { 2.0 };
+        let avail_h = (ui.available_height() - spare).max(30.0);
+        let show_opt_row = !build.optional_items.is_empty() && avail_h >= 57.0;
         let opt_reserve_h = if show_opt_row {
             (avail_h * 0.34).clamp(28.0, 38.0)
         } else {
