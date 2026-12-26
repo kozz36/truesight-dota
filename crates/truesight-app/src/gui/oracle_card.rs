@@ -1,3 +1,5 @@
+use super::i18n as t;
+use super::skin::title_text;
 use super::theme::*;
 use super::viewmodel::*;
 use super::{PickerTarget, TrueSightGuiApp};
@@ -15,7 +17,8 @@ impl TrueSightGuiApp {
         analysis: &DraftAnalysis5v5,
         scout_cards_out: &mut Vec<Rect>,
     ) -> Rect {
-        let tr = super::i18n::strings(self.session.ui_language);
+        let lang = self.session.ui_language;
+        let tr = super::i18n::strings(lang);
         let ally_pct = analysis.ally_win_probability * 100.0;
         let enemy_pct = 100.0 - ally_pct;
         let lead = ally_pct - 50.0;
@@ -38,8 +41,7 @@ impl TrueSightGuiApp {
                         .color(pal().muted),
                 );
                 cols[0].label(
-                    RichText::new(format!("{ally_pct:4.1}%"))
-                        .size(score_sz)
+                    title_text(&cols[0], format!("{ally_pct:4.1}%"), score_sz)
                         .strong()
                         .color(P_GEM),
                 );
@@ -74,17 +76,23 @@ impl TrueSightGuiApp {
                         .inner_margin(Margin::symmetric(if compact_w { 5 } else { 8 }, 3))
                         .show(ui, |ui| {
                             ui.label(
-                                RichText::new(format!("{tag_word} {}", fmt_pct(lead)))
-                                    .size(if compact_w { 9.5 } else { 12.0 })
-                                    .strong()
-                                    .color(tag_col),
+                                title_text(
+                                    ui,
+                                    format!("{tag_word} {}", fmt_pct(lead)),
+                                    if compact_w { 9.5 } else { 12.0 },
+                                )
+                                .strong()
+                                .color(tag_col),
                             );
                         });
                     ui.add_space(3.0);
                     ui.label(
-                        RichText::new(format!(
-                            "{} · {picked_total} / 10 picked",
-                            self.session.draft.bracket.label()
+                        RichText::new(t::PICKED_OF_TEN.fill(
+                            lang,
+                            &[
+                                &t::localize(lang, self.session.draft.bracket.label()),
+                                &picked_total,
+                            ],
                         ))
                         .size(9.5)
                         .color(pal().muted),
@@ -98,8 +106,7 @@ impl TrueSightGuiApp {
                             .color(pal().muted),
                     );
                     ui.label(
-                        RichText::new(format!("{enemy_pct:4.1}%"))
-                            .size(score_sz)
+                        title_text(ui, format!("{enemy_pct:4.1}%"), score_sz)
                             .strong()
                             .color(P_DIRE),
                     );
@@ -156,30 +163,29 @@ impl TrueSightGuiApp {
                 (
                     tr.meta_edge_label,
                     analysis.total_meta_edge * 100.0,
-                    format!(
-                        "A {} · E {}",
-                        fmt_val(ally_meta_sum),
-                        fmt_val(enemy_meta_sum)
-                    ),
+                    t::ALLY_ENEMY_SPLIT
+                        .fill(lang, &[&fmt_val(ally_meta_sum), &fmt_val(enemy_meta_sum)]),
                 ),
                 (
                     tr.counter_edge_label,
                     analysis.total_counter_edge * 100.0,
-                    format!("{pair_cnt} / 25 pairs"),
+                    t::PAIRS.fill(lang, &[&pair_cnt]),
                 ),
                 (
                     tr.synergy_edge_label,
                     analysis.total_synergy_edge * 100.0,
-                    format!(
-                        "A {} · E {}",
-                        fmt_val(analysis.ally_synergy_norm * 100.0),
-                        fmt_val(analysis.enemy_synergy_norm * 100.0)
+                    t::ALLY_ENEMY_SPLIT.fill(
+                        lang,
+                        &[
+                            &fmt_val(analysis.ally_synergy_norm * 100.0),
+                            &fmt_val(analysis.enemy_synergy_norm * 100.0),
+                        ],
                     ),
                 ),
                 (
                     tr.comp_label,
                     analysis.total_composition_edge * 100.0,
-                    format!("A {} · E {}", fmt_val(ally_comp), fmt_val(enemy_comp)),
+                    t::ALLY_ENEMY_SPLIT.fill(lang, &[&fmt_val(ally_comp), &fmt_val(enemy_comp)]),
                 ),
             ];
 
@@ -261,11 +267,14 @@ impl TrueSightGuiApp {
                         ui.set_min_width(inner_w);
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new(if inner_w < 200.0 {
-                                    "ORDER"
-                                } else {
-                                    "DRAFT ORDER"
-                                })
+                                RichText::new(
+                                    if inner_w < 200.0 {
+                                        t::ORDER
+                                    } else {
+                                        t::DRAFT_ORDER
+                                    }
+                                    .get(lang),
+                                )
                                 .size(9.5)
                                 .color(pal().muted),
                             );
@@ -273,7 +282,7 @@ impl TrueSightGuiApp {
                                 let tgt_text = if inner_w < 200.0 {
                                     format!("P{}", self.session.draft.target_role.index() + 1)
                                 } else {
-                                    format!("TARGET · {}", self.session.draft.target_role.label())
+                                    t::TARGET.fill(lang, &[&self.session.draft.target_role.label()])
                                 };
                                 ui.add(
                                     egui::Label::new(
@@ -374,16 +383,20 @@ impl TrueSightGuiApp {
                         let banned_ids: Vec<HeroId> =
                             self.session.draft.bans.iter().copied().flatten().collect();
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("BANS").size(9.5).color(pal().muted));
+                            ui.label(
+                                RichText::new(t::BANS.get(lang))
+                                    .size(9.5)
+                                    .color(pal().muted),
+                            );
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 let ban_active = self.picker_target == Some(PickerTarget::Ban);
                                 if ui
                                     .add(
                                         egui::Button::new(
                                             RichText::new(if ban_active {
-                                                "CLOSE"
+                                                tr.close_btn
                                             } else {
-                                                "+ BAN"
+                                                t::ADD_BAN.get(lang)
                                             })
                                             .size(9.0)
                                             .strong()
@@ -493,6 +506,7 @@ impl TrueSightGuiApp {
         analysis: &DraftAnalysis5v5,
         compact_h: bool,
     ) {
+        let lang = self.session.ui_language;
         let mut best_syn: Option<(HeroId, HeroId, f32)> = None;
         for i in 0..TEAM_SIZE {
             let Some(a) = self.session.draft.allies[i] else {
@@ -561,13 +575,13 @@ impl TrueSightGuiApp {
                             .matrix
                             .hero(ha)
                             .map(|h| h.display_name.as_str())
-                            .unwrap_or("Ally");
+                            .unwrap_or(t::ALLY.get(lang));
                         let nb = self
                             .session
                             .matrix
                             .hero(hb)
                             .map(|h| h.display_name.as_str())
-                            .unwrap_or("Ally");
+                            .unwrap_or(t::ALLY.get(lang));
                         ui.label(
                             RichText::new(format!("{na} + {nb}"))
                                 .size(txt_sz)
@@ -575,17 +589,14 @@ impl TrueSightGuiApp {
                                 .color(pal().bright),
                         );
                         ui.label(
-                            RichText::new(format!(
-                                "is your best pair ({} synergy).",
-                                fmt_pct(syn * 100.0)
-                            ))
-                            .size(txt_sz)
-                            .color(pal().muted),
+                            RichText::new(t::BEST_PAIR.fill(lang, &[&fmt_pct(syn * 100.0)]))
+                                .size(txt_sz)
+                                .color(pal().muted),
                         );
                     } else {
                         ui.add(
                             egui::Label::new(
-                                RichText::new(&self.status_banner)
+                                RichText::new(t::localize(lang, &self.status_banner))
                                     .size(txt_sz)
                                     .color(pal().muted),
                             )
@@ -601,14 +612,13 @@ impl TrueSightGuiApp {
                             .matrix
                             .hero(enemy_id)
                             .map(|h| h.display_name.as_str())
-                            .unwrap_or("Enemy");
+                            .unwrap_or(t::ENEMY.get(lang));
                         ui.label(RichText::new(ne).size(txt_sz).strong().color(pal().bright));
                         ui.label(
-                            RichText::new(format!(
-                                "counters your Pos {} ({}).",
-                                slot_idx + 1,
-                                fmt_pct(cnt * 100.0)
-                            ))
+                            RichText::new(
+                                t::COUNTERS_YOUR
+                                    .fill(lang, &[&(slot_idx + 1), &fmt_pct(cnt * 100.0)]),
+                            )
                             .size(txt_sz)
                             .color(pal().muted),
                         );
@@ -624,6 +634,7 @@ impl TrueSightGuiApp {
     }
 
     fn render_enemy_scout_strip(&mut self, ui: &mut egui::Ui, scout_cards_out: &mut Vec<Rect>) {
+        let lang = self.session.ui_language;
         let active_role = self.active_enemy_scout_role();
         let avail_w = ui.available_width();
         let compact_w = avail_w < 460.0;
@@ -649,7 +660,12 @@ impl TrueSightGuiApp {
             .corner_radius(egui::CornerRadius::same(4))
             .stroke(Stroke::new(
                 1.0_f32,
-                Color32::from_rgba_unmultiplied(P_DIRE_DEEP.r(), P_DIRE_DEEP.g(), P_DIRE_DEEP.b(), 145),
+                Color32::from_rgba_unmultiplied(
+                    P_DIRE_DEEP.r(),
+                    P_DIRE_DEEP.g(),
+                    P_DIRE_DEEP.b(),
+                    145,
+                ),
             ))
             .inner_margin(Margin::symmetric(if compact_w { 6 } else { 8 }, 4))
             .show(ui, |ui| {
@@ -658,7 +674,7 @@ impl TrueSightGuiApp {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = if compact_w { 3.0 } else { 4.0 };
                     ui.label(
-                        RichText::new("ENEMY SCOUT")
+                        RichText::new(t::ENEMY_SCOUT.get(lang))
                             .size(9.0)
                             .strong()
                             .color(P_DIRE),
@@ -685,10 +701,11 @@ impl TrueSightGuiApp {
                         let lbl = if compact_w {
                             active_role.label().to_string()
                         } else {
-                            format!("{} · Neutral WR", active_role.label())
+                            t::NEUTRAL_WR.fill(lang, &[&active_role.label()])
                         };
                         ui.add(
-                            egui::Label::new(RichText::new(lbl).size(8.5).color(pal().muted)).truncate(),
+                            egui::Label::new(RichText::new(lbl).size(8.5).color(pal().muted))
+                                .truncate(),
                         );
                     });
                 });
@@ -747,11 +764,15 @@ impl TrueSightGuiApp {
                             .hero(rec.hero_id)
                             .map(|h| h.display_name.clone())
                             .unwrap_or_else(|| format!("Hero #{}", rec.hero_id.0));
-                        let tip = format!(
-                            "{hname} ({})\nProjected Enemy Win: {enemy_wr:4.1}% ({})\nClick to assign to Enemy P{}",
-                            active_role.label(),
-                            fmt_pct(rec.net_probability_delta * 100.0),
-                            active_role.index() + 1,
+                        let tip = t::SCOUT_TIP.fill(
+                            lang,
+                            &[
+                                &hname,
+                                &active_role.label(),
+                                &format_args!("{enemy_wr:4.1}"),
+                                &fmt_pct(rec.net_probability_delta * 100.0),
+                                &(active_role.index() + 1),
+                            ],
                         );
                         let resp = resp.on_hover_text(tip);
                         if resp.clicked() {
@@ -772,10 +793,11 @@ impl TrueSightGuiApp {
     }
 
     fn render_inline_picker(&mut self, ui: &mut egui::Ui, target: PickerTarget) {
+        let lang = self.session.ui_language;
         let label = match target {
-            PickerTarget::Slot(Side::Allies, i) => format!("PICKING ALLY P{}", i + 1),
-            PickerTarget::Slot(Side::Enemies, j) => format!("PICKING ENEMY P{}", j + 1),
-            PickerTarget::Ban => "TOGGLE BAN HERO".into(),
+            PickerTarget::Slot(Side::Allies, i) => t::PICKING_ALLY.fill(lang, &[&(i + 1)]),
+            PickerTarget::Slot(Side::Enemies, j) => t::PICKING_ENEMY.fill(lang, &[&(j + 1)]),
+            PickerTarget::Ban => t::TOGGLE_BAN.get(lang).into(),
         };
         let matches = match target {
             PickerTarget::Slot(side, slot) => {
@@ -810,7 +832,7 @@ impl TrueSightGuiApp {
                     let resp = ui.add(
                         egui::TextEdit::singleline(&mut self.picker_search)
                             .desired_width(search_w)
-                            .hint_text("Type hero name & press Enter..."),
+                            .hint_text(t::TYPE_HERO.get(lang)),
                     );
                     if self.focus_picker_input {
                         resp.request_focus();
@@ -822,7 +844,7 @@ impl TrueSightGuiApp {
                         self.apply_picker_choice(target, hid, hname);
                         return;
                     }
-                    if ui.small_button("Close ×").clicked()
+                    if ui.small_button(t::CLOSE_X.get(lang)).clicked()
                         || ui.input(|i| i.key_pressed(egui::Key::Escape))
                     {
                         self.picker_target = None;

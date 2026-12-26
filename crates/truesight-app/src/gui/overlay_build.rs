@@ -1,5 +1,6 @@
 use super::TrueSightGuiApp;
-use super::i18n::UiStrings;
+use super::build_bar::counter_tag;
+use super::i18n::{self as t, UiStrings};
 use super::surfaces::{
     estimate_overlay_build_row_width, format_build_clock as format_clock,
     overlay_build_phase_short as phase_short, paint_overlay_corner_pill as paint_corner_pill,
@@ -10,12 +11,22 @@ pub(super) use super::surfaces::{max_overlay_variant_rows, select_overlay_late_g
 use super::surfaces::{max_overlay_variant_rows, select_overlay_late_grid_2x2};
 use super::theme::*;
 use super::viewmodel::OverlaySummary;
+use crate::session::UiLanguage;
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Layout, Margin, Rect, RichText, Sense, Stroke, vec2,
 };
 use std::borrow::Cow;
 use truesight_core::domain::{BuildStep, HeroId, ItemId, ItemPhase, OptionalBuildItem, TEAM_SIZE};
 use truesight_core::ports::ItemMetaRepository;
+
+/// Tooltip suffix of an item the hero already has.
+fn owned_note(lang: UiLanguage, owned: bool) -> String {
+    if owned {
+        format!(" · {}", t::OWNED.get(lang))
+    } else {
+        String::new()
+    }
+}
 
 pub(super) struct OverlayBuildOutput {
     pub(super) clicked_variant: Option<(ItemId, ItemId)>,
@@ -70,7 +81,7 @@ impl TrueSightGuiApp {
                             .matrix
                             .hero(hero_id)
                             .map(|h| h.display_name.as_str())
-                            .unwrap_or("Hero");
+                            .unwrap_or(t::HERO_NAME.get(self.session.ui_language));
                         ui.add(
                             egui::Label::new(
                                 RichText::new(format!("{hero_name} · P{}", role.index() + 1))
@@ -346,6 +357,8 @@ impl TrueSightGuiApp {
         right_to_left: bool,
         textures: &GuiTextureCache,
     ) {
+        let lang = self.session.ui_language;
+        let start = t::START.get(lang);
         let paint_chip = |ui: &mut egui::Ui, item_id: ItemId| {
             let owned = self.session.active_build_owned_items().contains(&item_id);
             let (name, cost) = self
@@ -364,7 +377,7 @@ impl TrueSightGuiApp {
                 border,
                 owned,
             );
-            resp.on_hover_text(format!("{name} ({cost}g) · START"));
+            resp.on_hover_text(format!("{name} ({cost}g) · {start}"));
         };
 
         ui.spacing_mut().item_spacing.x = 2.0;
@@ -373,9 +386,9 @@ impl TrueSightGuiApp {
                 paint_chip(ui, id);
             }
             ui.add_space(2.0);
-            super::surfaces::overlay_scrim_label(ui, "START", 7.5, true, pal().text);
+            super::surfaces::overlay_scrim_label(ui, start, 7.5, true, pal().text);
         } else {
-            super::surfaces::overlay_scrim_label(ui, "START", 7.5, true, pal().text);
+            super::surfaces::overlay_scrim_label(ui, start, 7.5, true, pal().text);
             for &id in start_items.iter().take(5) {
                 paint_chip(ui, id);
             }
@@ -397,6 +410,7 @@ impl TrueSightGuiApp {
         textures: &GuiTextureCache,
         clicked_variant: &mut Option<(ItemId, ItemId)>,
     ) {
+        let lang = self.session.ui_language;
         let is_next = next_unowned_index == Some(idx);
         let border_col = if step.owned {
             P_GEM_DEEP
@@ -446,7 +460,7 @@ impl TrueSightGuiApp {
                         ui.painter(),
                         rect.min + vec2(1.0, 1.0),
                         Align2::LEFT_TOP,
-                        "NEXT",
+                        t::NEXT_ITEM.get(lang),
                         pal().void,
                         P_GEM,
                         6.5,
@@ -476,13 +490,13 @@ impl TrueSightGuiApp {
 
                 let trait_note = step
                     .counter_trait
-                    .map(|t| format!(" · CNT: {}", t.label()))
+                    .map(|t| format!(" · {}", counter_tag(lang, t)))
                     .unwrap_or_default();
-                let owned_note = if step.owned { " · OWNED" } else { "" };
+                let owned_note = owned_note(lang, step.owned);
                 resp.on_hover_text(format!(
                     "{name} ({cost}g) · ~{:.0}m · {}{}{}",
                     step.avg_time_mins,
-                    phase_short(step.phase),
+                    phase_short(lang, step.phase),
                     trait_note,
                     owned_note
                 ));
@@ -544,7 +558,7 @@ impl TrueSightGuiApp {
                                             ui.painter(),
                                             vr.min + vec2(1.0, 1.0),
                                             Align2::LEFT_TOP,
-                                            "UPG",
+                                            t::UPGRADE_SHORT.get(lang),
                                             fg,
                                             bg,
                                             5.5,
@@ -552,14 +566,14 @@ impl TrueSightGuiApp {
                                     }
                                     let trait_note = var
                                         .counter_trait
-                                        .map(|t| format!(" · CNT: {}", t.label()))
+                                        .map(|t| format!(" · {}", counter_tag(lang, t)))
                                         .unwrap_or_default();
                                     let upg_note = if upgrade_ready {
-                                        " · UPGRADE AVAILABLE"
+                                        format!(" · {}", t::UPGRADE_AVAILABLE.get(lang))
                                     } else if is_direct_upgrade {
-                                        " · UPGRADE"
+                                        format!(" · {}", t::UPGRADE.get(lang))
                                     } else {
-                                        ""
+                                        String::new()
                                     };
                                     let vresp = vresp.on_hover_text(format!(
                                         "{vname} ({vcost}g) · ~{:.0}m{trait_note}{upg_note}",
@@ -699,6 +713,7 @@ impl TrueSightGuiApp {
         reserve_h: f32,
         textures: &GuiTextureCache,
     ) {
+        let lang = self.session.ui_language;
         let opt_h = (reserve_h - 6.0).clamp(20.0, 31.0);
         let opt_w = (opt_h / 0.73)
             .round()
@@ -706,10 +721,11 @@ impl TrueSightGuiApp {
             .clamp(28.0, 42.0);
         let opt_h = (opt_w * 0.73).round().min(opt_h).clamp(20.0, 31.0);
         let badge_label = if avail_w >= 360.0 {
-            "OPT · CNT"
+            t::OPTIONAL_COUNTER
         } else {
-            "OPT"
-        };
+            t::OPTIONAL
+        }
+        .get(lang);
         let inner_w = (avail_w - 12.0).max(80.0);
 
         egui::Frame::NONE
@@ -785,9 +801,9 @@ impl TrueSightGuiApp {
                         );
                         let reason = opt
                             .counter_trait
-                            .map(|t| format!(" · CNT: {}", t.label()))
+                            .map(|t| format!(" · {}", counter_tag(lang, t)))
                             .unwrap_or_default();
-                        let owned_note = if opt.owned { " · OWNED" } else { "" };
+                        let owned_note = owned_note(lang, opt.owned);
                         resp.on_hover_text(format!(
                             "{name} ({cost}g) · ~{:.0}m{reason}{owned_note}",
                             opt.avg_time_mins

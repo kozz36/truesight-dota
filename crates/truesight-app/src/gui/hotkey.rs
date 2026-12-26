@@ -590,6 +590,7 @@ impl TrueSightGuiApp {
             .as_ref()
             .map(GlobalHotkeyListener::status_label)
             .unwrap_or_else(|| format!("{hk_label} (In-App)"));
+        let hotkey_status = super::i18n::localize(self.session.ui_language, &hotkey_status);
         let is_wayland = self
             .hotkey_listener
             .as_ref()
@@ -606,14 +607,14 @@ impl TrueSightGuiApp {
             );
             ui.add(
                 egui::Label::new(
-                    RichText::new(&hotkey_status)
+                    RichText::new(&*hotkey_status)
                         .size(9.5)
                         .strong()
                         .color(P_CYAN),
                 )
                 .truncate(),
             )
-            .on_hover_text(&hotkey_status);
+            .on_hover_text(&*hotkey_status);
 
             let rec_lbl = if self.hotkey_recording {
                 tr.hotkey_recording_btn

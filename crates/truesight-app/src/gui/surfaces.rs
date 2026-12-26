@@ -530,14 +530,18 @@ pub(super) fn paint_modal_gemstone_accents(painter: &egui::Painter, rect: Rect) 
     paint_hud_corner_ticks(painter, rect, P_GEM);
 }
 
-pub(super) fn overlay_build_phase_short(phase: truesight_core::domain::ItemPhase) -> &'static str {
+pub(super) fn overlay_build_phase_short(
+    lang: crate::session::UiLanguage,
+    phase: truesight_core::domain::ItemPhase,
+) -> &'static str {
+    let tr = super::i18n::strings(lang);
     use truesight_core::domain::ItemPhase;
     match phase {
-        ItemPhase::Starting => "START",
-        ItemPhase::Early => "EARLY",
-        ItemPhase::Core => "CORE",
-        ItemPhase::Late => "LATE",
-        ItemPhase::Situational => "OPT",
+        ItemPhase::Starting => super::i18n::START.get(lang),
+        ItemPhase::Early => tr.phase_early,
+        ItemPhase::Core => tr.phase_core,
+        ItemPhase::Late => tr.phase_late,
+        ItemPhase::Situational => super::i18n::OPTIONAL.get(lang),
     }
 }
 

@@ -4031,15 +4031,33 @@ fn build_bar_and_overlay_label_blessing_upgrade_and_highlight_child_when_scepter
     use truesight_core::domain::{HeroItemStat, ItemCatalogEntry, ItemId, ItemPhase};
 
     assert_eq!(
-        variant_chip_label_and_highlight("Eye of Skadi", false, true, false),
+        variant_chip_label_and_highlight(
+            crate::session::UiLanguage::En,
+            "Eye of Skadi",
+            false,
+            true,
+            false
+        ),
         ("Eye of Skadi".to_string(), false)
     );
     assert_eq!(
-        variant_chip_label_and_highlight("Aghanim's Blessing", true, false, false),
+        variant_chip_label_and_highlight(
+            crate::session::UiLanguage::En,
+            "Aghanim's Blessing",
+            true,
+            false,
+            false
+        ),
         ("UPG · Aghanim's Blessing".to_string(), false)
     );
     assert_eq!(
-        variant_chip_label_and_highlight("Aghanim's Blessing", true, true, false),
+        variant_chip_label_and_highlight(
+            crate::session::UiLanguage::En,
+            "Aghanim's Blessing",
+            true,
+            true,
+            false
+        ),
         ("UPG READY · Aghanim's Blessing".to_string(), true)
     );
 

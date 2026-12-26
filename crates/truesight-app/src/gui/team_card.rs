@@ -1,3 +1,5 @@
+use super::i18n as t;
+use super::skin::title_text;
 use super::theme::*;
 use super::viewmodel::*;
 use super::{PickerTarget, SlotTelemetry, TrueSightGuiApp};
@@ -35,7 +37,8 @@ impl TrueSightGuiApp {
         };
         let picked_count = picks.iter().flatten().count();
         let sign = if is_ally { 1.0_f32 } else { -1.0_f32 };
-        let net_caption = if is_ally { "NET" } else { "THREAT" };
+        let lang = self.session.ui_language;
+        let net_caption = if is_ally { t::NET } else { t::THREAT }.get(lang);
         let role_short = [
             "P1 · CARRY",
             "P2 · MID",
@@ -62,7 +65,7 @@ impl TrueSightGuiApp {
             ui.spacing_mut().item_spacing.y = slot_gap;
             // Card Header
             ui.horizontal(|ui| {
-                ui.label(RichText::new(title).size(11.0).strong().color(accent));
+                ui.label(title_text(ui, title, 11.5).strong().color(accent));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(
                         RichText::new(format!("{picked_count} / {TEAM_SIZE}"))
@@ -201,7 +204,7 @@ impl TrueSightGuiApp {
                             Id::unique(("slot_clear_btn", is_ally, slot)),
                             Sense::click(),
                         )
-                        .on_hover_text("Clear hero slot");
+                        .on_hover_text(t::CLEAR_SLOT.get(lang));
                     let x_col = if clear_resp.hovered() {
                         P_DIRE
                     } else {
@@ -328,8 +331,8 @@ impl TrueSightGuiApp {
                             );
                             if let Some(h) = profile {
                                 let atk_lbl = match h.attack_type {
-                                    AttackType::Melee => "M",
-                                    AttackType::Ranged => "R",
+                                    AttackType::Melee => t::MELEE_LETTER.get(lang),
+                                    AttackType::Ranged => t::RANGED_LETTER.get(lang),
                                 };
                                 paint_mini_badge_scaled(
                                     ui,
@@ -341,7 +344,12 @@ impl TrueSightGuiApp {
                                 );
                                 if h.has_disable {
                                     paint_mini_badge_scaled(
-                                        ui, "DIS", P_CYAN, P_CYAN, badge_font, badge_pad,
+                                        ui,
+                                        t::DISABLE_BADGE.get(lang),
+                                        P_CYAN,
+                                        P_CYAN,
+                                        badge_font,
+                                        badge_pad,
                                     );
                                 }
                                 if h.has_initiation {
@@ -364,7 +372,7 @@ impl TrueSightGuiApp {
                             if is_local_you {
                                 paint_mini_badge_scaled(
                                     ui,
-                                    "YOU",
+                                    tr.you_prefix,
                                     pal().accent,
                                     pal().accent,
                                     badge_font,
@@ -374,7 +382,7 @@ impl TrueSightGuiApp {
                             if is_locked {
                                 paint_mini_badge_scaled(
                                     ui,
-                                    if tight_mid { "LCK" } else { "LOCK" },
+                                    if tight_mid { t::LOCK_SHORT } else { t::LOCK }.get(lang),
                                     pal().text,
                                     pal().line,
                                     badge_font,
@@ -385,11 +393,10 @@ impl TrueSightGuiApp {
 
                         let hero_name = profile
                             .map(|h| h.display_name.as_str())
-                            .unwrap_or("Unknown");
+                            .unwrap_or(t::UNKNOWN.get(lang));
                         ui.add(
                             egui::Label::new(
-                                RichText::new(hero_name)
-                                    .size(if tight_mid { 11.0 } else { 12.5 })
+                                title_text(ui, hero_name, if tight_mid { 11.0 } else { 13.0 })
                                     .strong()
                                     .color(pal().bright),
                             )
@@ -404,9 +411,16 @@ impl TrueSightGuiApp {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = if tight_mid { 1.5 } else { 2.5 };
                                 ui.label(
-                                    RichText::new(if tight_mid { "M" } else { "Meta" })
-                                        .size(stat_sz)
-                                        .color(pal().muted),
+                                    RichText::new(
+                                        if tight_mid {
+                                            t::META_LETTER
+                                        } else {
+                                            t::META_STAT
+                                        }
+                                        .get(lang),
+                                    )
+                                    .size(stat_sz)
+                                    .color(pal().muted),
                                 );
                                 ui.label(
                                     RichText::new(fmt_val(m_pct))
@@ -416,9 +430,16 @@ impl TrueSightGuiApp {
                                 );
                                 ui.label(RichText::new("·").size(stat_sz).color(pal().muted));
                                 ui.label(
-                                    RichText::new(if tight_mid { "C" } else { "Cnt" })
-                                        .size(stat_sz)
-                                        .color(pal().muted),
+                                    RichText::new(
+                                        if tight_mid {
+                                            t::COUNTER_LETTER
+                                        } else {
+                                            t::COUNTER_STAT
+                                        }
+                                        .get(lang),
+                                    )
+                                    .size(stat_sz)
+                                    .color(pal().muted),
                                 );
                                 ui.label(
                                     RichText::new(fmt_val(c_pct))
@@ -428,9 +449,16 @@ impl TrueSightGuiApp {
                                 );
                                 ui.label(RichText::new("·").size(stat_sz).color(pal().muted));
                                 ui.label(
-                                    RichText::new(if tight_mid { "S" } else { "Syn" })
-                                        .size(stat_sz)
-                                        .color(pal().muted),
+                                    RichText::new(
+                                        if tight_mid {
+                                            t::SYNERGY_LETTER
+                                        } else {
+                                            t::SYNERGY_STAT
+                                        }
+                                        .get(lang),
+                                    )
+                                    .size(stat_sz)
+                                    .color(pal().muted),
                                 );
                                 ui.label(
                                     RichText::new(fmt_val(s_pct))
@@ -455,7 +483,7 @@ impl TrueSightGuiApp {
                                 } else {
                                     role_short[slot]
                                 },
-                                if is_picking { "PICKING" } else { "EMPTY" }
+                                if is_picking { t::PICKING } else { t::EMPTY }.get(lang)
                             ))
                             .size(if tight_mid { 8.0 } else { 9.0 })
                             .color(if is_picking {
@@ -466,18 +494,21 @@ impl TrueSightGuiApp {
                         );
                         ui.add(
                             egui::Label::new(
-                                RichText::new(if tight_mid {
-                                    "Click to pick..."
-                                } else {
-                                    "Click to pick hero..."
-                                })
+                                RichText::new(
+                                    if tight_mid {
+                                        t::CLICK_TO_PICK
+                                    } else {
+                                        t::CLICK_TO_PICK_HERO
+                                    }
+                                    .get(lang),
+                                )
                                 .size(if tight_mid { 10.5 } else { 12.0 })
                                 .color(pal().muted),
                             )
                             .truncate(),
                         );
                         ui.label(
-                            RichText::new(format!("Synced with Pos {}", slot + 1))
+                            RichText::new(t::SYNCED_WITH.fill(lang, &[&(slot + 1)]))
                                 .size(if tight_mid { 8.0 } else { 9.5 })
                                 .color(pal().muted),
                         );

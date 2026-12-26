@@ -1,3 +1,7 @@
+mod phrases;
+
+pub(super) use phrases::*;
+
 use super::theme::*;
 use crate::session::UiLanguage;
 use eframe::egui::{self, Rect, RichText, Stroke};
@@ -382,7 +386,7 @@ static ES: UiStrings = UiStrings {
     overlay_exit_hover: "Cerrar overlay compacto (F8)",
     overlay_pass_on_badge: "PASS",
     overlay_pass_hover: "Alternar click-through (desbloquea en cualquier momento con Ctrl+Shift+T o la ventana principal)",
-    overlay_win_prefix: "WIN:",
+    overlay_win_prefix: "VIC:",
     overlay_no_suggestions: "Sin sugerencias de héroes",
     overlay_cnt_label: "5v5 CNT",
     overlay_item_build_label: "BUILD ÍTEMS",

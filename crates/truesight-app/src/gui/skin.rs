@@ -761,36 +761,60 @@ pub(super) fn stone_button(
 // Fonts
 // ---------------------------------------------------------------------------------------------
 
+/// Title and text fonts of `theme`, both cut by `assets/fonts/build_fonts.py`.
+fn font_files(theme: UiTheme) -> Option<[&'static [u8]; 2]> {
+    macro_rules! files {
+        ($theme:literal) => {
+            Some([
+                include_bytes!(concat!("../../assets/fonts/", $theme, "-title.ttf")),
+                include_bytes!(concat!("../../assets/fonts/", $theme, "-text.ttf")),
+            ])
+        };
+    }
+    match theme {
+        UiTheme::Gem => files!("gem"),
+        UiTheme::Bloodstone => files!("bloodstone"),
+        UiTheme::Octarine => files!("octarine"),
+        UiTheme::Aghanim => files!("aghanim"),
+        UiTheme::Ethereal => files!("ethereal"),
+        UiTheme::Aether => files!("aether"),
+        UiTheme::Sober => None,
+    }
+}
+
 /// Installs the fonts of `theme`. They become available on the next pass, as `egui` requires.
+/// Glyphs a theme font lacks (Cyrillic in some) come from the default fonts.
 pub(super) fn install_fonts(ctx: &egui::Context, theme: UiTheme) {
     let mut fonts = FontDefinitions::default();
+    if let Some([_, text]) = font_files(theme) {
+        add_font(&mut fonts, "theme_text", text);
+        if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
+            family.insert(0, "theme_text".to_owned());
+        }
+    }
     let mut display = fonts
         .families
         .get(&FontFamily::Proportional)
         .cloned()
         .unwrap_or_default();
-    // Titles only: data keeps the default font, whose figures align in columns. Glyphs a title font
-    // lacks (e.g. Cyrillic) come from the default font.
-    let title: Option<&'static [u8]> = match theme {
-        UiTheme::Gem => Some(include_bytes!("../../assets/fonts/Marcellus-Regular.ttf")),
-        UiTheme::Bloodstone => Some(include_bytes!("../../assets/fonts/Grenze.ttf")),
-        UiTheme::Octarine => Some(include_bytes!("../../assets/fonts/Philosopher-Regular.ttf")),
-        UiTheme::Aghanim => Some(include_bytes!("../../assets/fonts/Cinzel.ttf")),
-        UiTheme::Ethereal => Some(include_bytes!("../../assets/fonts/Almendra-Regular.ttf")),
-        UiTheme::Aether => Some(include_bytes!("../../assets/fonts/Oxanium.ttf")),
-        UiTheme::Sober => None,
-    };
-    if let Some(bytes) = title {
-        fonts.font_data.insert(
-            "theme_title".to_owned(),
-            Arc::new(FontData::from_static(bytes)),
-        );
+    if let Some([title, _]) = font_files(theme) {
+        add_font(&mut fonts, "theme_title", title);
         display.insert(0, "theme_title".to_owned());
     }
     fonts
         .families
         .insert(FontFamily::Name(DISPLAY_FAMILY.into()), display);
     ctx.set_fonts(fonts);
+}
+
+fn add_font(fonts: &mut FontDefinitions, name: &str, bytes: &'static [u8]) {
+    let data = Arc::new(FontData::from_static(bytes));
+    fonts.font_data.insert(name.to_owned(), data);
+}
+
+/// `text` in the title font of the active theme: card titles, hero names, medals and the score.
+pub(super) fn title_text(ui: &egui::Ui, text: impl Into<String>, size: f32) -> egui::RichText {
+    egui::RichText::new(text).font(display_font(ui.ctx(), size))
 }
 
 /// Title font of the active theme; falls back to the body font until [`install_fonts`] takes effect.

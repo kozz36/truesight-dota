@@ -1,3 +1,4 @@
+use super::skin::title_text;
 use super::theme::*;
 use super::{PickerTarget, TrueSightGuiApp};
 use eframe::egui::{
@@ -127,10 +128,13 @@ impl TrueSightGuiApp {
         for bracket in brackets {
             let is_on = self.session.draft.bracket == bracket;
             let btn = egui::Button::new(
-                RichText::new(bracket.label())
-                    .size(if compact { 9.5 } else { 10.5 })
-                    .strong()
-                    .color(if is_on { pal().void } else { pal().muted }),
+                title_text(
+                    ui,
+                    super::i18n::localize(self.session.ui_language, bracket.label()),
+                    if compact { 9.5 } else { 10.5 },
+                )
+                .strong()
+                .color(if is_on { pal().void } else { pal().muted }),
             )
             .fill(if is_on { pal().accent } else { pal().plate })
             .stroke(Stroke::new(
@@ -211,10 +215,16 @@ impl TrueSightGuiApp {
         }
         painter.circle_filled(gear_center, 1.7, fg);
 
-        let resp = resp.on_hover_text(format!(
-            "Open dev & telemetry options\nGSI · {}\nCapture · {}\n{}",
-            self.session.last_gsi_state, self.session.vision_status, self.session.db_status
-        ));
+        let resp = resp.on_hover_text({
+            let lang = self.session.ui_language;
+            let [gsi, capture, db] = [
+                &self.session.last_gsi_state,
+                &self.session.vision_status,
+                &self.session.db_status,
+            ]
+            .map(|text| super::i18n::localize(lang, text));
+            super::i18n::OPTIONS_TIP.fill(lang, &[&gsi, &capture, &db])
+        });
         if resp.clicked() {
             self.options_open = !self.options_open;
         }
@@ -422,6 +432,7 @@ impl TrueSightGuiApp {
         Option<Rect>,
         Option<[Rect; crate::session::UiLanguage::COUNT]>,
     ) {
+        let lang = self.session.ui_language;
         if !self.options_open {
             return (None, None, None);
         }
@@ -441,398 +452,400 @@ impl TrueSightGuiApp {
         };
         let anchor_y =
             (top_bar_bottom_y + 4.0).clamp(14.0, (ctx.content_rect().height() - 120.0).max(14.0));
-        let resp = egui::Window::new(tr.options_window_title)
-            .id(egui::Id::unique("truesight_options_window"))
-            .collapsible(false)
-            .resizable(false)
-            .fade_in(false)
-            .anchor(Align2::RIGHT_TOP, vec2(-12.0, anchor_y))
-            .constrain_to(ctx.content_rect().shrink2(vec2(0.0, 1.0)))
-            .frame(hud_modal_frame(ctx))
-            .default_width(max_opt_w)
-            .max_width(max_opt_w)
-            .show(ctx, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.5;
-                ui.spacing_mut().interact_size.y = 15.0;
+        let resp = egui::Window::new(
+            RichText::new(tr.options_window_title).font(super::skin::display_font(ctx, 15.0)),
+        )
+        .id(egui::Id::unique("truesight_options_window"))
+        .collapsible(false)
+        .resizable(false)
+        .fade_in(false)
+        .anchor(Align2::RIGHT_TOP, vec2(-12.0, anchor_y))
+        .constrain_to(ctx.content_rect().shrink2(vec2(0.0, 1.0)))
+        .frame(hud_modal_frame(ctx))
+        .default_width(max_opt_w)
+        .max_width(max_opt_w)
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.5;
+            ui.spacing_mut().interact_size.y = 15.0;
 
-                // Short windows scroll the settings; the footer below always stays visible.
-                let body_max_h = (ctx.content_rect().height() - anchor_y - 90.0).max(120.0);
-                egui::ScrollArea::vertical()
-                    .max_height(body_max_h)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(tr.language_label)
-                                    .size(9.5)
-                                    .strong()
-                                    .color(pal().muted),
-                            );
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let (clicked_lang, rects) = super::i18n::render_language_selector(
-                                    ui,
-                                    self.session.ui_language,
+            // Short windows scroll the settings; the footer below always stays visible.
+            let body_max_h = (ctx.content_rect().height() - anchor_y - 90.0).max(120.0);
+            egui::ScrollArea::vertical()
+                .max_height(body_max_h)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(tr.language_label)
+                                .size(9.5)
+                                .strong()
+                                .color(pal().muted),
+                        );
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let (clicked_lang, rects) =
+                                super::i18n::render_language_selector(ui, self.session.ui_language);
+                            lang_btn_rects = Some(rects);
+                            if let Some(lang) = clicked_lang {
+                                self.session.set_ui_language(lang);
+                            }
+                        });
+                    });
+
+                    self.render_appearance_section(ui);
+
+                    ui.label(
+                        RichText::new(tr.live_capture_section)
+                            .size(9.5)
+                            .strong()
+                            .color(pal().muted),
+                    );
+                    egui::Frame::NONE
+                        .fill(pal().plate)
+                        .stroke(Stroke::new(1.0_f32, pal().line))
+                        .inner_margin(Margin::symmetric(8, 4))
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let (dot_r, _) =
+                                    ui.allocate_exact_size(vec2(7.0, 7.0), Sense::hover());
+                                ui.painter().rect_filled(dot_r, 0.0, P_GEM);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(format!(
+                                            "GSI · {}",
+                                            super::i18n::localize(
+                                                lang,
+                                                &self.session.last_gsi_state
+                                            )
+                                        ))
+                                        .size(10.5)
+                                        .color(pal().text),
+                                    )
+                                    .wrap(),
                                 );
-                                lang_btn_rects = Some(rects);
-                                if let Some(lang) = clicked_lang {
-                                    self.session.set_ui_language(lang);
-                                }
                             });
+                            ui.horizontal(|ui| {
+                                let (dot_r, _) =
+                                    ui.allocate_exact_size(vec2(7.0, 7.0), Sense::hover());
+                                ui.painter()
+                                    .rect_filled(dot_r, 0.0, self.vision_status_color());
+                                ui.label(
+                                    RichText::new(super::i18n::localize(
+                                        lang,
+                                        &self.session.vision_status,
+                                    ))
+                                    .size(10.5)
+                                    .strong()
+                                    .color(pal().bright),
+                                );
+                            });
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(super::i18n::localize(
+                                        lang,
+                                        &self.session.vision_detail,
+                                    ))
+                                    .size(9.5)
+                                    .color(pal().muted),
+                                )
+                                .wrap(),
+                            );
                         });
 
-                        self.render_appearance_section(ui);
-
-                        ui.label(
-                            RichText::new(tr.live_capture_section)
-                                .size(9.5)
-                                .strong()
-                                .color(pal().muted),
-                        );
-                        egui::Frame::NONE
-                            .fill(pal().plate)
-                            .stroke(Stroke::new(1.0_f32, pal().line))
-                            .inner_margin(Margin::symmetric(8, 4))
-                            .show(ui, |ui| {
-                                ui.set_min_width(ui.available_width());
-                                ui.horizontal(|ui| {
-                                    let (dot_r, _) =
-                                        ui.allocate_exact_size(vec2(7.0, 7.0), Sense::hover());
-                                    ui.painter().rect_filled(dot_r, 0.0, P_GEM);
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(format!(
-                                                "GSI · {}",
-                                                self.session.last_gsi_state
-                                            ))
-                                            .size(10.5)
-                                            .color(pal().text),
-                                        )
-                                        .wrap(),
-                                    );
-                                });
-                                ui.horizontal(|ui| {
-                                    let (dot_r, _) =
-                                        ui.allocate_exact_size(vec2(7.0, 7.0), Sense::hover());
-                                    ui.painter().rect_filled(
-                                        dot_r,
-                                        0.0,
-                                        self.vision_status_color(),
-                                    );
-                                    ui.label(
-                                        RichText::new(&self.session.vision_status)
-                                            .size(10.5)
-                                            .strong()
-                                            .color(pal().bright),
-                                    );
-                                });
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&self.session.vision_detail)
-                                            .size(9.5)
-                                            .color(pal().muted),
-                                    )
-                                    .wrap(),
-                                );
-                            });
-
-                        ui.label(
-                            RichText::new(tr.db_steam_section)
-                                .size(9.5)
-                                .strong()
-                                .color(pal().muted),
-                        );
-                        egui::Frame::NONE
-                            .fill(pal().plate)
-                            .stroke(Stroke::new(1.0_f32, pal().line))
-                            .inner_margin(Margin::symmetric(8, 4))
-                            .show(ui, |ui| {
-                                ui.set_min_width(ui.available_width());
-                                ui.add(
-                                    egui::Label::new(
-                                        RichText::new(&self.session.db_status)
-                                            .size(10.5)
-                                            .color(pal().text),
-                                    )
-                                    .wrap(),
-                                );
-                                ui.add_space(1.0);
-                                ui.horizontal(|ui| {
-                                    let sync_label = if self.session.sync_in_flight {
-                                        tr.syncing_btn
-                                    } else {
-                                        tr.sync_db_btn
-                                    };
-                                    if ui
-                                        .add_enabled(
-                                            !self.session.sync_in_flight,
-                                            egui::Button::new(
-                                                RichText::new(sync_label)
-                                                    .size(10.5)
-                                                    .strong()
-                                                    .color(pal().bright),
-                                            )
-                                            .fill(pal().panel),
-                                        )
-                                        .clicked()
-                                    {
-                                        if self.session.start_background_sync(true) {
-                                            self.status_banner =
-                                                "Syncing OpenDota in background...".into();
-                                        } else {
-                                            self.status_banner =
-                                                "Sync already in progress...".into();
-                                        }
-                                    }
-                                    if ui
-                                        .add(
-                                            egui::Button::new(
-                                                RichText::new(tr.steam_account_btn)
-                                                    .size(10.5)
-                                                    .color(pal().bright),
-                                            )
-                                            .fill(pal().panel),
-                                        )
-                                        .clicked()
-                                    {
-                                        self.account_editor_open = !self.account_editor_open;
-                                        self.account_input = self
-                                            .session
-                                            .cache_mgr
-                                            .player_account_id
-                                            .map(|id| id.to_string())
-                                            .unwrap_or_default();
-                                    }
-                                });
-                                ui.add_space(1.0);
-                                let now = truesight_adapters::sync::LocalCacheManager::now_unix();
-                                let days_opt = self.session.stratz_token_days_remaining_at(now);
-                                let expired = self.session.is_stratz_token_expired_at(now);
-                                let (stratz_label, stratz_col) = if expired {
-                                    (tr.stratz_expired.to_string(), super::theme::P_NEUTRAL)
-                                } else if let Some(days) = days_opt {
-                                    (
-                                        format!("STRATZ · {days}{}", tr.stratz_connected_suffix),
-                                        P_GEM,
-                                    )
+                    ui.label(
+                        RichText::new(tr.db_steam_section)
+                            .size(9.5)
+                            .strong()
+                            .color(pal().muted),
+                    );
+                    egui::Frame::NONE
+                        .fill(pal().plate)
+                        .stroke(Stroke::new(1.0_f32, pal().line))
+                        .inner_margin(Margin::symmetric(8, 4))
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(super::i18n::localize(
+                                        lang,
+                                        &self.session.db_status,
+                                    ))
+                                    .size(10.5)
+                                    .color(pal().text),
+                                )
+                                .wrap(),
+                            );
+                            ui.add_space(1.0);
+                            ui.horizontal(|ui| {
+                                let sync_label = if self.session.sync_in_flight {
+                                    tr.syncing_btn
                                 } else {
-                                    (tr.stratz_optional.to_string(), pal().muted)
+                                    tr.sync_db_btn
                                 };
-                                ui.label(RichText::new(stratz_label).size(9.5).color(stratz_col));
-                                ui.horizontal(|ui| {
-                                    if ui
-                                        .add(
-                                            egui::Button::new(
-                                                RichText::new(tr.connect_stratz_one_click_btn)
-                                                    .size(10.0)
-                                                    .strong()
-                                                    .color(pal().accent),
-                                            )
-                                            .fill(pal().panel)
-                                            .stroke(Stroke::new(1.0_f32, pal().accent_deep)),
+                                if ui
+                                    .add_enabled(
+                                        !self.session.sync_in_flight,
+                                        egui::Button::new(
+                                            RichText::new(sync_label)
+                                                .size(10.5)
+                                                .strong()
+                                                .color(pal().bright),
                                         )
-                                        .clicked()
-                                    {
-                                        self.start_stratz_one_click_connect(ctx);
+                                        .fill(pal().panel),
+                                    )
+                                    .clicked()
+                                {
+                                    if self.session.start_background_sync(true) {
+                                        self.status_banner =
+                                            "Syncing OpenDota in background...".into();
+                                    } else {
+                                        self.status_banner = "Sync already in progress...".into();
                                     }
-                                    if ui
-                                        .add(
-                                            egui::Button::new(
-                                                RichText::new(tr.paste_token_btn)
-                                                    .size(10.0)
-                                                    .color(pal().bright),
-                                            )
-                                            .fill(pal().panel),
+                                }
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new(tr.steam_account_btn)
+                                                .size(10.5)
+                                                .color(pal().bright),
                                         )
-                                        .clicked()
-                                    {
-                                        self.try_paste_stratz_token();
-                                    }
-                                });
-                                self.render_stratz_pending_link_prompt(ui);
-                                if self.stratz_paste_open {
-                                    ui.add_space(2.0);
-                                    ui.horizontal(|ui| {
-                                        ui.add(
-                                            egui::TextEdit::singleline(
-                                                &mut self.stratz_token_input,
-                                            )
-                                            .desired_width(175.0)
-                                            .hint_text(tr.paste_token_hint),
-                                        );
-                                        if ui.button(tr.save_btn).clicked() {
-                                            let tok = self.stratz_token_input.clone();
-                                            let now =
-                                        truesight_adapters::sync::LocalCacheManager::now_unix();
-                                            if self.apply_stratz_token_ui(&tok, now) {
-                                                self.stratz_token_input.clear();
-                                                self.stratz_paste_open = false;
-                                            }
-                                        }
-                                    });
+                                        .fill(pal().panel),
+                                    )
+                                    .clicked()
+                                {
+                                    self.account_editor_open = !self.account_editor_open;
+                                    self.account_input = self
+                                        .session
+                                        .cache_mgr
+                                        .player_account_id
+                                        .map(|id| id.to_string())
+                                        .unwrap_or_default();
                                 }
                             });
-
-                        ui.horizontal(|ui| {
-                            let overlay_lbl = if self.session.overlay_mode {
-                                tr.compact_overlay_on
+                            ui.add_space(1.0);
+                            let now = truesight_adapters::sync::LocalCacheManager::now_unix();
+                            let days_opt = self.session.stratz_token_days_remaining_at(now);
+                            let expired = self.session.is_stratz_token_expired_at(now);
+                            let (stratz_label, stratz_col) = if expired {
+                                (tr.stratz_expired.to_string(), super::theme::P_NEUTRAL)
+                            } else if let Some(days) = days_opt {
+                                (
+                                    format!("STRATZ · {days}{}", tr.stratz_connected_suffix),
+                                    P_GEM,
+                                )
                             } else {
-                                tr.compact_overlay_off
+                                (tr.stratz_optional.to_string(), pal().muted)
                             };
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new(overlay_lbl).size(10.0).strong().color(
-                                            if self.session.overlay_mode {
-                                                pal().accent
-                                            } else {
-                                                pal().bright
-                                            },
-                                        ),
+                            ui.label(RichText::new(stratz_label).size(9.5).color(stratz_col));
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new(tr.connect_stratz_one_click_btn)
+                                                .size(10.0)
+                                                .strong()
+                                                .color(pal().accent),
+                                        )
+                                        .fill(pal().panel)
+                                        .stroke(Stroke::new(1.0_f32, pal().accent_deep)),
                                     )
-                                    .fill(pal().plate)
-                                    .stroke(Stroke::new(
-                                        1.0_f32,
+                                    .clicked()
+                                {
+                                    self.start_stratz_one_click_connect(ctx);
+                                }
+                                if ui
+                                    .add(
+                                        egui::Button::new(
+                                            RichText::new(tr.paste_token_btn)
+                                                .size(10.0)
+                                                .color(pal().bright),
+                                        )
+                                        .fill(pal().panel),
+                                    )
+                                    .clicked()
+                                {
+                                    self.try_paste_stratz_token();
+                                }
+                            });
+                            self.render_stratz_pending_link_prompt(ui);
+                            if self.stratz_paste_open {
+                                ui.add_space(2.0);
+                                ui.horizontal(|ui| {
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut self.stratz_token_input)
+                                            .desired_width(175.0)
+                                            .hint_text(tr.paste_token_hint),
+                                    );
+                                    if ui.button(tr.save_btn).clicked() {
+                                        let tok = self.stratz_token_input.clone();
+                                        let now =
+                                            truesight_adapters::sync::LocalCacheManager::now_unix();
+                                        if self.apply_stratz_token_ui(&tok, now) {
+                                            self.stratz_token_input.clear();
+                                            self.stratz_paste_open = false;
+                                        }
+                                    }
+                                });
+                            }
+                        });
+
+                    ui.horizontal(|ui| {
+                        let overlay_lbl = if self.session.overlay_mode {
+                            tr.compact_overlay_on
+                        } else {
+                            tr.compact_overlay_off
+                        };
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    RichText::new(overlay_lbl).size(10.0).strong().color(
                                         if self.session.overlay_mode {
                                             pal().accent
                                         } else {
-                                            pal().line
+                                            pal().bright
                                         },
-                                    )),
+                                    ),
                                 )
-                                .on_hover_text(tr.compact_overlay_hover)
-                                .clicked()
-                            {
-                                let next = !self.session.overlay_mode;
-                                self.session.set_overlay_mode(next);
-                            }
-
-                            let ct_lbl = if self.session.overlay_geometry.click_through {
-                                tr.click_through_on
-                            } else {
-                                tr.click_through_off
-                            };
-                            let hotkey_label = self.session.pass_hotkey.format_label();
-                            let hotkey_info = self
-                                .hotkey_listener
-                                .as_ref()
-                                .map(|h| h.status_label())
-                                .unwrap_or_else(|| format!("{hotkey_label} (In-App)"));
-                            let click_hover = format!(
-                                "{}\n{}",
-                                super::i18n::with_hotkey_label(
-                                    tr.click_through_hover,
-                                    &hotkey_label
-                                ),
-                                hotkey_info
-                            );
-                            if ui
-                                .add(
-                                    egui::Button::new(RichText::new(ct_lbl).size(10.0).color(
-                                        if self.session.overlay_geometry.click_through {
-                                            P_NEUTRAL
-                                        } else {
-                                            pal().muted
-                                        },
-                                    ))
-                                    .fill(pal().plate)
-                                    .stroke(Stroke::new(
-                                        1.0_f32,
-                                        if self.session.overlay_geometry.click_through {
-                                            P_NEUTRAL
-                                        } else {
-                                            pal().line
-                                        },
-                                    )),
-                                )
-                                .on_hover_text(click_hover)
-                                .clicked()
-                            {
-                                let next = !self.session.overlay_geometry.click_through;
-                                self.set_overlay_click_through_live(ui.ctx(), next);
-                            }
-                        });
-
-                        self.render_options_hotkey_card(ui, ctx, tr);
-
-                        ui.horizontal(|ui| {
-                            let mut opacity_pct =
-                                (self.session.overlay_opacity * 100.0).round() as i32;
-                            ui.label(
-                                RichText::new(tr.overlay_opacity_label)
-                                    .size(9.5)
-                                    .strong()
-                                    .color(pal().muted),
-                            );
-                            let slider_resp = ui
-                                .add(
-                                    egui::Slider::new(&mut opacity_pct, 35..=95)
-                                        .show_value(false)
-                                        .trailing_fill(true),
-                                )
-                                .on_hover_text(tr.overlay_opacity_hover);
-                            ui.label(
-                                RichText::new(format!("{opacity_pct}%"))
-                                    .size(9.5)
-                                    .strong()
-                                    .color(pal().accent),
-                            );
-                            if slider_resp.changed() {
-                                self.session.set_overlay_opacity(opacity_pct as f32 / 100.0);
-                                #[cfg(target_os = "linux")]
-                                self.overlay_rasterizer.invalidate();
-                                ctx.request_repaint();
-                                ctx.request_repaint_of(egui::ViewportId::from_hash_of(
-                                    "truesight_compact_overlay",
-                                ));
-                            }
-                        });
-
-                        self.render_overlay_theme_row(ui);
-
-                        let mut auto_overlay = self.session.auto_overlay_with_dota;
-                        if ui
-                            .checkbox(
-                                &mut auto_overlay,
-                                RichText::new(tr.auto_overlay_label)
-                                    .size(9.5)
-                                    .color(pal().text),
+                                .fill(pal().plate)
+                                .stroke(Stroke::new(
+                                    1.0_f32,
+                                    if self.session.overlay_mode {
+                                        pal().accent
+                                    } else {
+                                        pal().line
+                                    },
+                                )),
                             )
-                            .on_hover_text(tr.auto_overlay_hover)
-                            .changed()
+                            .on_hover_text(tr.compact_overlay_hover)
+                            .clicked()
                         {
-                            self.session.set_auto_overlay_with_dota(auto_overlay);
+                            let next = !self.session.overlay_mode;
+                            self.session.set_overlay_mode(next);
+                        }
+
+                        let ct_lbl = if self.session.overlay_geometry.click_through {
+                            tr.click_through_on
+                        } else {
+                            tr.click_through_off
+                        };
+                        let hotkey_label = self.session.pass_hotkey.format_label();
+                        let hotkey_info = self
+                            .hotkey_listener
+                            .as_ref()
+                            .map(|h| h.status_label())
+                            .unwrap_or_else(|| format!("{hotkey_label} (In-App)"));
+                        let click_hover = format!(
+                            "{}\n{}",
+                            super::i18n::with_hotkey_label(tr.click_through_hover, &hotkey_label),
+                            hotkey_info
+                        );
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(ct_lbl).size(10.0).color(
+                                    if self.session.overlay_geometry.click_through {
+                                        P_NEUTRAL
+                                    } else {
+                                        pal().muted
+                                    },
+                                ))
+                                .fill(pal().plate)
+                                .stroke(Stroke::new(
+                                    1.0_f32,
+                                    if self.session.overlay_geometry.click_through {
+                                        P_NEUTRAL
+                                    } else {
+                                        pal().line
+                                    },
+                                )),
+                            )
+                            .on_hover_text(click_hover)
+                            .clicked()
+                        {
+                            let next = !self.session.overlay_geometry.click_through;
+                            self.set_overlay_click_through_live(ui.ctx(), next);
                         }
                     });
 
-                ui.horizontal(|ui| {
-                    let demo_resp = ui.add(
-                        egui::Button::new(
-                            RichText::new(tr.demo_5v5_btn)
-                                .size(10.5)
+                    self.render_options_hotkey_card(ui, ctx, tr);
+
+                    ui.horizontal(|ui| {
+                        let mut opacity_pct = (self.session.overlay_opacity * 100.0).round() as i32;
+                        ui.label(
+                            RichText::new(tr.overlay_opacity_label)
+                                .size(9.5)
+                                .strong()
+                                .color(pal().muted),
+                        );
+                        let slider_resp = ui
+                            .add(
+                                egui::Slider::new(&mut opacity_pct, 35..=95)
+                                    .show_value(false)
+                                    .trailing_fill(true),
+                            )
+                            .on_hover_text(tr.overlay_opacity_hover);
+                        ui.label(
+                            RichText::new(format!("{opacity_pct}%"))
+                                .size(9.5)
                                 .strong()
                                 .color(pal().accent),
-                        )
-                        .fill(pal().plate)
-                        .stroke(Stroke::new(1.0_f32, pal().accent_deep)),
-                    );
-                    demo_btn_rect = Some(demo_resp.rect);
-                    if demo_resp.clicked() {
-                        self.load_demo_5v5();
-                    }
-
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button(tr.close_btn).clicked() {
-                            close_window = true;
+                        );
+                        if slider_resp.changed() {
+                            self.session.set_overlay_opacity(opacity_pct as f32 / 100.0);
+                            #[cfg(target_os = "linux")]
+                            self.overlay_rasterizer.invalidate();
+                            ctx.request_repaint();
+                            ctx.request_repaint_of(egui::ViewportId::from_hash_of(
+                                "truesight_compact_overlay",
+                            ));
                         }
-                        ui.label(
-                            RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
-                                .size(9.5)
-                                .color(pal().muted),
-                        )
-                        .on_hover_text(format!("TrueSight Dota v{}", env!("CARGO_PKG_VERSION")));
                     });
+
+                    self.render_overlay_theme_row(ui);
+
+                    let mut auto_overlay = self.session.auto_overlay_with_dota;
+                    if ui
+                        .checkbox(
+                            &mut auto_overlay,
+                            RichText::new(tr.auto_overlay_label)
+                                .size(9.5)
+                                .color(pal().text),
+                        )
+                        .on_hover_text(tr.auto_overlay_hover)
+                        .changed()
+                    {
+                        self.session.set_auto_overlay_with_dota(auto_overlay);
+                    }
+                });
+
+            ui.horizontal(|ui| {
+                let demo_resp = ui.add(
+                    egui::Button::new(
+                        RichText::new(tr.demo_5v5_btn)
+                            .size(10.5)
+                            .strong()
+                            .color(pal().accent),
+                    )
+                    .fill(pal().plate)
+                    .stroke(Stroke::new(1.0_f32, pal().accent_deep)),
+                );
+                demo_btn_rect = Some(demo_resp.rect);
+                if demo_resp.clicked() {
+                    self.load_demo_5v5();
+                }
+
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button(tr.close_btn).clicked() {
+                        close_window = true;
+                    }
+                    ui.label(
+                        RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
+                            .size(9.5)
+                            .color(pal().muted),
+                    )
+                    .on_hover_text(format!("TrueSight Dota v{}", env!("CARGO_PKG_VERSION")));
                 });
             });
+        });
 
         if close_window {
             self.options_open = false;

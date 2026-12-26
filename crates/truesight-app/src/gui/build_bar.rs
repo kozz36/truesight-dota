@@ -1,10 +1,13 @@
 use super::TrueSightGuiApp;
-use super::i18n::UiStrings;
+use super::i18n::{self as t, UiStrings};
+use super::skin::title_text;
 use super::theme::*;
+use crate::session::UiLanguage;
 use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, Stroke, vec2};
 use std::borrow::Cow;
 use truesight_core::domain::{
-    BuildStep, ItemId, ItemPhase, OptionalBuildItem, TEAM_SIZE, counter_trait_table_patch,
+    BuildStep, CounterTrait, ItemId, ItemPhase, OptionalBuildItem, TEAM_SIZE,
+    counter_trait_table_patch,
 };
 use truesight_core::ports::ItemMetaRepository;
 
@@ -15,6 +18,7 @@ pub(super) struct BuildBarRenderOutput {
 }
 
 pub(super) fn variant_chip_label_and_highlight(
+    lang: UiLanguage,
     var_name: &str,
     is_direct_upgrade: bool,
     parent_owned: bool,
@@ -23,10 +27,15 @@ pub(super) fn variant_chip_label_and_highlight(
     if !is_direct_upgrade {
         (var_name.to_string(), false)
     } else if parent_owned && !var_owned {
-        (format!("UPG READY · {var_name}"), true)
+        (t::UPGRADE_READY_CHIP.fill(lang, &[&var_name]), true)
     } else {
-        (format!("UPG · {var_name}"), false)
+        (t::UPGRADE_CHIP.fill(lang, &[&var_name]), false)
     }
+}
+
+/// `CNT: <trait>` in `lang`: the enemy trait an item answers.
+pub(super) fn counter_tag(lang: UiLanguage, counter: CounterTrait) -> String {
+    t::COUNTER_TAG.fill(lang, &[&t::localize(lang, counter.label())])
 }
 
 fn format_game_clock(secs: i32) -> String {
@@ -68,6 +77,7 @@ impl TrueSightGuiApp {
         is_next: bool,
         clicked_variant: &mut Option<(ItemId, ItemId)>,
     ) {
+        let lang = self.session.ui_language;
         let fill_color = if step.owned {
             Color32::from_rgba_unmultiplied(pal().panel.r(), pal().panel.g(), pal().panel.b(), 135)
         } else {
@@ -112,7 +122,7 @@ impl TrueSightGuiApp {
                     if step.owned {
                         paint_mini_badge_scaled(ui, "OK", P_GEM, P_GEM_DEEP, 8.0, 3);
                     } else if is_next {
-                        paint_mini_badge_scaled(ui, "NEXT", P_GEM, P_GEM, 8.0, 3);
+                        paint_mini_badge_scaled(ui, t::NEXT_ITEM.get(lang), P_GEM, P_GEM, 8.0, 3);
                     } else if step.owned_components > 0 {
                         paint_mini_badge_scaled(
                             ui,
@@ -123,9 +133,9 @@ impl TrueSightGuiApp {
                             3,
                         );
                     }
-                    if let Some(tr) = step.counter_trait {
+                    if let Some(trait_) = step.counter_trait {
                         ui.label(
-                            RichText::new(format!("CNT: {}", tr.label()))
+                            RichText::new(counter_tag(lang, trait_))
                                 .size(8.0)
                                 .strong()
                                 .color(P_NEUTRAL),
@@ -182,6 +192,7 @@ impl TrueSightGuiApp {
                         owned_items,
                     );
                     let (chip_label, highlight) = variant_chip_label_and_highlight(
+                        lang,
                         &var_name,
                         is_direct_upgrade,
                         parent_directly_owned,
@@ -222,23 +233,18 @@ impl TrueSightGuiApp {
                     });
                     let trait_note = var
                         .counter_trait
-                        .map(|t| format!(" | CNT: {}", t.label()))
+                        .map(|t| format!(" | {}", counter_tag(lang, t)))
                         .unwrap_or_default();
+                    let (score, mins) = (
+                        format!("{:.2}", var.score),
+                        format!("{:.0}", var.avg_time_mins),
+                    );
                     let hover = if highlight {
-                        format!(
-                            "Upgrade available ({var_name}) · ~{:.0}m{trait_note}",
-                            var.avg_time_mins
-                        )
+                        t::UPGRADE_AVAILABLE_TIP.fill(lang, &[&var_name, &mins, &trait_note])
                     } else if is_direct_upgrade {
-                        format!(
-                            "Upgrade ({var_name}, score {:.2}, ~{:.0}m{trait_note})",
-                            var.score, var.avg_time_mins
-                        )
+                        t::UPGRADE_TIP.fill(lang, &[&var_name, &score, &mins, &trait_note])
                     } else {
-                        format!(
-                            "Swap into primary slot (score {:.2}, ~{:.0}m{trait_note})",
-                            var.score, var.avg_time_mins
-                        )
+                        t::SWAP_TIP.fill(lang, &[&score, &mins, &trait_note])
                     };
                     let var_resp = ui.add(var_btn).on_hover_text(hover);
                     if !is_direct_upgrade && var_resp.clicked() {
@@ -343,6 +349,7 @@ impl TrueSightGuiApp {
         optional_items: &[OptionalBuildItem],
         section_w: f32,
     ) {
+        let lang = self.session.ui_language;
         let inner_w = (section_w - 6.0).max(120.0);
         egui::Frame::NONE
             .fill(Color32::TRANSPARENT)
@@ -440,7 +447,7 @@ impl TrueSightGuiApp {
                                                 });
                                                 let reason = opt
                                                     .counter_trait
-                                                    .map(|t| format!("CNT: {}", t.label()))
+                                                    .map(|c| counter_tag(lang, c))
                                                     .unwrap_or_default();
                                                 let sub = if reason.is_empty() {
                                                     format!("{cost}g · ~{:.0}m", opt.avg_time_mins)
@@ -456,9 +463,9 @@ impl TrueSightGuiApp {
                                     .response;
                                 let hover = match opt.counter_trait {
                                     Some(ct) => format!(
-                                        "{name} ({cost}g) · ~{:.0}m · Counter vs enemy {}",
+                                        "{name} ({cost}g) · ~{:.0}m · {}",
                                         opt.avg_time_mins,
-                                        ct.label()
+                                        t::COUNTER_VS.fill(lang, &[&t::localize(lang, ct.label())])
                                     ),
                                     None => {
                                         format!("{name} ({cost}g) · ~{:.0}m", opt.avg_time_mins)
@@ -481,6 +488,7 @@ impl TrueSightGuiApp {
     /// Renders the post-draft item build card with `INICIALES`, three responsive timed phase
     /// columns (`EARLY`, `CORE`, `LATE`), and a full-width role-filtered `OPTIONAL / COUNTERS` section.
     pub(super) fn render_item_build_card(&mut self, ui: &mut egui::Ui) -> BuildBarRenderOutput {
+        let lang = self.session.ui_language;
         let tr = super::i18n::strings(self.session.ui_language);
         let mut clicked_variant: Option<(ItemId, ItemId)> = None;
         let mut clicked_ally_hero = None;
@@ -511,8 +519,7 @@ impl TrueSightGuiApp {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 ui.add(
                     egui::Label::new(
-                        RichText::new(hero_header)
-                            .size(11.0)
+                        title_text(ui, hero_header, 11.5)
                             .strong()
                             .color(pal().bright),
                     )
@@ -531,10 +538,12 @@ impl TrueSightGuiApp {
 
                 if self.session.is_counter_table_patch_stale() {
                     ui.label(
-                        RichText::new(format!(
-                            "PATCH {} TABLE (ACTIVE: {})",
-                            counter_trait_table_patch(),
-                            self.session.active_game_patch
+                        RichText::new(t::PATCH_TABLE.fill(
+                            lang,
+                            &[
+                                &counter_trait_table_patch(),
+                                &self.session.active_game_patch,
+                            ],
                         ))
                         .size(9.5)
                         .strong()

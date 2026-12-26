@@ -10,6 +10,8 @@ mod hotkey;
 #[cfg(any(target_os = "linux", test))]
 mod hotkey_portal;
 mod i18n;
+#[cfg(test)]
+mod i18n_tests;
 mod matrix_card;
 mod onboarding;
 mod oracle_card;
@@ -591,7 +593,8 @@ impl TrueSightGuiApp {
             };
 
             let tr = i18n::strings(self.session.ui_language);
-            let acct_resp = egui::Window::new(tr.account_window_title)
+            let title = RichText::new(tr.account_window_title).font(skin::display_font(ctx, 15.0));
+            let acct_resp = egui::Window::new(title)
                 .id(egui::Id::unique("truesight_account_editor_window"))
                 .collapsible(false)
                 .resizable(false)

@@ -197,3 +197,50 @@ fn overlay_controls_are_stones_in_rendered_themes_and_flat_in_the_sober_one() {
         );
     }
 }
+
+#[test]
+fn every_theme_font_keeps_the_row_height_and_aligns_figures() {
+    let measure = |theme: UiTheme| {
+        let ctx = egui::Context::default();
+        super::skin::install_fonts(&ctx, theme);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        let text = egui::FontId::proportional(12.0);
+        let title = super::skin::display_font(&ctx, 12.0);
+        assert_ne!(title.family, text.family, "{theme:?} has a title family");
+        ctx.fonts_mut(|f| {
+            let digits: Vec<f32> = ('0'..='9').map(|c| f.glyph_width(&text, c)).collect();
+            let sample = |f: &mut egui::epaint::text::FontsView<'_>, id: &egui::FontId| {
+                "Faceless"
+                    .chars()
+                    .map(|c| f.glyph_width(id, c))
+                    .collect::<Vec<_>>()
+            };
+            let widths = (sample(f, &text), sample(f, &title));
+            (f.row_height(&text), f.row_height(&title), digits, widths)
+        })
+    };
+    let sober = measure(UiTheme::Sober);
+    for theme in UiTheme::ALL.into_iter().filter(|t| t.is_rendered()) {
+        let (text_h, title_h, digits, widths) = measure(theme);
+        assert!(
+            (text_h - sober.0).abs() < 0.3,
+            "{theme:?}: {text_h} vs {}",
+            sober.0
+        );
+        assert!(
+            (title_h - sober.0).abs() < 0.3,
+            "{theme:?}: {title_h} vs {}",
+            sober.0
+        );
+        let spread = digits
+            .iter()
+            .fold(0.0_f32, |m, d| m.max((d - digits[0]).abs()));
+        assert!(spread < 0.1, "{theme:?} figures do not align: {digits:?}");
+        assert_ne!(widths.0, sober.3.0, "{theme:?} keeps the default text font");
+        assert_ne!(
+            widths.1, widths.0,
+            "{theme:?} title and text are the same font"
+        );
+    }
+}

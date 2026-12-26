@@ -1,6 +1,7 @@
 use super::TrueSightGuiApp;
+use super::i18n as t;
 use super::overlay_backend::OverlayHostMode;
-use super::skin::{overlay_icon_button, stone_button};
+use super::skin::{overlay_icon_button, stone_button, title_text};
 use super::surfaces::{paint_empty_matrix_slot, translucent};
 use super::theme::*;
 use super::viewmodel::compute_overlay_summary;
@@ -205,8 +206,7 @@ impl TrueSightGuiApp {
                             ui.spacing_mut().item_spacing.x = 4.0;
                             let title_resp = ui.add(
                                 egui::Label::new(
-                                    RichText::new(tr.overlay_title)
-                                        .size(9.5)
+                                    title_text(ui, tr.overlay_title, 9.5)
                                         .strong()
                                         .color(pal().accent),
                                 )
@@ -350,7 +350,7 @@ impl TrueSightGuiApp {
                                 icon_sz,
                                 P_CYAN,
                                 false,
-                                "Move overlay to next monitor",
+                                t::NEXT_MONITOR.get(self.session.ui_language),
                                 paint_monitor_switch_icon,
                             )
                             .clicked()
@@ -412,9 +412,9 @@ impl TrueSightGuiApp {
                                 ui.add_space(2.0);
                                 super::surfaces::overlay_scrim_label(
                                     ui,
-                                    format!(
-                                        "TOP {} PICKS",
-                                        summary.target_role.label().to_ascii_uppercase()
+                                    t::TOP_PICKS.fill(
+                                        self.session.ui_language,
+                                        &[&summary.target_role.label().to_ascii_uppercase()],
                                     ),
                                     9.0,
                                     true,
@@ -611,14 +611,20 @@ impl TrueSightGuiApp {
                                                                 self.session.matrix.hero(p.hero_id)
                                                             })
                                                             .map(|h| h.display_name.as_str())
-                                                            .unwrap_or("Ally");
+                                                            .unwrap_or(
+                                                                t::ALLY
+                                                                    .get(self.session.ui_language),
+                                                            );
                                                         let e_name = self.session.draft.enemies
                                                             [col]
                                                             .and_then(|p| {
                                                                 self.session.matrix.hero(p.hero_id)
                                                             })
                                                             .map(|h| h.display_name.as_str())
-                                                            .unwrap_or("Enemy");
+                                                            .unwrap_or(
+                                                                t::ENEMY
+                                                                    .get(self.session.ui_language),
+                                                            );
                                                         cell_resp.on_hover_text(format!(
                                                             "{a_name} vs {e_name}: {}",
                                                             fmt_pct(delta * 100.0)
