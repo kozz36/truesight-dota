@@ -22,6 +22,7 @@ fn appearance_defaults_to_gem_with_matching_overlay_and_effects() {
     assert_eq!(cfg.ui_theme, UiTheme::Gem);
     assert_eq!(cfg.overlay_theme, OverlayTheme::SameAsApp);
     assert!(cfg.ambient_effects);
+    assert_eq!(cfg.click_rest_secs, 10);
     assert_eq!(test_session().effective_overlay_theme(), UiTheme::Gem);
 }
 
@@ -34,12 +35,14 @@ fn appearance_choices_survive_a_restart() {
     session.set_ui_theme(UiTheme::Sober);
     session.set_overlay_theme(OverlayTheme::Sober);
     session.set_ambient_effects(false);
+    session.set_click_rest_secs(25);
 
     let mut restarted = test_session();
     restarted.enable_config_persistence_for_path(path);
     assert_eq!(restarted.ui_theme, UiTheme::Sober);
     assert_eq!(restarted.overlay_theme, OverlayTheme::Sober);
     assert!(!restarted.ambient_effects);
+    assert_eq!(restarted.click_rest_secs, 25);
     std::fs::remove_dir_all(dir).expect("cleanup");
 }
 
@@ -54,11 +57,12 @@ fn old_or_unknown_appearance_values_fall_back_and_keep_other_settings() {
         (UiTheme::Gem, OverlayTheme::SameAsApp)
     );
     assert!(old.ambient_effects);
+    assert_eq!(old.click_rest_secs, 10);
     assert!((old.overlay_opacity - 0.70).abs() < 1e-6);
 
     std::fs::write(
         &file,
-        "ui_theme = \"some_future_theme\"\noverlay_theme = \"???\"\nambient_effects = maybe\nui_language = \"es\"\n",
+        "ui_theme = \"some_future_theme\"\noverlay_theme = \"???\"\nambient_effects = maybe\nclick_rest_secs = soon\nui_language = \"es\"\n",
     )
     .expect("newer config");
     let newer = load_ui_config_from_dir(&dir);
@@ -67,6 +71,11 @@ fn old_or_unknown_appearance_values_fall_back_and_keep_other_settings() {
         (UiTheme::Gem, OverlayTheme::SameAsApp)
     );
     assert!(newer.ambient_effects);
+    assert_eq!(newer.click_rest_secs, 10);
+    for (written, read) in [("1", 5), ("4000", 60)] {
+        std::fs::write(&file, format!("click_rest_secs = {written}\n")).expect("edited config");
+        assert_eq!(load_ui_config_from_dir(&dir).click_rest_secs, read);
+    }
     assert_eq!(newer.ui_language, super::UiLanguage::Es);
     std::fs::remove_dir_all(dir).expect("cleanup");
 }

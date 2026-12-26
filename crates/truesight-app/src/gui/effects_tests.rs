@@ -175,21 +175,48 @@ fn only_gem_octarine_and_aghanim_jewels_shine() {
 }
 
 #[test]
-fn cards_of_the_lens_theme_magnify_what_passes_behind_them() {
-    let rect = Rect::from_min_size(pos2(40.0, 60.0), vec2(480.0, 300.0));
-    let width_at = |lens: Lens, x: f32| {
-        let y = rect.center().y;
-        (lens.bend(pos2(x + 2.0, y)).x - lens.bend(pos2(x - 2.0, y)).x) / 4.0
-    };
-    let (rest, clicked) = (Lens::new(rect, 0.0), Lens::new(rect, 1.0));
-    let (middle, edge) = (rect.center().x, rect.left() + 6.0);
-    assert!(width_at(rest, middle) > 1.8, "enlarged in the middle");
-    assert!(width_at(rest, edge) < 0.5, "squeezed at the rim");
-    assert!(width_at(clicked, middle) > width_at(rest, middle) * 1.25);
-    // The image is continuous with the scene outside the card.
-    for p in [rect.min, rect.max, pos2(10.0, 20.0)] {
-        assert!(rest.bend(p).distance(p) < 0.01, "{p:?}");
+fn rest_between_click_flares_follows_the_setting() {
+    let (mut app, ctx) = (app(), egui::Context::default());
+    let at = pos2(700.0, 880.0);
+    let energy = |ctx: &egui::Context| ambient(ctx).expect("state").energy();
+    app.session.click_rest_secs = 20;
+    click(&mut app, &ctx, 0.5, at);
+    run(&mut app, &ctx, 0.54, 11.0);
+    click(&mut app, &ctx, 11.0, at);
+    run(&mut app, &ctx, 11.05, 11.5);
+    assert_eq!(energy(&ctx), 0.0, "20 s have not passed");
+    // A shorter rest counts at once, from the last flare.
+    app.session.click_rest_secs = 5;
+    click(&mut app, &ctx, 11.6, at);
+    run(&mut app, &ctx, 11.65, 12.05);
+    assert!(energy(&ctx) > 0.8);
+}
+
+#[test]
+fn bubbles_grow_towards_the_middle_of_a_card_and_not_at_its_edge() {
+    // A tall card, a wide one and one too low for the full magnification.
+    for size in [vec2(300.0, 420.0), vec2(900.0, 220.0), vec2(400.0, 70.0)] {
+        let rect = Rect::from_min_size(pos2(40.0, 60.0), size);
+        let radius = 20.0;
+        let (rest, clicked) = (Lens::new(rect, 0.0), Lens::new(rect, 1.0));
+        for edge in [
+            rect.left_center(),
+            rect.right_center(),
+            rect.center_top(),
+            rect.center_bottom(),
+        ] {
+            assert_eq!(rest.magnified(edge, radius), radius);
+            assert_eq!(clicked.magnified(edge, radius), radius);
+            let sizes: Vec<f32> = (0..=10)
+                .map(|i| rest.magnified(edge.lerp(rect.center(), i as f32 / 10.0), radius))
+                .collect();
+            assert!(sizes.windows(2).all(|w| w[1] > w[0]), "{size:?}: {sizes:?}");
+        }
+        assert_eq!(rest.magnified(pos2(0.0, 0.0), radius), radius, "outside");
+        let middle = rest.magnified(rect.center(), radius);
+        assert!(clicked.magnified(rect.center(), radius) > middle);
+        if size.y > 200.0 {
+            assert!(middle > radius * 2.0, "{size:?}: {middle}");
+        }
     }
-    let pointer = pos2(170.0, 300.0);
-    assert!(clicked.bend(clicked.unbend(pointer)).distance(pointer) < 0.1);
 }

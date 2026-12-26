@@ -2,7 +2,8 @@
 
 use super::stratz::{is_stratz_exp_expired, resolve_stratz_exp};
 use super::{
-    AppSession, DEFAULT_OVERLAY_OPACITY, OverlayGeometry, OverlayTheme, PassHotkey, UiTheme,
+    AppSession, DEFAULT_CLICK_REST_SECS, DEFAULT_OVERLAY_OPACITY, OverlayGeometry, OverlayTheme,
+    PassHotkey, UiTheme,
 };
 use std::path::{Path, PathBuf};
 use truesight_adapters::sync::{LocalCacheManager, config_file_path};
@@ -74,6 +75,8 @@ pub struct UiConfig {
     pub ui_theme: UiTheme,
     pub overlay_theme: OverlayTheme,
     pub ambient_effects: bool,
+    /// Least seconds between two click flares.
+    pub click_rest_secs: u32,
 }
 
 impl Default for UiConfig {
@@ -92,6 +95,7 @@ impl Default for UiConfig {
             ui_theme: UiTheme::default(),
             overlay_theme: OverlayTheme::default(),
             ambient_effects: true,
+            click_rest_secs: DEFAULT_CLICK_REST_SECS,
         }
     }
 }
@@ -184,6 +188,11 @@ pub fn load_ui_config_from_dir(config_dir: &Path) -> UiConfig {
             "ui_theme" => cfg.ui_theme = UiTheme::parse(val).unwrap_or_default(),
             "overlay_theme" => cfg.overlay_theme = OverlayTheme::parse(val).unwrap_or_default(),
             "ambient_effects" => cfg.ambient_effects = val != "false",
+            "click_rest_secs" => {
+                if let Ok(secs) = val.parse::<u32>() {
+                    cfg.click_rest_secs = AppSession::sanitize_click_rest(secs);
+                }
+            }
             "pass_hotkey" => {
                 if let Some(hk) = PassHotkey::parse(val) {
                     cfg.pass_hotkey = hk;
@@ -275,6 +284,7 @@ pub fn save_ui_config_to_dir(config_dir: &Path, cfg: &UiConfig) -> Result<(), St
         cfg.overlay_theme.as_config_str()
     ));
     body.push_str(&format!("ambient_effects = {}\n", cfg.ambient_effects));
+    body.push_str(&format!("click_rest_secs = {}\n", cfg.click_rest_secs));
     if let Some(token) = cfg.stratz_api_token.as_deref().filter(|t| !t.is_empty()) {
         let escaped = token.replace('"', "");
         body.push_str(&format!("stratz_api_token = \"{escaped}\"\n"));
@@ -346,6 +356,7 @@ impl AppSession {
             self.ui_theme = ui_cfg.ui_theme;
             self.overlay_theme = ui_cfg.overlay_theme;
             self.ambient_effects = ui_cfg.ambient_effects;
+            self.click_rest_secs = ui_cfg.click_rest_secs;
             if is_stratz_exp_expired(resolved_exp, now) {
                 self.cache_mgr.stratz_api_token = None;
                 self.cache_mgr.stratz_token_exp = None;
@@ -373,6 +384,7 @@ impl AppSession {
                 ui_theme: self.ui_theme,
                 overlay_theme: self.overlay_theme,
                 ambient_effects: self.ambient_effects,
+                click_rest_secs: self.click_rest_secs,
             };
             if let Err(err) = save_ui_config_to_dir(dir, &cfg) {
                 self.last_sync_notice = Some(format!(

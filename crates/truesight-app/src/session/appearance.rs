@@ -1,6 +1,11 @@
 //! Appearance preferences: visual theme, compact overlay theme, and ambient effects.
 
 use super::AppSession;
+use std::ops::RangeInclusive;
+
+/// Allowed seconds between two click flares. One flare lasts almost 5 s.
+pub const CLICK_REST_RANGE: RangeInclusive<u32> = 5..=60;
+pub(super) const DEFAULT_CLICK_REST_SECS: u32 = 10;
 
 /// Visual theme of the desktop window (and of the overlay unless it is overridden).
 ///
@@ -115,6 +120,17 @@ impl AppSession {
     /// Updates and persists whether ambient effects may play.
     pub fn set_ambient_effects(&mut self, enabled: bool) {
         self.ambient_effects = enabled;
+        let _ = self.persist_ui_config();
+    }
+
+    /// Keeps the rest between click flares long enough for one flare to finish.
+    pub(super) fn sanitize_click_rest(secs: u32) -> u32 {
+        secs.clamp(*CLICK_REST_RANGE.start(), *CLICK_REST_RANGE.end())
+    }
+
+    /// Updates and persists the least seconds between two click flares.
+    pub fn set_click_rest_secs(&mut self, secs: u32) {
+        self.click_rest_secs = Self::sanitize_click_rest(secs);
         let _ = self.persist_ui_config();
     }
 }

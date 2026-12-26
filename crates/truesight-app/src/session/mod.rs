@@ -19,6 +19,9 @@ mod stratz;
 mod sync;
 
 // Re-exports preserve the pre-split `session::X` paths even where no in-crate caller uses them.
+#[cfg(feature = "gui")]
+pub use appearance::CLICK_REST_RANGE;
+use appearance::DEFAULT_CLICK_REST_SECS;
 #[allow(unused_imports)]
 pub use appearance::{OverlayTheme, UiTheme};
 #[allow(unused_imports)]
@@ -130,6 +133,7 @@ pub struct AppSession {
     pub ui_theme: UiTheme,
     pub overlay_theme: OverlayTheme,
     pub ambient_effects: bool,
+    pub click_rest_secs: u32,
     pub pass_hotkey: PassHotkey,
 }
 
@@ -253,6 +257,7 @@ impl AppSession {
             ui_theme: ui_cfg.ui_theme,
             overlay_theme: ui_cfg.overlay_theme,
             ambient_effects: ui_cfg.ambient_effects,
+            click_rest_secs: ui_cfg.click_rest_secs,
             pass_hotkey: ui_cfg.pass_hotkey,
         })
     }

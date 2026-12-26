@@ -114,6 +114,7 @@ fn settings_pick_the_theme_live_in_every_language() {
             text_pos(&shapes, tr.overlay_theme_label).is_some(),
             "{lang:?}"
         );
+        assert!(text_pos(&shapes, tr.click_rest_label).is_some(), "{lang:?}");
         let sober = card_centre(&ctx, UiTheme::Sober);
         click(&mut app, &ctx, 0.2, sober);
         assert_eq!(app.session.ui_theme, UiTheme::Sober, "{lang:?}");

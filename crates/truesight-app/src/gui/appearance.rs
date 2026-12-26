@@ -2,7 +2,7 @@
 
 use super::TrueSightGuiApp;
 use super::skin::{self, pal, palette_of};
-use crate::session::{OverlayTheme, UiTheme};
+use crate::session::{CLICK_REST_RANGE, OverlayTheme, UiTheme};
 use eframe::egui::{
     self, Align, Color32, CornerRadius, Id, Layout, Rect, RichText, Sense, Stroke, StrokeKind,
     pos2, vec2,
@@ -39,6 +39,28 @@ impl TrueSightGuiApp {
             self.overlay_rasterizer.invalidate();
             ui.ctx().request_repaint();
         }
+        self.render_click_rest_row(ui, tr);
+    }
+
+    /// Least time between two click flares. Disabled while no flare can play.
+    fn render_click_rest_row(&mut self, ui: &mut egui::Ui, tr: &super::i18n::UiStrings) {
+        let enabled = self.session.ambient_effects && self.session.ui_theme.is_rendered();
+        let mut secs = self.session.click_rest_secs;
+        ui.add_enabled_ui(enabled, |ui| {
+            ui.horizontal(|ui| {
+                section_label(ui, tr.click_rest_label);
+                let slider = egui::Slider::new(&mut secs, CLICK_REST_RANGE)
+                    .step_by(5.0)
+                    .show_value(false)
+                    .trailing_fill(true);
+                let changed = ui.add(slider).on_hover_text(tr.click_rest_hover).changed();
+                let value = RichText::new(format!("{secs} s")).size(9.5).strong();
+                ui.label(value.color(pal().accent));
+                if changed {
+                    self.session.set_click_rest_secs(secs);
+                }
+            });
+        });
     }
 
     fn render_effects_toggle(&mut self, ui: &mut egui::Ui, tr: &super::i18n::UiStrings) {

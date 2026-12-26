@@ -19,8 +19,6 @@ const AMBIENT_FRAME: Duration = Duration::from_millis(50);
 /// Seconds a click takes to flare up and to fade.
 const FLARE_SECS: f32 = 0.25;
 const FADE_SECS: f32 = 4.2;
-/// Least time between two flares, so that working in the app does not keep setting it off.
-const CLICK_REST_SECS: f64 = 10.0;
 /// Seconds the wave takes to cross the window.
 const WAVE_SECS: f32 = 1.6;
 /// Half the gap between cards: each card also lights its side of the gap.
@@ -37,9 +35,9 @@ pub(super) struct Ambient {
     last_time: f64,
     /// Clock value of the click whose light is running.
     fired: Option<f32>,
-    /// Time from which a click may start the next flare.
-    ready_at: f64,
-    /// Smoothed pointer, followed by one of the lens orbs.
+    /// Time of the last flare. The next one has to wait `AppSession::click_rest_secs`.
+    last_flare: Option<f64>,
+    /// Smoothed pointer, followed by one of the bubbles of the lens theme.
     pointer: Pos2,
 }
 
@@ -96,10 +94,11 @@ pub(super) fn begin_frame(ctx: &egui::Context, session: &AppSession) {
         clock: 0.0,
         last_time: now,
         fired: None,
-        ready_at: 0.0,
+        last_flare: None,
         pointer: ctx.content_rect().center(),
     });
-    let clicked = pressed && now >= state.ready_at;
+    let rest = f64::from(session.click_rest_secs);
+    let clicked = pressed && state.last_flare.is_none_or(|at| now >= at + rest);
     let flaring = state.flaring();
     if focused || flaring || clicked {
         let step = (now - state.last_time).clamp(0.0, 0.1) as f32;
@@ -122,7 +121,7 @@ pub(super) fn begin_frame(ctx: &egui::Context, session: &AppSession) {
     state.last_time = now;
     if clicked {
         state.fired = Some(state.clock);
-        state.ready_at = now + CLICK_REST_SECS;
+        state.last_flare = Some(now);
     } else if !state.flaring() {
         state.fired = None;
     }
