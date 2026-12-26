@@ -486,14 +486,18 @@ pub(super) fn nine_slice(
 
 impl FrameSkin {
     fn shape(&self, rect: Rect, with_centre: bool) -> Shape {
-        Shape::mesh(nine_slice(
+        Shape::mesh(self.mesh(rect, with_centre))
+    }
+
+    fn mesh(&self, rect: Rect, with_centre: bool) -> Mesh {
+        nine_slice(
             self.texture.id(),
             self.texture.size_vec2(),
             rect.expand(self.outset),
             self.corner_px,
             self.corner,
             with_centre,
-        ))
+        )
     }
 }
 
@@ -503,15 +507,35 @@ pub(super) fn card_surface(ctx: &egui::Context, rect: Rect) -> Option<Shape> {
         return Some(sober_surface(rect, pal().panel));
     }
     let skin = skin(ctx)?;
-    let aspect = rect.width() / rect.height().max(1.0);
-    let frame = if rect.height() < 90.0 {
-        &skin.bar
-    } else if aspect < 1.25 {
-        &skin.tall
-    } else {
-        &skin.wide
-    };
-    Some(frame.shape(rect, true))
+    Some(skin.card_frame(rect).shape(rect, true))
+}
+
+/// Tinted copy of a card's frame, shifted by `offset`, without its interior.
+pub(super) fn card_ghost(
+    ctx: &egui::Context,
+    rect: Rect,
+    offset: Vec2,
+    tint: Color32,
+) -> Option<Shape> {
+    let skin = skin(ctx)?;
+    let mut mesh = skin.card_frame(rect).mesh(rect.translate(offset), false);
+    for vertex in &mut mesh.vertices {
+        vertex.color = tint;
+    }
+    Some(Shape::mesh(mesh))
+}
+
+impl ThemeSkin {
+    fn card_frame(&self, rect: Rect) -> &FrameSkin {
+        let aspect = rect.width() / rect.height().max(1.0);
+        if rect.height() < 90.0 {
+            &self.bar
+        } else if aspect < 1.25 {
+            &self.tall
+        } else {
+            &self.wide
+        }
+    }
 }
 
 fn sober_surface(rect: Rect, fill: Color32) -> Shape {

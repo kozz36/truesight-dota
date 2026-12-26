@@ -1,22 +1,21 @@
-use super::appearance::effects_active;
 use super::i18n::strings;
 use super::skin::{activate, pal};
 use super::theme::tone_for_user;
 use super::{TrueSightGuiApp, theme};
 use crate::AppSession;
 use crate::session::{OverlayTheme, UiLanguage, UiTheme};
-use eframe::egui::{self, Event, PointerButton, Pos2, RawInput, Rect, Shape, pos2, vec2};
+use eframe::egui::{self, Event, PointerButton, Pos2, RawInput, Rect, Shape, vec2};
 use truesight_core::ports::DraftEvent;
 
 const SCREEN: egui::Vec2 = vec2(1440.0, 900.0);
 
-fn app() -> TrueSightGuiApp {
+pub(super) fn app() -> TrueSightGuiApp {
     let mut app = TrueSightGuiApp::new(AppSession::new().unwrap(), None, None);
     app.onboarding_open = false;
     app
 }
 
-fn frame(
+pub(super) fn frame(
     app: &mut TrueSightGuiApp,
     ctx: &egui::Context,
     time: f64,
@@ -36,7 +35,7 @@ fn frame(
     out.shapes.into_iter().map(|s| s.shape).collect()
 }
 
-fn enter(app: &mut TrueSightGuiApp, state: &str) {
+pub(super) fn enter(app: &mut TrueSightGuiApp, state: &str) {
     app.session.apply_event(DraftEvent::GameRulesStateChanged {
         state_name: state.into(),
         game_time_secs: 600,
@@ -51,7 +50,7 @@ fn text_pos(shapes: &[Shape], text: &str) -> Option<Pos2> {
     })
 }
 
-fn click(app: &mut TrueSightGuiApp, ctx: &egui::Context, time: f64, pos: Pos2) {
+pub(super) fn click(app: &mut TrueSightGuiApp, ctx: &egui::Context, time: f64, pos: Pos2) {
     let button = |pressed| Event::PointerButton {
         pos,
         button: PointerButton::Primary,
@@ -170,63 +169,5 @@ fn verdict_word_and_signed_percent_are_shown_in_both_themes() {
         );
         let _guard = activate(theme);
         assert_ne!(tone_for_user(lead, 1.0).color(), pal().accent_deep);
-    }
-}
-
-#[test]
-fn click_light_fades_out_and_never_runs_in_a_match() {
-    let light = |shapes: &[Shape]| {
-        shapes
-            .iter()
-            .any(|s| matches!(s, Shape::Mesh(m) if m.vertices.len() == 16 && m.vertices[0].color.a() == 0 && m.vertices[0].color.g() > 0))
-    };
-    let pos = pos2(700.0, 880.0);
-    let press = || {
-        vec![
-            Event::PointerMoved(pos),
-            Event::PointerButton {
-                pos,
-                button: PointerButton::Primary,
-                pressed: true,
-                modifiers: Default::default(),
-            },
-        ]
-    };
-    let (mut app, ctx) = (app(), egui::Context::default());
-    frame(&mut app, &ctx, 0.0, vec![]);
-    assert!(light(&frame(&mut app, &ctx, 0.1, press())));
-    assert!(light(&frame(&mut app, &ctx, 0.3, vec![])));
-    assert!(!light(&frame(&mut app, &ctx, 0.9, vec![])));
-
-    for state in [
-        "DOTA_GAMERULES_STATE_PRE_GAME",
-        "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS",
-    ] {
-        enter(&mut app, state);
-        // Showing the draft again during a match must not bring the effects back.
-        app.session.post_draft_view_override = Some(false);
-        assert!(!effects_active(&app.session));
-        assert!(!light(&frame(&mut app, &ctx, 1.0, press())), "{state}");
-    }
-    enter(&mut app, "DOTA_GAMERULES_STATE_POST_GAME");
-    app.session.ambient_effects = false;
-    assert!(!effects_active(&app.session));
-    app.session.ambient_effects = true;
-    app.session.ui_theme = UiTheme::Sober;
-    assert!(!effects_active(&app.session));
-}
-
-#[test]
-fn click_light_is_round_and_centred_on_the_pointer() {
-    let pos = pos2(100.0, 80.0);
-    let mesh = super::appearance::light_mesh(egui::TextureId::User(1), pos, 0.2);
-    assert_eq!(mesh.calc_bounds().center(), pos);
-    for v in &mesh.vertices {
-        // Texture origin is the brightest texel and its far edges are transparent.
-        let expected = pos2(
-            if v.pos.x == pos.x { 0.0 } else { 1.0 },
-            if v.pos.y == pos.y { 0.0 } else { 1.0 },
-        );
-        assert_eq!(v.uv, expected, "vertex {:?}", v.pos);
     }
 }

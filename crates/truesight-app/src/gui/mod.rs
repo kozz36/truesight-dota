@@ -3,6 +3,9 @@ mod appearance;
 mod appearance_tests;
 mod build_bar;
 mod dota_watch;
+mod effects;
+#[cfg(test)]
+mod effects_tests;
 mod hotkey;
 #[cfg(any(target_os = "linux", test))]
 mod hotkey_portal;
@@ -497,6 +500,7 @@ impl TrueSightGuiApp {
             scrollable_fallback: false,
         };
 
+        effects::begin_frame(ctx, &self.session);
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
@@ -504,6 +508,7 @@ impl TrueSightGuiApp {
                     .inner_margin(Margin::same(10)),
             )
             .show(ui, |ui| {
+                effects::paint_pool(ui);
                 let avail_w = ui.available_width();
                 let avail_h = ui.available_height();
                 let needs_h_scroll = avail_w < MIN_UNSCROLLED_W;
@@ -541,8 +546,6 @@ impl TrueSightGuiApp {
         let (guide_win, guide_lang_btns) = self.render_onboarding_window(ctx);
         rects.onboarding_window = guide_win;
         rects.onboarding_lang_buttons = guide_lang_btns;
-
-        appearance::paint_click_light(ctx, &self.session);
 
         if self.drag_slot.is_some() {
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);

@@ -54,7 +54,9 @@ impl TrueSightGuiApp {
                         } else {
                             vec2(120.0, 50.0)
                         };
-                        super::appearance::paint_jewel(ui, Rect::from_center_size(mount, size));
+                        let jewel = Rect::from_center_size(mount, size);
+                        super::appearance::paint_jewel(ui, jewel);
+                        super::effects::paint_jewel_light(ui, jewel);
                         ui.add_space(if compact_h { 13.0 } else { 22.0 });
                     } else {
                         ui.add_space(if compact_h { 4.0 } else { 8.0 });

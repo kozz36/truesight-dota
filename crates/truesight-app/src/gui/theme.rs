@@ -224,6 +224,7 @@ fn hud_card_with_mode(
 ) -> Rect {
     let radius = CornerRadius::same(5);
     let bg_idx = ui.painter().add(Shape::Noop);
+    let light_idx = ui.painter().add(Shape::Noop);
     let prepared = egui::Frame::NONE
         .fill(Color32::TRANSPARENT)
         .stroke(Stroke::NONE)
@@ -240,6 +241,13 @@ fn hud_card_with_mode(
     let rect = prepared.response.rect;
     if let Some(surface) = super::skin::card_surface(ui.ctx(), rect) {
         ui.painter().set(bg_idx, surface);
+        if let Some(light) = super::effects::card_light(ui.ctx(), rect) {
+            // Scrolled windows keep the light inside the visible part of the card.
+            let clip = ui.clip_rect().expand(10.0);
+            ui.painter()
+                .with_clip_rect(super::effects::card_light_area(rect).intersect(clip))
+                .set(light_idx, light);
+        }
         return rect;
     }
     let grain_id = super::surfaces::gem_grain_texture_id(ui.ctx());

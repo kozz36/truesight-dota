@@ -1,16 +1,12 @@
-//! Settings section for the visual theme, and the click light of the rendered themes.
+//! Settings section for the visual theme.
 
 use super::TrueSightGuiApp;
 use super::skin::{self, pal, palette_of};
-use crate::session::{AppSession, OverlayTheme, UiTheme};
+use crate::session::{OverlayTheme, UiTheme};
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, Id, Layout, Mesh, Pos2, Rect, RichText, Sense, Stroke,
-    StrokeKind, TextureId, pos2, vec2,
+    self, Align, Color32, CornerRadius, Id, Layout, Rect, RichText, Sense, Stroke, StrokeKind,
+    pos2, vec2,
 };
-
-/// Seconds a click light stays on screen.
-const PULSE_SECS: f64 = 0.55;
-const PULSE_KEY: &str = "truesight_click_light";
 
 impl TrueSightGuiApp {
     /// Theme cards plus the ambient effects switch. Applies and persists the choice immediately.
@@ -185,64 +181,4 @@ pub(super) fn paint_jewel(ui: &egui::Ui, rect: Rect) {
         super::theme::uv_full(),
         Color32::WHITE,
     );
-}
-
-/// Whether click lights may run: enabled, on a rendered theme, and no match being played.
-pub(super) fn effects_active(session: &AppSession) -> bool {
-    session.ambient_effects && session.ui_theme.is_rendered() && !session.is_match_running()
-}
-
-/// Paints a short light where the user clicked. Requests frames only while a light is visible.
-pub(super) fn paint_click_light(ctx: &egui::Context, session: &AppSession) {
-    let id = Id::unique(PULSE_KEY);
-    if !effects_active(session) {
-        ctx.data_mut(|d| d.remove::<(Pos2, f64)>(id));
-        return;
-    }
-    let (now, pressed) = ctx.input(|i| {
-        let pos = i
-            .pointer
-            .primary_pressed()
-            .then(|| i.pointer.interact_pos());
-        (i.time, pos.flatten())
-    });
-    if let Some(pos) = pressed {
-        ctx.data_mut(|d| d.insert_temp(id, (pos, now)));
-    }
-    let Some((pos, start)) = ctx.data(|d| d.get_temp::<(Pos2, f64)>(id)) else {
-        return;
-    };
-    let t = ((now - start) / PULSE_SECS) as f32;
-    if t >= 1.0 {
-        ctx.data_mut(|d| d.remove::<(Pos2, f64)>(id));
-        return;
-    }
-    if let Some(glow) = super::surfaces::gem_glow_texture_id(ctx) {
-        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, id));
-        painter.add(light_mesh(glow, pos, t));
-    }
-    ctx.request_repaint();
-}
-
-/// The glow texture holds one quarter of the light, brightest at its first texel, so it is mirrored
-/// into the four quadrants around `pos`.
-pub(super) fn light_mesh(glow: TextureId, pos: Pos2, t: f32) -> Mesh {
-    let ease = 1.0 - (1.0 - t).powi(3);
-    let fade = (1.0 - t).powi(2);
-    let level = |v: u8| (f32::from(v) * 1.15 * fade).round() as u8;
-    let tint = pal().accent_deep;
-    let colour = Color32::from_rgb_additive(level(tint.r()), level(tint.g()), level(tint.b()));
-    let radius = 24.0 + 86.0 * ease;
-    let mut mesh = Mesh::with_texture(glow);
-    for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-        let corner = pos + vec2(sx, sy) * radius;
-        let edge = |a: f32, b: f32| if a < b { (1.0, 0.0) } else { (0.0, 1.0) };
-        let ((u0, u1), (v0, v1)) = (edge(corner.x, pos.x), edge(corner.y, pos.y));
-        mesh.add_rect_with_uv(
-            Rect::from_two_pos(pos, corner),
-            Rect::from_min_max(pos2(u0, v0), pos2(u1, v1)),
-            colour,
-        );
-    }
-    mesh
 }
