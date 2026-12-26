@@ -1700,3 +1700,61 @@ fn settled_layer_overlay_neither_presents_nor_requests_near_repaints_until_state
         "invalidate (PASS toggle / reconfigure) must present"
     );
 }
+
+/// Share of opaque pixels on each window edge, in top, right, bottom, left order.
+fn edge_coverage(argb: &[u8], w: usize, h: usize) -> [f32; 4] {
+    let opaque = |x: usize, y: usize| argb[(y * w + x) * 4 + 3] > 60;
+    let share = |hits: usize, len: usize| hits as f32 / len as f32;
+    [
+        share((0..w).filter(|x| opaque(*x, 0)).count(), w),
+        share((0..h).filter(|y| opaque(w - 1, *y)).count(), h),
+        share((0..w).filter(|x| opaque(*x, h - 1)).count(), w),
+        share((0..h).filter(|y| opaque(0, *y)).count(), h),
+    ]
+}
+
+#[test]
+fn rendered_overlay_frames_are_not_cut_by_the_window() {
+    for theme in crate::session::UiTheme::ALL {
+        let mut session = AppSession::new().unwrap();
+        session.ui_theme = theme;
+        let mut app = TrueSightGuiApp::new(session, None, None);
+        app.load_demo_5v5();
+        app.session.overlay_mode = true;
+        let _guard = super::skin::activate(theme);
+        for (w, h) in [(380_u32, 230_u32), (420, 168)] {
+            let ctx = egui::Context::default();
+            super::skin::sync_skin(&ctx, theme);
+            let mut raster = OverlayRasterizer::new();
+            let mut edges = [1.0; 4];
+            for _ in 0..2 {
+                let size = vec2(w as f32, h as f32);
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    let _ = app.render_overlay_panel_with_host(ui, OverlayHostMode::LayerShell);
+                });
+                raster.apply_textures_delta(&mut out.textures_delta);
+                let prims = ctx.tessellate(out.shapes, out.pixels_per_point);
+                if let Some(argb) = raster.rasterize_if_dirty(w, h, 1.0, &prims) {
+                    edges = edge_coverage(argb, w as usize, h as usize);
+                }
+            }
+            if theme.is_rendered() {
+                // Only the tips of corner ornaments may touch the window edge.
+                assert!(
+                    edges.iter().all(|e| *e < 0.15),
+                    "{theme:?} {w}x{h}: {edges:?}"
+                );
+            } else {
+                assert!(
+                    edges.iter().all(|e| *e > 0.9),
+                    "{theme:?} {w}x{h}: {edges:?}"
+                );
+            }
+            app.session.toggle_post_draft_build_view();
+        }
+    }
+}

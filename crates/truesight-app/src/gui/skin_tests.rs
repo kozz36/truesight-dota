@@ -166,3 +166,34 @@ fn overlay_opacity_changes_the_backdrop_but_not_the_frame() {
         assert_eq!(low[1], high[1], "{theme:?} frame must not follow opacity");
     }
 }
+
+#[test]
+fn overlay_controls_are_stones_in_rendered_themes_and_flat_in_the_sober_one() {
+    use super::skin::{StoneState, stone_control};
+    let rect = Rect::from_min_size(pos2(3.0, 4.0), vec2(20.0, 18.0));
+    let states = [
+        StoneState::Disabled,
+        StoneState::Idle,
+        StoneState::Hovered,
+        StoneState::Active,
+    ];
+    for theme in UiTheme::ALL {
+        let _guard = activate(theme);
+        let mut looks = Vec::new();
+        for state in states {
+            let shape = stone_control(rect, pal().accent, state);
+            assert_eq!(shape.is_some(), theme.is_rendered(), "{theme:?} {state:?}");
+            if let Some(shape) = shape {
+                assert_eq!(shape.visual_bounding_rect(), rect, "{theme:?} {state:?}");
+                looks.push(format!("{shape:?}"));
+            }
+        }
+        let shown = looks.len();
+        looks.dedup();
+        assert_eq!(
+            looks.len(),
+            shown,
+            "{theme:?}: every state must look different"
+        );
+    }
+}

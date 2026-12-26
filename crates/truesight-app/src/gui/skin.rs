@@ -37,6 +37,8 @@ pub(super) struct Palette {
     /// Selection and focus.
     pub(super) accent: Color32,
     pub(super) accent_deep: Color32,
+    /// Metal or rock that sets the stone: rims of overlay controls.
+    pub(super) metal: Color32,
 }
 
 const GEM: Palette = Palette {
@@ -51,6 +53,7 @@ const GEM: Palette = Palette {
     muted: P_MUTED,
     accent: P_GEM,
     accent_deep: P_GEM_DEEP,
+    metal: Color32::from_rgb(174, 187, 196),
 };
 
 const BLOODSTONE: Palette = Palette {
@@ -65,6 +68,7 @@ const BLOODSTONE: Palette = Palette {
     muted: Color32::from_rgb(179, 160, 165),
     accent: Color32::from_rgb(255, 154, 176),
     accent_deep: Color32::from_rgb(181, 42, 72),
+    metal: Color32::from_rgb(201, 191, 195),
 };
 
 const OCTARINE: Palette = Palette {
@@ -79,6 +83,7 @@ const OCTARINE: Palette = Palette {
     muted: Color32::from_rgb(174, 160, 178),
     accent: Color32::from_rgb(243, 165, 238),
     accent_deep: Color32::from_rgb(156, 47, 157),
+    metal: Color32::from_rgb(195, 154, 112),
 };
 
 const AGHANIM: Palette = Palette {
@@ -93,6 +98,7 @@ const AGHANIM: Palette = Palette {
     muted: Color32::from_rgb(159, 169, 191),
     accent: Color32::from_rgb(169, 188, 255),
     accent_deep: Color32::from_rgb(51, 87, 214),
+    metal: Color32::from_rgb(220, 174, 88),
 };
 
 const ETHEREAL: Palette = Palette {
@@ -107,6 +113,7 @@ const ETHEREAL: Palette = Palette {
     muted: Color32::from_rgb(163, 171, 149),
     accent: Color32::from_rgb(214, 238, 122),
     accent_deep: Color32::from_rgb(113, 143, 28),
+    metal: Color32::from_rgb(184, 156, 96),
 };
 
 const AETHER: Palette = Palette {
@@ -121,6 +128,7 @@ const AETHER: Palette = Palette {
     muted: Color32::from_rgb(153, 171, 183),
     accent: Color32::from_rgb(143, 214, 251),
     accent_deep: Color32::from_rgb(31, 127, 181),
+    metal: Color32::from_rgb(205, 134, 86),
 };
 
 const SOBER: Palette = Palette {
@@ -135,6 +143,7 @@ const SOBER: Palette = Palette {
     muted: Color32::from_rgb(154, 164, 174),
     accent: Color32::from_rgb(172, 190, 208),
     accent_deep: Color32::from_rgb(92, 108, 124),
+    metal: Color32::from_rgb(92, 108, 124),
 };
 
 thread_local! {
@@ -198,6 +207,8 @@ pub(super) struct ThemeSkin {
     wide: FrameSkin,
     overlay_draft: FrameSkin,
     overlay_build: FrameSkin,
+    /// Distance from the overlay window edge to the middle of its setting, in points.
+    overlay_seat: f32,
     pub(super) jewel: TextureHandle,
 }
 
@@ -230,10 +241,15 @@ struct ThemeAssets {
     ornament: f32,
     /// Card frame size on screen, in points per texture pixel.
     scale: f32,
+    /// Overlay frame size on screen, in points per texture pixel.
+    overlay_scale: f32,
+    /// Empty pixels around the overlay frame that may fall outside its window. Nothing drawn can:
+    /// the window would cut it.
+    overlay_bleed: f32,
 }
 
 macro_rules! theme_assets {
-    ($dir:literal, $margin:literal, $ornament:literal, $scale:literal) => {
+    ($dir:literal, $margin:literal, $ornament:literal, $scale:literal, $overlay_scale:literal, $overlay_bleed:literal) => {
         ThemeAssets {
             bar: include_bytes!(concat!("../../assets/themes/", $dir, "/card_bar.png")),
             tall: include_bytes!(concat!("../../assets/themes/", $dir, "/card_tall.png")),
@@ -252,18 +268,20 @@ macro_rules! theme_assets {
             margin: $margin,
             ornament: $ornament,
             scale: $scale,
+            overlay_scale: $overlay_scale,
+            overlay_bleed: $overlay_bleed,
         }
     };
 }
 
 fn assets_of(theme: UiTheme) -> Option<ThemeAssets> {
     Some(match theme {
-        UiTheme::Gem => theme_assets!("gem", 28.0, 49.0, 0.391),
-        UiTheme::Bloodstone => theme_assets!("bloodstone", 36.0, 52.0, 0.391),
-        UiTheme::Octarine => theme_assets!("octarine", 36.0, 46.0, 0.27),
-        UiTheme::Aghanim => theme_assets!("aghanim", 36.0, 72.0, 0.36),
-        UiTheme::Ethereal => theme_assets!("ethereal", 36.0, 52.0, 0.391),
-        UiTheme::Aether => theme_assets!("aether", 36.0, 48.0, 0.391),
+        UiTheme::Gem => theme_assets!("gem", 28.0, 49.0, 0.391, 0.55, 0.0),
+        UiTheme::Bloodstone => theme_assets!("bloodstone", 36.0, 52.0, 0.391, 0.48, 0.0),
+        UiTheme::Octarine => theme_assets!("octarine", 36.0, 46.0, 0.27, 0.45, 14.0),
+        UiTheme::Aghanim => theme_assets!("aghanim", 36.0, 72.0, 0.36, 0.52, 13.0),
+        UiTheme::Ethereal => theme_assets!("ethereal", 36.0, 52.0, 0.391, 0.48, 0.0),
+        UiTheme::Aether => theme_assets!("aether", 36.0, 48.0, 0.391, 0.58, 14.0),
         UiTheme::Sober => return None,
     })
 }
@@ -300,7 +318,8 @@ fn load_skin(ctx: &egui::Context, theme: UiTheme) -> Option<ThemeSkin> {
         })
     };
     let (m, o, s) = (files.margin, files.ornament, files.scale);
-    let overlay_scale = s * 1.65;
+    let overlay_scale = files.overlay_scale;
+    let overlay_inset = (m * OVERLAY_PX - files.overlay_bleed) * overlay_scale;
     // The rock of the default theme is thin enough to sit further in.
     let inset = if theme == UiTheme::Gem { 2.0 } else { 0.0 };
     Some(ThemeSkin {
@@ -315,7 +334,7 @@ fn load_skin(ctx: &egui::Context, theme: UiTheme) -> Option<ThemeSkin> {
             m,
             o,
             overlay_scale,
-            6.5,
+            overlay_inset,
         )?,
         overlay_build: frame(
             "skin_overlay_build",
@@ -325,8 +344,9 @@ fn load_skin(ctx: &egui::Context, theme: UiTheme) -> Option<ThemeSkin> {
             m,
             o,
             overlay_scale,
-            6.5,
+            overlay_inset,
         )?,
+        overlay_seat: overlay_inset,
         jewel: load_texture(ctx, "skin_jewel", files.jewel, true)?,
     })
 }
@@ -525,23 +545,135 @@ pub(super) fn overlay_surface(
         _ => pal().void,
     };
     let skin = skin(ctx)?;
+    // The lens frame has bevelled corners: the backdrop must not show past them.
+    let radius = CornerRadius::same(if pal().theme == UiTheme::Aether {
+        14
+    } else {
+        4
+    });
     let frame = if build_view {
         &skin.overlay_build
     } else {
         &skin.overlay_draft
     };
     Some(Shape::Vec(vec![
-        Shape::rect_filled(rect.shrink(7.0), CornerRadius::same(4), fill(backdrop)),
+        Shape::rect_filled(rect.shrink(skin.overlay_seat), radius, fill(backdrop)),
         frame.shape(rect, false),
     ]))
 }
 
 /// Space the overlay content keeps from the window edge so it never sits on the frame.
-pub(super) fn overlay_margin() -> egui::Margin {
+///
+/// Low windows (`height` under 160 points) keep the compact vertical margin so no row is dropped.
+pub(super) fn overlay_margin(height: f32) -> egui::Margin {
+    let low = height < 160.0;
+    let vertical = |roomy: i8| if low { 8 } else { roomy };
     match pal().theme {
         UiTheme::Sober => egui::Margin::same(8),
-        _ => egui::Margin::symmetric(11, 8),
+        // Their corner shards reach the window edge, which pushes the setting further in.
+        UiTheme::Bloodstone | UiTheme::Ethereal => egui::Margin {
+            left: 17,
+            right: 20,
+            top: vertical(13),
+            bottom: vertical(13),
+        },
+        _ => egui::Margin::symmetric(14, vertical(12)),
     }
+}
+
+/// How lit a stone control is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum StoneState {
+    Disabled,
+    Idle,
+    Hovered,
+    Active,
+}
+
+fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    let ch = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * t).round() as u8;
+    Color32::from_rgb(ch(a.r(), b.r()), ch(a.g(), b.g()), ch(a.b(), b.b()))
+}
+
+/// Body of an overlay control: a small cut stone of the active theme in its metal rim. `lit` is the
+/// colour of the active stone. The Sober theme has none and returns `None`.
+///
+/// Only solid axis-aligned rectangles, which the Wayland software rasterizer fills on its fast path.
+pub(super) fn stone_control(rect: Rect, lit: Color32, state: StoneState) -> Option<Shape> {
+    let p = pal();
+    if !p.theme.is_rendered() {
+        return None;
+    }
+    let (body, rim) = match state {
+        StoneState::Disabled => (mix(p.void, p.accent_deep, 0.10), mix(p.void, p.metal, 0.30)),
+        StoneState::Idle => (mix(p.void, p.accent_deep, 0.36), mix(p.void, p.metal, 0.72)),
+        StoneState::Hovered => (mix(p.void, p.accent_deep, 0.62), p.metal),
+        StoneState::Active => (lit, mix(p.metal, Color32::WHITE, 0.35)),
+    };
+    let stone = rect.shrink(1.0);
+    let table = Rect::from_min_max(
+        stone.min,
+        pos2(stone.right(), stone.top() + stone.height() * 0.45),
+    );
+    let glint = Rect::from_min_max(stone.min, pos2(stone.right(), stone.top() + 1.0));
+    let base = Rect::from_min_max(pos2(stone.left(), stone.bottom() - 2.0), stone.max);
+    let square = CornerRadius::ZERO;
+    // The rim is a cross of two rectangles, which leaves its corners cut.
+    let mut parts = vec![
+        Shape::rect_filled(rect.shrink2(vec2(1.0, 0.0)), square, rim),
+        Shape::rect_filled(rect.shrink2(vec2(0.0, 1.0)), square, rim),
+        Shape::rect_filled(stone, square, body),
+    ];
+    if state != StoneState::Disabled {
+        parts.extend([
+            Shape::rect_filled(table, square, mix(body, Color32::WHITE, 0.10)),
+            Shape::rect_filled(glint, square, mix(body, Color32::WHITE, 0.42)),
+            Shape::rect_filled(base, square, mix(body, p.void, 0.35)),
+        ]);
+    }
+    Some(Shape::Vec(parts))
+}
+
+/// Adds a text button of the overlay, set as a stone in rendered themes and flat in the Sober one.
+pub(super) fn stone_button(
+    ui: &mut egui::Ui,
+    label: egui::RichText,
+    active: bool,
+    enabled: bool,
+    min_size: Vec2,
+) -> egui::Response {
+    let p = pal();
+    let text = match (enabled, active) {
+        (false, _) => p.muted,
+        (true, true) => p.void,
+        (true, false) => p.text,
+    };
+    let rendered = p.theme.is_rendered();
+    let (fill, line) = match (rendered, active) {
+        (true, _) => (Color32::TRANSPARENT, Color32::TRANSPARENT),
+        (false, true) => (p.accent, p.accent),
+        (false, false) => (
+            super::surfaces::translucent(p.plate, 76),
+            super::surfaces::translucent(p.line, 130),
+        ),
+    };
+    let body = ui.painter().add(Shape::Noop);
+    let button = egui::Button::new(label.color(text))
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0_f32, line))
+        .corner_radius(CornerRadius::same(3))
+        .min_size(min_size);
+    let resp = ui.add_enabled(enabled, button);
+    let state = match (enabled, active) {
+        (false, _) => StoneState::Disabled,
+        (true, true) => StoneState::Active,
+        (true, false) if resp.hovered() => StoneState::Hovered,
+        (true, false) => StoneState::Idle,
+    };
+    if let Some(shape) = stone_control(resp.rect, p.accent, state) {
+        ui.painter().set(body, shape);
+    }
+    resp
 }
 
 // ---------------------------------------------------------------------------------------------

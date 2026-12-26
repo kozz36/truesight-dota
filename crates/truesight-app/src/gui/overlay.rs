@@ -1,5 +1,6 @@
 use super::TrueSightGuiApp;
 use super::overlay_backend::OverlayHostMode;
+use super::skin::{StoneState, stone_button, stone_control};
 use super::surfaces::{paint_empty_matrix_slot, translucent};
 use super::theme::*;
 use super::viewmodel::compute_overlay_summary;
@@ -84,13 +85,22 @@ fn overlay_icon_button(
         pal().bright
     };
     let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(3), bg);
-    painter.rect_stroke(
-        rect,
-        CornerRadius::same(3),
-        Stroke::new(1.0_f32, border),
-        StrokeKind::Inside,
-    );
+    let state = if resp.hovered() || active {
+        StoneState::Hovered
+    } else {
+        StoneState::Idle
+    };
+    if let Some(stone) = stone_control(rect, accent, state) {
+        painter.add(stone);
+    } else {
+        painter.rect_filled(rect, CornerRadius::same(3), bg);
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(3),
+            Stroke::new(1.0_f32, border),
+            StrokeKind::Inside,
+        );
+    }
     paint_icon(painter, rect, fg);
     resp.on_hover_text(hover_text)
 }
@@ -186,7 +196,7 @@ impl TrueSightGuiApp {
         let panel_resp = egui::Frame::NONE
             .fill(Color32::TRANSPARENT)
             .stroke(Stroke::NONE)
-            .inner_margin(super::skin::overlay_margin())
+            .inner_margin(super::skin::overlay_margin(ui.available_height()))
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
                 ui.set_min_height(ui.available_height());
@@ -394,27 +404,8 @@ impl TrueSightGuiApp {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         for (idx, role) in Role::ALL.into_iter().enumerate() {
                             let is_on = summary.target_role == role;
-                            let btn = egui::Button::new(
-                                RichText::new(format!("P{}", idx + 1))
-                                    .size(9.0)
-                                    .strong()
-                                    .color(if is_on { pal().void } else { pal().text }),
-                            )
-                            .fill(if is_on {
-                                pal().accent
-                            } else {
-                                translucent(pal().plate, 76)
-                            })
-                            .stroke(Stroke::new(
-                                1.0_f32,
-                                if is_on {
-                                    pal().accent
-                                } else {
-                                    translucent(pal().line, 130)
-                                },
-                            ))
-                            .corner_radius(CornerRadius::same(3));
-                            if ui.add(btn).clicked() {
+                            let label = RichText::new(format!("P{}", idx + 1)).size(9.0).strong();
+                            if stone_button(ui, label, is_on, true, Vec2::ZERO).clicked() {
                                 clicked_role = Some(role);
                             }
                         }

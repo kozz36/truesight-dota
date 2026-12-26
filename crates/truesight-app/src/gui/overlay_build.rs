@@ -11,8 +11,7 @@ use super::surfaces::{max_overlay_variant_rows, select_overlay_late_grid_2x2};
 use super::theme::*;
 use super::viewmodel::OverlaySummary;
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, FontId, Layout, Margin, Rect, RichText, Sense,
-    Stroke, vec2,
+    self, Align, Align2, Color32, FontId, Layout, Margin, Rect, RichText, Sense, Stroke, vec2,
 };
 use std::borrow::Cow;
 use truesight_core::domain::{BuildStep, HeroId, ItemId, ItemPhase, OptionalBuildItem, TEAM_SIZE};
@@ -94,23 +93,6 @@ impl TrueSightGuiApp {
                     let picked_hero = self.session.draft.allies[idx].map(|p| p.hero_id);
                     let is_on =
                         active_build.is_some_and(|(active_id, _)| picked_hero == Some(active_id));
-                    let txt_col = if picked_hero.is_none() {
-                        pal().muted
-                    } else if is_on {
-                        pal().void
-                    } else {
-                        pal().text
-                    };
-                    let fill_col = if is_on {
-                        pal().accent
-                    } else {
-                        super::surfaces::translucent(pal().plate, 76)
-                    };
-                    let stroke_col = if is_on {
-                        pal().accent
-                    } else {
-                        super::surfaces::translucent(pal().line, 130)
-                    };
                     let hover = match picked_hero
                         .and_then(|id| self.session.matrix.hero(id))
                         .map(|h| h.display_name.as_str())
@@ -118,20 +100,12 @@ impl TrueSightGuiApp {
                         Some(name) => format!("P{} · {name}", idx + 1),
                         None => format!("P{} · —", idx + 1),
                     };
-                    let btn = egui::Button::new(
-                        RichText::new(format!("P{}", idx + 1))
-                            .size(8.0)
-                            .strong()
-                            .color(txt_col),
-                    )
-                    .fill(fill_col)
-                    .stroke(Stroke::new(1.0_f32, stroke_col))
-                    .corner_radius(CornerRadius::same(2))
-                    .min_size(vec2(17.0, 14.0));
-                    let resp = ui
-                        .add_enabled(picked_hero.is_some(), btn)
-                        .on_disabled_hover_text(&hover)
-                        .on_hover_text(hover);
+                    let label = RichText::new(format!("P{}", idx + 1)).size(8.0).strong();
+                    let size = vec2(17.0, 14.0);
+                    let resp =
+                        super::skin::stone_button(ui, label, is_on, picked_hero.is_some(), size)
+                            .on_disabled_hover_text(&hover)
+                            .on_hover_text(hover);
                     ally_role_buttons[idx] = resp.rect;
                     if resp.clicked()
                         && let Some(hid) = picked_hero
