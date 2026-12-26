@@ -10,12 +10,14 @@ use super::theme::{
 };
 use crate::session::UiTheme;
 use eframe::egui::{
-    self, Color32, ColorImage, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Mesh,
-    Rect, Shape, Stroke, StrokeKind, TextureFilter, TextureHandle, TextureId, TextureOptions,
-    TextureWrapMode, Vec2, epaint::Vertex, pos2, vec2,
+    self, Color32, ColorImage, CornerRadius, Mesh, Rect, Shape, Stroke, StrokeKind, TextureFilter,
+    TextureHandle, TextureId, TextureOptions, TextureWrapMode, Vec2, epaint::Vertex, pos2, vec2,
 };
 use std::cell::Cell;
 use std::sync::Arc;
+
+mod fonts;
+pub(super) use fonts::{apply_overlay_style, display_font, install_fonts, text_font, title_text};
 
 /// Theme-dependent colours. Data colours (`P_GEM`, `P_DIRE`, `P_NEUTRAL`, `P_CYAN`) are not here:
 /// they mean the same in every theme.
@@ -213,7 +215,6 @@ pub(super) struct ThemeSkin {
 }
 
 const SKIN_KEY: &str = "truesight_theme_skin";
-const DISPLAY_FAMILY: &str = "theme_display";
 
 /// Decodes an embedded PNG; `None` keeps the procedural fallback surface.
 fn decode_png(bytes: &[u8]) -> Option<ColorImage> {
@@ -757,72 +758,34 @@ pub(super) fn stone_button(
     resp
 }
 
-// ---------------------------------------------------------------------------------------------
-// Fonts
-// ---------------------------------------------------------------------------------------------
-
-/// Title and text fonts of `theme`, both cut by `assets/fonts/build_fonts.py`.
-fn font_files(theme: UiTheme) -> Option<[&'static [u8]; 2]> {
-    macro_rules! files {
-        ($theme:literal) => {
-            Some([
-                include_bytes!(concat!("../../assets/fonts/", $theme, "-title.ttf")),
-                include_bytes!(concat!("../../assets/fonts/", $theme, "-text.ttf")),
-            ])
-        };
-    }
-    match theme {
-        UiTheme::Gem => files!("gem"),
-        UiTheme::Bloodstone => files!("bloodstone"),
-        UiTheme::Octarine => files!("octarine"),
-        UiTheme::Aghanim => files!("aghanim"),
-        UiTheme::Ethereal => files!("ethereal"),
-        UiTheme::Aether => files!("aether"),
-        UiTheme::Sober => None,
-    }
-}
-
-/// Installs the fonts of `theme`. They become available on the next pass, as `egui` requires.
-/// Glyphs a theme font lacks (Cyrillic in some) come from the default fonts.
-pub(super) fn install_fonts(ctx: &egui::Context, theme: UiTheme) {
-    let mut fonts = FontDefinitions::default();
-    if let Some([_, text]) = font_files(theme) {
-        add_font(&mut fonts, "theme_text", text);
-        if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
-            family.insert(0, "theme_text".to_owned());
-        }
-    }
-    let mut display = fonts
-        .families
-        .get(&FontFamily::Proportional)
-        .cloned()
-        .unwrap_or_default();
-    if let Some([title, _]) = font_files(theme) {
-        add_font(&mut fonts, "theme_title", title);
-        display.insert(0, "theme_title".to_owned());
-    }
-    fonts
-        .families
-        .insert(FontFamily::Name(DISPLAY_FAMILY.into()), display);
-    ctx.set_fonts(fonts);
-}
-
-fn add_font(fonts: &mut FontDefinitions, name: &str, bytes: &'static [u8]) {
-    let data = Arc::new(FontData::from_static(bytes));
-    fonts.font_data.insert(name.to_owned(), data);
-}
-
-/// `text` in the title font of the active theme: card titles, hero names, medals and the score.
-pub(super) fn title_text(ui: &egui::Ui, text: impl Into<String>, size: f32) -> egui::RichText {
-    egui::RichText::new(text).font(display_font(ui.ctx(), size))
-}
-
-/// Title font of the active theme; falls back to the body font until [`install_fonts`] takes effect.
-pub(super) fn display_font(ctx: &egui::Context, size: f32) -> FontId {
-    let family = FontFamily::Name(DISPLAY_FAMILY.into());
-    if ctx.fonts(|f| f.families().contains(&family)) {
-        FontId::new(size, family)
-    } else {
-        FontId::proportional(size)
-    }
+/// Widget colours of the active palette.
+pub(super) fn visuals() -> egui::Visuals {
+    let mut visuals = egui::Visuals::dark();
+    visuals.panel_fill = pal().void;
+    visuals.window_fill = pal().panel;
+    visuals.window_corner_radius = CornerRadius::ZERO;
+    visuals.window_stroke = Stroke::new(1.0_f32, pal().line);
+    visuals.window_shadow = egui::Shadow::NONE;
+    visuals.extreme_bg_color = pal().plate;
+    visuals.faint_bg_color = pal().plate;
+    visuals.override_text_color = Some(pal().text);
+    visuals.widgets.noninteractive.bg_fill = pal().plate;
+    visuals.widgets.noninteractive.weak_bg_fill = pal().panel;
+    visuals.widgets.open.weak_bg_fill = pal().plate;
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, pal().line);
+    visuals.widgets.noninteractive.corner_radius = CornerRadius::same(2);
+    visuals.widgets.inactive.bg_fill = pal().plate;
+    visuals.widgets.inactive.weak_bg_fill = pal().plate;
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, pal().line);
+    visuals.widgets.inactive.corner_radius = CornerRadius::same(2);
+    visuals.widgets.hovered.bg_fill = pal().raised;
+    visuals.widgets.hovered.weak_bg_fill = pal().raised;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, pal().accent);
+    visuals.widgets.hovered.corner_radius = CornerRadius::same(2);
+    visuals.widgets.active.bg_fill = pal().accent_deep;
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, pal().accent);
+    visuals.widgets.active.corner_radius = CornerRadius::same(2);
+    visuals.selection.bg_fill = pal().accent;
+    visuals.selection.stroke = Stroke::new(1.0_f32, pal().void);
+    visuals
 }

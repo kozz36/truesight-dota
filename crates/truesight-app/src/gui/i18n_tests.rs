@@ -281,3 +281,47 @@ fn messages_from_the_session_and_the_adapters_are_translated_with_their_values()
         }
     }
 }
+
+fn es(text: &str) -> String {
+    localize(UiLanguage::Es, text).into_owned()
+}
+
+#[test]
+fn unknown_and_partial_messages_are_left_alone() {
+    for text in [
+        "",
+        " ",
+        "{}",
+        "{",
+        "Picked {",
+        "Picked into Ally P1.",
+        "Sync notice:",
+        "DB [Meta: ]",
+        "herald",
+        "Herald ",
+        "Hero Picked Anti-Mage into Ally P3.",
+        "Lina + Lion",
+    ] {
+        assert_eq!(es(text), text);
+    }
+}
+
+#[test]
+fn values_with_braces_or_template_text_survive() {
+    assert_eq!(es("LISTENING on {}"), "ESCUCHANDO en {}");
+    assert_eq!(es("Picked {} into Ally P3."), "{} elegido como aliado P3.");
+    let nested = "Sync notice: ".repeat(200) + "x" + &" (using last valid model)".repeat(200);
+    assert!(es(&nested).contains('x'));
+}
+
+#[test]
+fn every_part_of_a_sync_report_is_translated() {
+    assert_eq!(
+        es("Synced OpenDota: heroStats (24h TTL) + STRATZ synergy + player comfort (1h TTL)."),
+        "OpenDota sincronizado: estadísticas de héroes (24 h) + sinergia de STRATZ + confort del jugador (1 h)."
+    );
+    assert_eq!(
+        es("Synced: itemBuilds (24h TTL) (partial: meta: timeout; player: HTTP 500)."),
+        "Sincronizado: builds de ítems (24 h) (parcial: meta: timeout; jugador: HTTP 500)."
+    );
+}

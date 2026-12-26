@@ -13,7 +13,7 @@ use super::theme::*;
 use super::viewmodel::OverlaySummary;
 use crate::session::UiLanguage;
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, Layout, Margin, Rect, RichText, Sense, Stroke, vec2,
+    self, Align, Align2, Color32, Layout, Margin, Rect, RichText, Sense, Stroke, vec2,
 };
 use std::borrow::Cow;
 use truesight_core::domain::{BuildStep, HeroId, ItemId, ItemPhase, OptionalBuildItem, TEAM_SIZE};
@@ -104,7 +104,7 @@ impl TrueSightGuiApp {
 
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                for idx in 0..TEAM_SIZE {
+                for (idx, button_rect) in ally_role_buttons.iter_mut().enumerate() {
                     let picked_hero = self.session.draft.allies[idx].map(|p| p.hero_id);
                     let is_on =
                         active_build.is_some_and(|(active_id, _)| picked_hero == Some(active_id));
@@ -121,7 +121,7 @@ impl TrueSightGuiApp {
                         super::skin::stone_button(ui, label, is_on, picked_hero.is_some(), size)
                             .on_disabled_hover_text(&hover)
                             .on_hover_text(hover);
-                    ally_role_buttons[idx] = resp.rect;
+                    *button_rect = resp.rect;
                     if resp.clicked()
                         && let Some(hid) = picked_hero
                     {
@@ -246,7 +246,11 @@ impl TrueSightGuiApp {
 
         let phase_label_w = |lbl: &str| {
             ui.painter()
-                .layout_no_wrap(lbl.to_string(), FontId::proportional(7.5), P_CYAN)
+                .layout_no_wrap(
+                    lbl.to_string(),
+                    super::skin::text_font(ui.ctx(), 7.5),
+                    P_CYAN,
+                )
                 .size()
                 .x
         };
@@ -649,7 +653,7 @@ impl TrueSightGuiApp {
                             r.center(),
                             Align2::CENTER_CENTER,
                             "—",
-                            FontId::proportional(9.5),
+                            super::skin::text_font(ui.ctx(), 9.5),
                             pal().muted,
                         );
                         return;

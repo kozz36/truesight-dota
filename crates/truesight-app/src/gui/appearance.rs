@@ -36,6 +36,7 @@ impl TrueSightGuiApp {
             && theme != self.session.ui_theme
         {
             self.session.set_ui_theme(theme);
+            #[cfg(target_os = "linux")]
             self.overlay_rasterizer.invalidate();
             ui.ctx().request_repaint();
         }
@@ -113,6 +114,7 @@ impl TrueSightGuiApp {
                         ));
                     if ui.add(button).clicked() && !on {
                         self.session.set_overlay_theme(value);
+                        #[cfg(target_os = "linux")]
                         self.overlay_rasterizer.invalidate();
                         ui.ctx().request_repaint();
                     }

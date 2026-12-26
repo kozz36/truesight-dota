@@ -32,6 +32,8 @@ mod team_card;
 #[cfg(test)]
 mod tests;
 pub mod theme;
+#[cfg(test)]
+mod theming_tests;
 mod top_bar;
 pub mod viewmodel;
 #[cfg(target_os = "linux")]
@@ -44,9 +46,7 @@ pub use viewmodel::{compute_comp_diagnostic, compute_slot_breakdown, enemy_count
 
 use crate::AppSession;
 use crate::session::UiTheme;
-use eframe::egui::{
-    self, Align, Align2, CornerRadius, Layout, Margin, Rect, RichText, Stroke, Vec2, vec2,
-};
+use eframe::egui::{self, Align, Align2, Layout, Margin, Rect, RichText, Vec2, vec2};
 use skin::pal;
 use theme::{GuiTextureCache, hud_modal_frame};
 use truesight_adapters::gsi::BoundedGsiListener;
@@ -338,34 +338,7 @@ impl TrueSightGuiApp {
 
     /// Applies the active palette, its rendered textures and its fonts to `ctx`.
     pub(super) fn configure_visuals_for(ctx: &egui::Context) {
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = pal().void;
-        visuals.window_fill = pal().panel;
-        visuals.window_corner_radius = CornerRadius::ZERO;
-        visuals.window_stroke = Stroke::new(1.0_f32, pal().line);
-        visuals.window_shadow = egui::Shadow::NONE;
-        visuals.extreme_bg_color = pal().plate;
-        visuals.faint_bg_color = pal().plate;
-        visuals.override_text_color = Some(pal().text);
-        visuals.widgets.noninteractive.bg_fill = pal().plate;
-        visuals.widgets.noninteractive.weak_bg_fill = pal().panel;
-        visuals.widgets.open.weak_bg_fill = pal().plate;
-        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, pal().line);
-        visuals.widgets.noninteractive.corner_radius = CornerRadius::same(2);
-        visuals.widgets.inactive.bg_fill = pal().plate;
-        visuals.widgets.inactive.weak_bg_fill = pal().plate;
-        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, pal().line);
-        visuals.widgets.inactive.corner_radius = CornerRadius::same(2);
-        visuals.widgets.hovered.bg_fill = pal().raised;
-        visuals.widgets.hovered.weak_bg_fill = pal().raised;
-        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, pal().accent);
-        visuals.widgets.hovered.corner_radius = CornerRadius::same(2);
-        visuals.widgets.active.bg_fill = pal().accent_deep;
-        visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, pal().accent);
-        visuals.widgets.active.corner_radius = CornerRadius::same(2);
-        visuals.selection.bg_fill = pal().accent;
-        visuals.selection.stroke = Stroke::new(1.0_f32, pal().void);
-        ctx.set_visuals(visuals);
+        ctx.set_visuals(skin::visuals());
         skin::sync_skin(ctx, pal().theme);
         skin::install_fonts(ctx, pal().theme);
     }

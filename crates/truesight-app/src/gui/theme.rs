@@ -1,6 +1,6 @@
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, FontId, Layout, Margin, Rect, RichText, Sense,
-    Shape, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2, pos2, vec2,
+    self, Align, Align2, Color32, CornerRadius, Layout, Margin, Rect, RichText, Sense, Shape,
+    Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2, pos2, vec2,
 };
 use std::collections::HashMap;
 use truesight_adapters::item_repo::parse_item_atlas;
@@ -373,7 +373,7 @@ pub(super) fn paint_item_icon_with_fallback(
                 rect.center(),
                 Align2::CENTER_CENTER,
                 mono,
-                FontId::proportional(font_sz),
+                super::skin::text_font(painter.ctx(), font_sz),
                 txt_col,
             );
         }
@@ -558,7 +558,7 @@ pub(super) fn paint_tinted_cell(
         pos2(rect.center().x, rect.max.y - 2.0),
         Align2::CENTER_BOTTOM,
         fmt_val(delta_pct),
-        FontId::proportional(font_size),
+        super::skin::text_font(painter.ctx(), font_size),
         pal().bright,
     );
     resp
@@ -594,7 +594,7 @@ pub(super) fn paint_avg_square_cell(ui: &mut egui::Ui, size: Vec2, avg_pct: Opti
             pos2(rect.center().x, rect.center().y - y_off),
             Align2::CENTER_CENTER,
             fmt_pct(pct),
-            FontId::proportional(val_font),
+            super::skin::text_font(painter.ctx(), val_font),
             col,
         );
         // Centered zero-tick bar
@@ -631,7 +631,7 @@ pub(super) fn paint_avg_square_cell(ui: &mut egui::Ui, size: Vec2, avg_pct: Opti
             rect.center(),
             Align2::CENTER_CENTER,
             "...",
-            FontId::proportional(val_font),
+            super::skin::text_font(painter.ctx(), val_font),
             pal().muted,
         );
     }
@@ -657,14 +657,14 @@ pub(super) fn paint_total_corner_cell(ui: &mut egui::Ui, size: Vec2, edge_pct: f
         pos2(rect.center().x, rect.center().y - y_off),
         Align2::CENTER_CENTER,
         fmt_pct(edge_pct),
-        FontId::proportional(val_font),
+        super::skin::text_font(painter.ctx(), val_font),
         col,
     );
     painter.text(
         pos2(rect.center().x, rect.center().y + y_off + 2.5),
         Align2::CENTER_CENTER,
         label,
-        FontId::proportional(sub_font),
+        super::skin::text_font(painter.ctx(), sub_font),
         pal().muted,
     );
 }

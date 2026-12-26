@@ -119,6 +119,10 @@ impl TrueSightGuiApp {
         host_mode: OverlayHostMode,
     ) -> OverlayPanelOutput {
         let _palette = super::skin::activate(self.session.effective_overlay_theme());
+        if host_mode == OverlayHostMode::Viewport && pal().theme != self.session.ui_theme {
+            // This viewport shares the window's context, whose fonts and widgets are the app theme's.
+            super::skin::apply_overlay_style(ui);
+        }
         match host_mode {
             OverlayHostMode::Viewport => self.textures.ensure_loaded(ui.ctx()),
             OverlayHostMode::LayerShell => self.overlay_textures.ensure_loaded(ui.ctx()),

@@ -103,6 +103,8 @@ pub struct AppSession {
     sync_workers: Vec<std::thread::JoinHandle<()>>,
     sync_runner: BackgroundSyncRunner,
     last_rules_state: Option<String>,
+    /// When GSI last reported a game state.
+    last_rules_state_at: Option<std::time::Instant>,
     vision_reset_pending: bool,
     vision_slots: [[Option<HeroId>; TEAM_SIZE]; 2],
     vision_owned: Vec<(Side, HeroId)>,
@@ -228,6 +230,7 @@ impl AppSession {
                 mgr.sync_from_opendota(force).map_err(|e| e.to_string())
             }),
             last_rules_state: None,
+            last_rules_state_at: None,
             vision_reset_pending: false,
             vision_slots: [[None; TEAM_SIZE]; 2],
             vision_owned: Vec::new(),

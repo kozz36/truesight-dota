@@ -1,6 +1,8 @@
 use super::{AppSession, OverlayTheme, UiConfig, UiTheme, load_ui_config_from_dir};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use truesight_adapters::sync::LocalCacheManager;
+use truesight_core::ports::DraftEvent;
 
 fn test_session() -> AppSession {
     let cache = std::env::temp_dir().join("truesight_appearance_cache");
@@ -100,4 +102,71 @@ fn every_theme_has_a_distinct_config_value_that_parses_back() {
         assert_eq!(UiTheme::parse(theme.as_config_str()), Some(theme));
         assert!(seen.insert(theme.as_config_str()), "{theme:?}");
     }
+}
+
+#[test]
+fn malformed_appearance_values_use_the_defaults() {
+    let dir = temp_config_dir("malformed");
+    for body in [
+        "",
+        "ui_theme =\noverlay_theme =\nambient_effects =\nclick_rest_secs =\n",
+        "ui_theme = \"\"\noverlay_theme = 7\nclick_rest_secs = -1\n",
+        "ui_theme = [1]\nclick_rest_secs = 10.5\n",
+        "click_rest_secs = 99999999999999999999\n",
+        "\u{0}\u{1} garbage\n====\n",
+    ] {
+        std::fs::write(dir.join("ui_config.toml"), body).expect("write");
+        let c = load_ui_config_from_dir(&dir);
+        let read = (
+            c.ui_theme,
+            c.overlay_theme,
+            c.ambient_effects,
+            c.click_rest_secs,
+        );
+        assert_eq!(
+            read,
+            (UiTheme::Gem, OverlayTheme::SameAsApp, true, 10),
+            "{body:?}"
+        );
+    }
+}
+
+#[test]
+fn changing_the_theme_of_an_old_config_keeps_every_other_setting() {
+    let dir = temp_config_dir("preserve");
+    let old = "onboarding_dismissed = true\noverlay_mode = true\nauto_overlay_with_dota = false\n\
+        overlay_x = 11\noverlay_y = 12\noverlay_width = 400\noverlay_height = 240\n\
+        overlay_click_through = true\noverlay_opacity = 0.55\nui_language = \"ru\"\n\
+        pass_hotkey = \"Ctrl+Shift+Y\"\nstratz_token_exp = 4102444800\nstratz_api_token = \"abc.def.ghi\"\n";
+    std::fs::write(dir.join("ui_config.toml"), old).expect("write");
+    let mut expected = load_ui_config_from_dir(&dir);
+    let mut session = test_session();
+    session.enable_config_persistence_for_path(dir.join("config.toml"));
+    session.set_ui_theme(UiTheme::Aether);
+    expected.ui_theme = UiTheme::Aether;
+    let after = load_ui_config_from_dir(&dir);
+    assert_eq!(format!("{after:?}"), format!("{expected:?}"));
+}
+
+#[test]
+fn a_match_that_gsi_stops_reporting_is_no_longer_live() {
+    let mut session = test_session();
+    let after = |secs| Instant::now() + Duration::from_secs(secs);
+    let state = |name: &str| DraftEvent::GameRulesStateChanged {
+        state_name: name.into(),
+        game_time_secs: 600,
+    };
+    assert!(!session.is_match_live(after(0)));
+    session.apply_event(state("DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"));
+    assert!(
+        session.is_match_live(after(61)),
+        "a late heartbeat is not the end"
+    );
+    assert!(!session.is_match_live(after(91)));
+    assert!(
+        session.is_match_running(),
+        "the build panel stays as it was"
+    );
+    session.apply_event(state("DOTA_GAMERULES_STATE_POST_GAME"));
+    assert!(!session.is_match_live(after(0)));
 }

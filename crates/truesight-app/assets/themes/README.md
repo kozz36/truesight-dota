@@ -11,5 +11,5 @@ included.
 | `<theme>/jewel.png` | Centre jewel, top bar and overlay mark | |
 | `thumbs.png` | Theme picker | One 80x64 cell per rendered theme, in `UiTheme::ALL` order |
 
-`../fonts` holds the title font of each theme under the SIL Open Font License (texts alongside). Data uses
-the default font in every theme.
+`../fonts` holds the title and text fonts of each theme, cut by `build_fonts.py`, under the SIL Open Font
+License (texts alongside). The Sober theme uses the default font.

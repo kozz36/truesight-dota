@@ -455,7 +455,7 @@ pub(super) fn paint_empty_matrix_slot(
     if let Some(txt) = label {
         let galley = painter.layout_no_wrap(
             txt.to_string(),
-            egui::FontId::proportional(font_size),
+            super::skin::text_font(painter.ctx(), font_size),
             pal().text,
         );
         let max_sz = rect.shrink(1.0).size().max(egui::vec2(1.0, 1.0));
@@ -567,7 +567,7 @@ pub(super) fn paint_overlay_corner_pill(
 ) {
     let galley = painter.layout_no_wrap(
         text.to_string(),
-        egui::FontId::proportional(font_size),
+        super::skin::text_font(painter.ctx(), font_size),
         text_color,
     );
     let pad = egui::vec2(2.5, 0.5);

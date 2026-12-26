@@ -12,7 +12,7 @@ use crate::session::{AppSession, UiTheme};
 use eframe::egui::{self, Color32, Id, Mesh, Pos2, Rect, Shape, Vec2, pos2, vec2};
 use spectre::Spectre;
 use std::f32::consts::TAU;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const STATE_KEY: &str = "truesight_ambient_light";
 const JEWEL_KEY: &str = "truesight_ambient_jewel";
@@ -102,7 +102,9 @@ impl Ambient {
 
 /// Whether the light may run: enabled, on a rendered theme, and no match being played.
 pub(super) fn effects_active(session: &AppSession) -> bool {
-    session.ambient_effects && session.ui_theme.is_rendered() && !session.is_match_running()
+    session.ambient_effects
+        && session.ui_theme.is_rendered()
+        && !session.is_match_live(Instant::now())
 }
 
 /// Advances the light for this frame and schedules the next one. Call it once per frame of the main

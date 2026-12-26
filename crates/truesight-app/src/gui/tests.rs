@@ -1090,7 +1090,7 @@ fn responsive_900px_topbar_slot_headroom_and_non_overlapping_modals() {
                     && (s.rect.max - opts_win.max).length() <= 1.5
                     && s.corner_radius == egui::CornerRadius::ZERO
                     && s.fill == P_INDIGO_1
-                    && s.stroke == Stroke::new(1.0_f32, P_LINE)
+                    && s.stroke == egui::Stroke::new(1.0_f32, P_LINE)
             }),
             "vp={vp:?} OPTIONS window {:?} must render a square (CornerRadius::ZERO) frame with P_INDIGO_1 fill and P_LINE stroke",
             opts_win
@@ -1101,7 +1101,7 @@ fn responsive_900px_topbar_slot_headroom_and_non_overlapping_modals() {
                     && (s.rect.max - acct_win.max).length() <= 1.5
                     && s.corner_radius == egui::CornerRadius::ZERO
                     && s.fill == P_INDIGO_1
-                    && s.stroke == Stroke::new(1.0_f32, P_LINE)
+                    && s.stroke == egui::Stroke::new(1.0_f32, P_LINE)
             }),
             "vp={vp:?} STEAM ACCOUNT LINK window {:?} must render a square (CornerRadius::ZERO) frame with P_INDIGO_1 fill and P_LINE stroke",
             acct_win

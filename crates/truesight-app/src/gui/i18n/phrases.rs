@@ -594,6 +594,32 @@ const MESSAGES: &[Phrase] = &[
         "Sincronização cancelada",
     ),
     p(
+        "heroStats (24h TTL)",
+        "estadísticas de héroes (24 h)",
+        "статистика героев (24 ч)",
+        "estatísticas de heróis (24 h)",
+    ),
+    p(
+        "itemConstants (24h TTL)",
+        "datos de ítems (24 h)",
+        "данные предметов (24 ч)",
+        "dados de itens (24 h)",
+    ),
+    p(
+        "itemBuilds (24h TTL)",
+        "builds de ítems (24 h)",
+        "сборки предметов (24 ч)",
+        "builds de itens (24 h)",
+    ),
+    p(
+        "player: Invalid or truncated player comfort JSON payload",
+        "jugador: datos de confort no válidos o incompletos",
+        "игрок: неверные или неполные данные комфорта",
+        "jogador: dados de conforto inválidos ou incompletos",
+    ),
+    p("player: {}", "jugador: {}", "игрок: {}", "jogador: {}"),
+    p("meta: {}", "meta: {}", "мета: {}", "meta: {}"),
+    p(
         "player comfort (1h TTL)",
         "confort del jugador (1 h)",
         "комфорт игрока (1 ч)",
@@ -807,6 +833,9 @@ const MESSAGES: &[Phrase] = &[
     p("Immortal", "Inmortal", "Титан", "Imortal"),
 ];
 
+/// Separators of the lists that a synchronisation reports: what it refreshed and what failed.
+const LISTS: [&str; 2] = [" + ", "; "];
+
 /// Translates a message produced in English by the session, the adapters or the core. A text that no
 /// pattern covers (hero names, operating system errors) comes back unchanged.
 pub(in crate::gui) fn localize(lang: UiLanguage, text: &str) -> Cow<'_, str> {
@@ -823,6 +852,12 @@ pub(in crate::gui) fn localize(lang: UiLanguage, text: &str) -> Cow<'_, str> {
         let values: Vec<_> = values.iter().map(|value| localize(lang, value)).collect();
         let values: Vec<&dyn std::fmt::Display> = values.iter().map(|v| v as _).collect();
         return Cow::Owned(message.fill(lang, &values));
+    }
+    for separator in LISTS {
+        if text.contains(separator) {
+            let parts: Vec<_> = text.split(separator).map(|p| localize(lang, p)).collect();
+            return Cow::Owned(parts.join(separator));
+        }
     }
     Cow::Borrowed(text)
 }
