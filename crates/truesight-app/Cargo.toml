@@ -33,7 +33,7 @@ eframe = { version = "0.37", default-features = false, features = [
     "wayland",
     "x11",
 ], optional = true }
-global-hotkey = { version = "0.10", optional = true }
+global-hotkey = { version = "0.11", optional = true }
 png = { version = "0.18", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
