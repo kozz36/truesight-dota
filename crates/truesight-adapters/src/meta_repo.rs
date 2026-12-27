@@ -4,7 +4,7 @@ use truesight_core::domain::{Bracket, HeroId, HeroProfile};
 use truesight_core::math::{MatchupCell, MatchupMatrix};
 use truesight_core::ports::{PortError, StatsRepository};
 
-/// Full 127-hero repository backed by the OpenDota / STRATZ meta snapshot and
+/// Full 128-hero repository backed by the OpenDota / STRATZ meta snapshot and
 /// neutral default personal comfort history (populated dynamically per linked account).
 #[derive(Debug, Clone, Default)]
 pub struct SeededMetaRepository {
@@ -53,7 +53,7 @@ impl StatsRepository for SeededMetaRepository {
         let mut shift_sum = 0.0_f32;
         let mut shift_cnt = 0_u32;
 
-        // 1. Load all 127 official Dota 2 heroes from the OpenDota snapshot (with optional live cache overrides)
+        // 1. Load all 128 official Dota 2 heroes from the OpenDota snapshot (with optional live cache overrides)
         for row in OPENDOTA_HERO_SNAPSHOT {
             let override_meta = self
                 .custom_hero_meta

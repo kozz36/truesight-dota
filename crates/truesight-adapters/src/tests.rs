@@ -100,8 +100,8 @@ fn seeded_meta_repository_loads_heroes_and_matchup_deltas() {
     );
     assert_eq!(
         matrix.heroes().count(),
-        127,
-        "All 127 official OpenDota heroes must be loaded"
+        128,
+        "All 128 official OpenDota heroes must be loaded"
     );
     // Verify arbitrary non-curated heroes (e.g. Slardar=28 vs Silencer=75, Enigma=33 vs Necrophos=36)
     // have populated non-zero empirical counter & synergy deltas from the 15,966-pair table.
@@ -457,7 +457,7 @@ fn local_cache_manager_enforces_24h_meta_ttl_1h_player_ttl_and_applies_cached_co
 fn default_seeded_repository_has_zero_personal_comfort_for_open_source_neutrality() {
     let repo = SeededMetaRepository::new();
     let mat = repo.load_matrix(Bracket::Legend).unwrap();
-    assert_eq!(mat.heroes().count(), 127);
+    assert_eq!(mat.heroes().count(), 128);
     for hero in mat.heroes() {
         assert_eq!(
             hero.personal_matches, 0,
@@ -2192,8 +2192,8 @@ fn vision_catalog_matches_all_arcana_and_persona_portraits_across_layouts() {
     let alt_atlas = parse_hero_alt_atlas().expect("embedded alt atlas must load");
     assert_eq!(
         base_atlas.heroes.len(),
-        127,
-        "UI base hero atlas must stay strictly at the 127 canonical base portraits"
+        128,
+        "UI base hero atlas must stay strictly at the 128 canonical base portraits"
     );
 
     let catalog = HeroVisionCatalog::from_embedded().expect("vision catalog must load");

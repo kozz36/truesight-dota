@@ -11,4 +11,6 @@ pub mod sync;
 pub mod vision;
 
 #[cfg(test)]
+mod hero_coverage_tests;
+#[cfg(test)]
 mod tests;

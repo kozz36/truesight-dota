@@ -6,7 +6,7 @@ use truesight_adapters::vision::parse_hero_atlas;
 use truesight_core::domain::{HeroId, Role};
 
 #[test]
-fn embedded_hero_atlas_decodes_all_127_heroes_and_gem_icon() {
+fn embedded_hero_atlas_decodes_all_128_heroes_and_gem_icon() {
     let session = AppSession::new().unwrap();
     let atlas = parse_hero_atlas().expect("embedded hero atlas must decode");
     assert_eq!(atlas.gem_width, 32);
@@ -14,7 +14,7 @@ fn embedded_hero_atlas_decodes_all_127_heroes_and_gem_icon() {
     assert_eq!(atlas.gem_rgb.len(), 32 * 24 * 3);
     assert_eq!(atlas.hero_width, 64);
     assert_eq!(atlas.hero_height, 36);
-    assert_eq!(atlas.heroes.len(), 127);
+    assert_eq!(atlas.heroes.len(), 128);
     for hero in session.matrix.heroes() {
         let rgb = atlas
             .heroes
@@ -2538,7 +2538,7 @@ fn overlay_drag_and_resize_handles_emit_start_drag_and_begin_resize_commands() {
     assert!(initial.reset_button.width() > 0.0 && initial.reset_button.height() > 0.0);
     assert!(!initial.drag_started);
     assert!(!initial.resize_started);
-    assert_eq!(app.textures.heroes.len(), 127);
+    assert_eq!(app.textures.heroes.len(), 128);
     assert_eq!(
         app.textures.items.len(),
         truesight_adapters::item_repo::embedded_item_ids().len()

@@ -125,5 +125,6 @@
   "137": ["Mid", "Offlane", "SoftSupport"],
   "138": ["Carry", "SoftSupport"],
   "145": ["Carry", "Mid"],
+  "150": ["SoftSupport", "HardSupport"],
   "155": ["SoftSupport", "HardSupport"]
 }
