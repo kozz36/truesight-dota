@@ -49,7 +49,7 @@ pub struct DecodedHeroAtlas {
     pub heroes: HashMap<HeroId, Vec<u8>>,
 }
 
-/// Decodes the embedded binary RGB atlas (`TSHA` header, Gem icon, and 127 hero portraits).
+/// Decodes the embedded binary RGB atlas (`TSHA` header, Gem icon, and 128 hero portraits).
 pub fn parse_hero_atlas() -> Option<DecodedHeroAtlas> {
     if HERO_ATLAS_BYTES.len() < 14 || &HERO_ATLAS_BYTES[0..4] != b"TSHA" {
         return None;
@@ -472,7 +472,7 @@ fn match_descriptor_sets(
         .min_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.0.cmp(&b.0.0)))
 }
 
-/// Precomputed 8x4 cell-averaged RGB portrait catalog for all 127 Dota 2 heroes.
+/// Precomputed 8x4 cell-averaged RGB portrait catalog for all 128 Dota 2 heroes.
 #[derive(Debug, Clone)]
 pub struct HeroVisionCatalog {
     full_entries: Vec<(HeroId, [u8; DESC_LEN])>,

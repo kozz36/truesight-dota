@@ -249,6 +249,17 @@ fn unknown_heroes_get_a_flagged_fallback_instead_of_being_dropped() {
 }
 
 #[test]
+fn heroes_opendota_abbreviates_get_their_official_name() {
+    let stats = vec![
+        json!({"id": 150, "name": "npc_dota_hero_bex", "localized_name": "Bex", "roles": []}),
+        json!({"id": 155, "name": "npc_dota_hero_largo", "localized_name": "Largo", "roles": []}),
+    ];
+    let (rows, _) = heroes::build_rows(&stats, &BTreeMap::new());
+    let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["Bex & Bogg", "Largo"]);
+}
+
+#[test]
 fn catalog_membership_rules() {
     let item = |id, key: &str, cost| RawItem {
         id,

@@ -95,6 +95,14 @@ pub fn trend_delta(hero: &Value) -> f32 {
     (rec_wr - week_wr).clamp(-0.025, 0.025)
 }
 
+/// In-game name of a hero; OpenDota abbreviates the ones listed here.
+fn display_name(id: u16, localized_name: &str) -> &str {
+    match id {
+        150 => "Bex & Bogg",
+        _ => localized_name,
+    }
+}
+
 /// Conservative guess for a hero nobody curated yet; flagged in the generator report.
 pub fn fallback_roles(tags: &[&str]) -> Vec<String> {
     let has = |t: &str| tags.contains(&t);
@@ -163,11 +171,13 @@ pub fn build_rows(
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned(),
-            name: hero
-                .get("localized_name")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
+            name: display_name(
+                id,
+                hero.get("localized_name")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default(),
+            )
+            .to_owned(),
             role_offsets: role_offsets(&primary_roles),
             primary_roles,
             bracket_winrates,
