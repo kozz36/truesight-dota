@@ -89,10 +89,11 @@ Phase 2 automates live faction mapping, top-bar portrait recognition, 3-tier Ste
 | **`#123` (`Closes #120`)** | `cargo xtask simulate` synthetic GSI match driver (no Steam id, bounded ticks) for reproducing the in-game workload without Dota 2. | xtask script/payload/listener TDD suites + Ubuntu/Windows CI | Completed (`b517681`) |
 | **`#128` (`Closes #115`, `v0.6.0`)** | Player-first README with measured resource use, 7-step Quick Guide (GSI setup, reading the numbers, fair play, troubleshooting) and Brazilian Portuguese (`pt-BR`) UI language. | Quick Guide/i18n/config TDD suites + Ubuntu/Windows CI | Completed (`cf3bfce`) |
 
-## 8. Phase 6 Deliverables (`v0.7.0`)
+## 8. Phase 6 Deliverables (`v0.7.0`–`v0.7.1`)
 
 | Release / PR | Scope & Deliverable | Verification Gate | Status |
 |--------------|---------------------|-------------------|--------|
 | **`#129`, `#130`, `#131` (`#121`)** | Split the oversized `session.rs`, `sync.rs` and `gsi.rs` into cohesive submodules without behaviour changes. | Existing dual-feature suites + Ubuntu/Windows CI | Completed (`8e47388`, `bf7873a`, `c72ee3c`) |
 | **`#134`** | PickPhase portraits matched against their real card framing, so the last slot of a team is no longer missed during the draft. | Vision fixture TDD suites + Ubuntu/Windows CI; live match pending | Completed (`7a74c63`) |
 | **`#133` (`v0.7.0`)** | Six item themes plus Sober, with their own overlay frames, fonts and ambient light (paused during a match), and the whole interface translated into English, Spanish, Russian and Brazilian Portuguese. | Theme/i18n/appearance TDD suites + memory measurement + Ubuntu/Windows CI; live match pending | Completed (`5cc08be`) |
+| **`#135` (`v0.7.1`)** | Bex & Bogg (hero 150): portrait, support roles and data in every embedded table, plus a refreshed OpenDota snapshot of all heroes. | Hero coverage/recognition TDD suite + Ubuntu/Windows CI; live match pending | Completed (`4b9c784`) |
