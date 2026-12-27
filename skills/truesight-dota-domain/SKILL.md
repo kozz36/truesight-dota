@@ -28,7 +28,7 @@ Load this skill whenever modifying or reviewing `truesight-dota` crates (`truesi
 
 | Change Surface | Required Action |
 |----------------|-----------------|
-| Formula in `truesight-core::math` or `domain` | Add unit test in `crates/truesight-core/src/tests.rs` proving antisymmetry, $\sqrt{N}$ normalization, and `Projected Win%` parity. |
+| Formula in `truesight-core::math` or `domain` | Add unit test in `crates/truesight-core/src/math/tests/` or `domain/tests.rs` proving antisymmetry, $\sqrt{N}$ normalization, and `Projected Win%` parity. |
 | Bracket scaling or `OPENDOTA_HERO_SNAPSHOT` | Verify all 8 medals (`Herald`..`Immortal`) update Meta/Counter/Synergy and enforce `\|P(Divine) - P(Immortal)\| < 0.03`. |
 | `LocalCacheManager` / OpenDota sync | Preserve `META_TTL_SECS = 86_400` (24h) and `PLAYER_TTL_SECS = 3_600` (1h) with offline fallback to `OPENDOTA_HERO_SNAPSHOT`. |
 | GUI (`gui/`) or CLI (`cli.rs`, `session.rs`) | Mutate state only via `AppSession`; use ASCII `[v]`/`[^]`/`[Enter]` glyphs to avoid font tofu boxes. |
