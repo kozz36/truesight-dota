@@ -21,12 +21,17 @@ pub struct DecodedItemAtlas {
 
 /// Decodes the embedded binary RGB item atlas (`TSIA` header + `u16` IDs + RGB pixels).
 pub fn parse_item_atlas() -> Option<DecodedItemAtlas> {
-    if ITEM_ATLAS_BYTES.len() < 10 || &ITEM_ATLAS_BYTES[0..4] != b"TSIA" {
+    parse_item_atlas_from_slice(ITEM_ATLAS_BYTES)
+}
+
+/// Parses a `TSIA` item atlas payload (`[TSIA][count:u16][w:u16][h:u16]` + entries).
+pub(crate) fn parse_item_atlas_from_slice(bytes: &[u8]) -> Option<DecodedItemAtlas> {
+    if bytes.len() < 10 || &bytes[0..4] != b"TSIA" {
         return None;
     }
-    let count = u16::from_le_bytes([ITEM_ATLAS_BYTES[4], ITEM_ATLAS_BYTES[5]]) as usize;
-    let item_width = u16::from_le_bytes([ITEM_ATLAS_BYTES[6], ITEM_ATLAS_BYTES[7]]) as usize;
-    let item_height = u16::from_le_bytes([ITEM_ATLAS_BYTES[8], ITEM_ATLAS_BYTES[9]]) as usize;
+    let count = u16::from_le_bytes([bytes[4], bytes[5]]) as usize;
+    let item_width = u16::from_le_bytes([bytes[6], bytes[7]]) as usize;
+    let item_height = u16::from_le_bytes([bytes[8], bytes[9]]) as usize;
     let item_len = item_width.checked_mul(item_height)?.checked_mul(3)?;
     if item_len == 0 {
         return None;
@@ -36,16 +41,16 @@ pub fn parse_item_atlas() -> Option<DecodedItemAtlas> {
     let mut items = HashMap::with_capacity(count);
     for _ in 0..count {
         let id_end = offset.checked_add(2)?;
-        if id_end > ITEM_ATLAS_BYTES.len() {
+        if id_end > bytes.len() {
             return None;
         }
-        let iid = u16::from_le_bytes([ITEM_ATLAS_BYTES[offset], ITEM_ATLAS_BYTES[offset + 1]]);
+        let iid = u16::from_le_bytes([bytes[offset], bytes[offset + 1]]);
         offset = id_end;
         let frame_end = offset.checked_add(item_len)?;
-        if frame_end > ITEM_ATLAS_BYTES.len() {
+        if frame_end > bytes.len() {
             return None;
         }
-        items.insert(ItemId(iid), ITEM_ATLAS_BYTES[offset..frame_end].to_vec());
+        items.insert(ItemId(iid), bytes[offset..frame_end].to_vec());
         offset = frame_end;
     }
 

@@ -11,6 +11,7 @@ mod derived;
 mod draft;
 mod hotkey;
 mod live;
+mod midway;
 mod overlay;
 mod overlay_geometry;
 mod stratz;
@@ -30,6 +31,8 @@ pub use config::{UiConfig, UiLanguage, load_ui_config_from_dir, save_ui_config_t
 pub use derived::{DerivedComputeCounts, Tracked};
 #[allow(unused_imports)]
 pub use hotkey::{PassHotkey, PassHotkeyKey};
+#[allow(unused_imports)]
+pub use midway::MidwayState;
 #[allow(unused_imports)]
 pub use overlay::{
     DEFAULT_OVERLAY_OPACITY, MAX_OVERLAY_OPACITY, MIN_OVERLAY_OPACITY, MonitorRect, OverlayGeometry,
@@ -137,6 +140,8 @@ pub struct AppSession {
     pub ambient_effects: bool,
     pub click_rest_secs: u32,
     pub pass_hotkey: PassHotkey,
+    /// Midway of Madness event view; `None` while the regular 5v5 draft is shown.
+    pub midway: Option<MidwayState>,
 }
 
 impl Drop for AppSession {
@@ -262,6 +267,7 @@ impl AppSession {
             ambient_effects: ui_cfg.ambient_effects,
             click_rest_secs: ui_cfg.click_rest_secs,
             pass_hotkey: ui_cfg.pass_hotkey,
+            midway: None,
         })
     }
 }

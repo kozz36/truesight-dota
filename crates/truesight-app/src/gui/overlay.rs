@@ -143,6 +143,7 @@ impl TrueSightGuiApp {
         let mut exit_overlay = false;
         let mut clicked_variant: Option<(ItemId, ItemId)> = None;
         let mut clicked_build_ally: Option<HeroId> = None;
+        let mut midway_action = None;
         let mut drag_handle = Rect::NOTHING;
         let mut drag_hit_rect = Rect::NOTHING;
         let mut reset_button = Rect::NOTHING;
@@ -200,10 +201,18 @@ impl TrueSightGuiApp {
                         drag_hit_rect = drag_hit_rect.union(gem_r);
                     }
 
-                    let win_col = if summary.projected_ally_win_pct >= 50.0 {
-                        P_GEM
-                    } else {
-                        super::surfaces::OVERLAY_DIRE_TEXT
+                    let event = self.session.midway.as_ref();
+                    let event_rate = event
+                        .map(|m| super::midway_panel::header_rate(m, self.session.ui_language));
+                    let (win_pct, win_col) = match &event_rate {
+                        Some((pct, color, _)) => (*pct, *color),
+                        None if summary.projected_ally_win_pct >= 50.0 => {
+                            (summary.projected_ally_win_pct, P_GEM)
+                        }
+                        None => (
+                            summary.projected_ally_win_pct,
+                            super::surfaces::OVERLAY_DIRE_TEXT,
+                        ),
                     };
                     super::surfaces::overlay_text_scrim(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -230,15 +239,15 @@ impl TrueSightGuiApp {
                                     })
                                     .on_hover_text(tr.overlay_drag_hover);
                             }
-                            ui.label(
-                                RichText::new(format!(
-                                    "{} {:.1}%",
-                                    tr.overlay_win_prefix, summary.projected_ally_win_pct
-                                ))
-                                .size(10.0)
-                                .strong()
-                                .color(win_col),
+                            let win = ui.label(
+                                RichText::new(format!("{} {win_pct:.1}%", tr.overlay_win_prefix))
+                                    .size(10.0)
+                                    .strong()
+                                    .color(win_col),
                             );
+                            if let Some((.., hover)) = event_rate {
+                                win.on_hover_text(hover);
+                            }
                         });
                     });
 
@@ -318,34 +327,39 @@ impl TrueSightGuiApp {
                         } else {
                             tr.build_view_hover
                         };
-                        if overlay_icon_button(
-                            ui,
-                            icon_sz,
-                            P_CYAN,
-                            summary.is_post_draft,
-                            mode_hover,
-                            |p, r, c| paint_mode_icon(p, r, c, summary.is_post_draft),
-                        )
-                        .clicked()
+                        // The event has neither a post-draft build view nor factions.
+                        let is_draft = self.session.midway.is_none();
+                        if is_draft
+                            && overlay_icon_button(
+                                ui,
+                                icon_sz,
+                                P_CYAN,
+                                summary.is_post_draft,
+                                mode_hover,
+                                |p, r, c| paint_mode_icon(p, r, c, summary.is_post_draft),
+                            )
+                            .clicked()
                         {
                             toggle_build_view = true;
                         }
 
-                        let faction_accent = match self.session.draft.ally_faction {
-                            Faction::Radiant => P_GEM,
-                            Faction::Dire => P_DIRE,
-                        };
-                        let faction_resp = overlay_icon_button(
-                            ui,
-                            icon_sz,
-                            faction_accent,
-                            false,
-                            tr.toggle_faction_hover,
-                            paint_faction_swap_icon,
-                        );
-                        faction_swap_button = faction_resp.rect;
-                        if faction_resp.clicked() {
-                            toggle_faction = true;
+                        if is_draft {
+                            let faction_accent = match self.session.draft.ally_faction {
+                                Faction::Radiant => P_GEM,
+                                Faction::Dire => P_DIRE,
+                            };
+                            let faction_resp = overlay_icon_button(
+                                ui,
+                                icon_sz,
+                                faction_accent,
+                                false,
+                                tr.toggle_faction_hover,
+                                paint_faction_swap_icon,
+                            );
+                            faction_swap_button = faction_resp.rect;
+                            if faction_resp.clicked() {
+                                toggle_faction = true;
+                            }
                         }
 
                         if self.has_multiple_overlay_monitors(host_mode)
@@ -366,7 +380,9 @@ impl TrueSightGuiApp {
 
                 ui.add_space(if tight { 1.0 } else { 4.0 });
 
-                if !summary.is_post_draft {
+                if let Some(midway) = &self.session.midway {
+                    midway_action = self.render_midway_panel(ui, midway, textures);
+                } else if !summary.is_post_draft {
                     let body_w = ui.available_width();
                     // Keep the resize corner handle clear where the margin does not already do it.
                     let handle_strip = (22.0 - margin.bottomf()).max(0.0);
@@ -827,12 +843,19 @@ impl TrueSightGuiApp {
         if let Some(role) = clicked_role {
             self.session.draft.target_role = role;
         }
+        if let Some(action) = midway_action {
+            self.apply_midway_action(action);
+            ui.ctx().request_repaint();
+        }
         if toggle_faction {
             self.session
                 .set_ally_faction(self.session.draft.ally_faction.opposite());
         }
         if reset_draft {
-            self.reset_draft_ui();
+            match &mut self.session.midway {
+                Some(midway) => midway.clear(),
+                None => self.reset_draft_ui(),
+            }
         }
         if toggle_build_view {
             self.session.toggle_post_draft_build_view();

@@ -93,6 +93,64 @@ pub(in crate::gui) const UNKNOWN: Phrase =
     p("Unknown", "Desconocido", "Неизвестно", "Desconhecido");
 pub(in crate::gui) const HERO_NAME: Phrase = p("Hero", "Héroe", "Герой", "Herói");
 
+// Midway of Madness event overlay
+pub(in crate::gui) const MIDWAY_VIEW: Phrase = p(
+    "Midway of Madness event view",
+    "Vista del evento Midway of Madness",
+    "Режим события Midway of Madness",
+    "Modo do evento Midway of Madness",
+);
+pub(in crate::gui) const MIDWAY_VIEW_HOVER: Phrase = p(
+    "The overlay shows four-player lineups, items and skills for the event instead of the 5v5 draft. Pick your team by hand.",
+    "El overlay muestra equipos de cuatro, objetos y habilidades del evento en lugar del draft 5v5. Elige tu equipo a mano.",
+    "Оверлей показывает составы из четырёх героев, предметы и умения события вместо драфта 5 на 5. Команду выберите вручную.",
+    "O overlay mostra equipes de quatro, itens e habilidades do evento em vez do draft 5v5. Escolha sua equipe manualmente.",
+);
+pub(in crate::gui) const MIDWAY_RATE_HOVER: Phrase = p(
+    "Estimated win rate of this team; the event average is {}%. All difficulties together.",
+    "Victorias estimadas de este equipo; la media del evento es {}%. Todas las dificultades juntas.",
+    "Оценка доли побед этой команды; средняя по событию: {}%. Все сложности вместе.",
+    "Vitórias estimadas desta equipe; a média do evento é {}%. Todas as dificuldades juntas.",
+);
+pub(in crate::gui) const MIDWAY_NEXT: Phrase = p(
+    "BEST NEXT HERO",
+    "MEJOR SIGUIENTE",
+    "КОГО ВЗЯТЬ",
+    "MELHOR PRÓXIMO",
+);
+pub(in crate::gui) const MIDWAY_PICK_FIRST: Phrase = p(
+    "Pick a hero to see its items and skills.",
+    "Elige un héroe para ver sus objetos y habilidades.",
+    "Выберите героя, чтобы увидеть предметы и умения.",
+    "Escolha um herói para ver itens e habilidades.",
+);
+pub(in crate::gui) const MIDWAY_MAX_FIRST: Phrase = p(
+    "Max in this order:",
+    "Sube en este orden:",
+    "Качайте по порядку:",
+    "Evolua nesta ordem:",
+);
+pub(in crate::gui) const MIDWAY_SAMPLE: Phrase = p(
+    "From {} winners",
+    "De {} ganadores",
+    "По {} победителям",
+    "De {} vencedores",
+);
+pub(in crate::gui) const MIDWAY_ITEM_HOVER: Phrase = p(
+    "{}: {}% of winners ended with it",
+    "{}: {}% de los ganadores terminó con él",
+    "{}: было в конце у {}% победителей",
+    "{}: {}% dos vencedores terminaram com ele",
+);
+pub(in crate::gui) const MIDWAY_SHOW_BUILD: Phrase = p(
+    "{}: show its items and skills",
+    "{}: ver sus objetos y habilidades",
+    "{}: показать предметы и умения",
+    "{}: ver itens e habilidades",
+);
+pub(in crate::gui) const MIDWAY_REMOVE: Phrase =
+    p("Remove {}", "Quitar {}", "Убрать {}", "Remover {}");
+
 // Oracle card
 pub(in crate::gui) const PICKED_OF_TEN: Phrase = p(
     "{} · {} / 10 picked",

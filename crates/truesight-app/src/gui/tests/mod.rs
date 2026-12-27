@@ -6,6 +6,7 @@ mod i18n;
 mod item_upgrades;
 mod layer_shell;
 mod main_window;
+mod midway_panel;
 mod onboarding;
 mod overlay_frames;
 mod overlay_monitors;

@@ -128,6 +128,12 @@ const VIEWS: &[View] = &[
         app.picker_target = Some(PickerTarget::Ban)
     }),
     ("options", |app| app.options_open = true),
+    ("event", |app| {
+        app.session.set_midway_view(true);
+        let midway = app.session.midway.as_mut().unwrap();
+        midway.add(HeroId(104));
+        midway.add(HeroId(150));
+    }),
 ];
 
 /// Texts of the overlay in `lang`, at the size it opens with.
@@ -186,13 +192,13 @@ fn every_view_is_translated_and_cuts_no_more_text_than_in_english() {
 fn both_overlays_are_translated_and_cut_no_more_text_than_in_english() {
     for (view, prepare) in VIEWS
         .iter()
-        .filter(|v| ["demo", "item build"].contains(&v.0))
+        .filter(|v| ["demo", "item build", "event"].contains(&v.0))
     {
         check(&format!("{view} overlay"), *prepare, painted_overlay);
     }
 }
 
-/// Words of hero, item and theme names, which stay as the game writes them.
+/// Words of hero, item, skill and theme names, which stay as the game writes them.
 fn proper_names(app: &TrueSightGuiApp) -> BTreeSet<String> {
     let heroes = (0..200).filter_map(|id| app.session.matrix.hero(HeroId(id)));
     let mut names: Vec<String> = heroes.map(|h| h.display_name.clone()).collect();
@@ -204,6 +210,9 @@ fn proper_names(app: &TrueSightGuiApp) -> BTreeSet<String> {
                 .item_catalog(ItemId(id))
                 .map(|e| e.display_name.clone()),
         );
+    }
+    for build in (0..200).filter_map(|id| truesight_adapters::midway::build(HeroId(id))) {
+        names.extend(build.skills.iter().map(|s| s.to_string()));
     }
     names.push(
         "Gem of True Sight Bloodstone Octarine Core Aghanim's Scepter Ethereal Blade Aether Lens"

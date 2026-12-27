@@ -6,6 +6,7 @@ mod draft;
 mod inventory;
 mod item_refresh;
 mod match_lifecycle;
+mod midway;
 mod overlay_geometry;
 mod settings;
 mod stratz;

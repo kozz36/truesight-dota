@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Builds the embedded tables of the Midway of Madness event (four-player co-op).
+
+    python3 xtask/midway/build_midway.py fetch    --cache DIR --since UNIX --until UNIX [--sample 600]
+    python3 xtask/midway/build_midway.py generate --cache DIR --game ".../dota 2 beta/game"
+
+`fetch` only reads public OpenDota data: SQL aggregates of hero and pair win rates, plus the final
+items and skill points of a random sample of won runs. No account identifier is kept in the output.
+`generate` needs a local Dota 2 install for the names and icons of the items that only exist in the
+event, and writes `src/midway/data.rs` and `assets/midway_item_atlas.bin` in `crates/truesight-adapters`.
+Requires Pillow and numpy.
+"""
+
+import argparse
+import collections
+import datetime
+import io
+import json
+import pathlib
+import re
+import struct
+import subprocess
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+ADAPTERS = ROOT / "crates/truesight-adapters"
+API = "https://api.opendota.com/api/"
+ICON = (44, 32)
+# Pseudo-games that shrink a pair towards what its two heroes explain on their own.
+PAIR_SHRINK = 200
+# Items whose texture has another name (`AbilityTextureName` in the event scripts).
+ICON_NAMES = {"dc_arcanists_armor": "force_field"}
+ITEMS_PER_HERO = 8
+MIN_ITEM_SHARE = 0.08
+# Lineups this common that almost never win are unattended accounts, not teams.
+JUNK_GAMES, JUNK_WIN_RATE = 100, 0.1
+
+
+def get(path, *extra):
+    out = subprocess.run(
+        ["curl", "-sf", "--max-time", "90", API + path, *extra], capture_output=True, check=True
+    )
+    return json.loads(out.stdout)
+
+
+def sql(query):
+    answer = get("explorer", "-G", "--data-urlencode", "sql=" + query)
+    if not answer.get("rows"):
+        raise SystemExit(f"OpenDota returned no rows: {answer.get('err')}")
+    return answer["rows"]
+
+
+def fetch(args):
+    cache = pathlib.Path(args.cache)
+    (cache / "matches").mkdir(parents=True, exist_ok=True)
+    where = (
+        "game_mode = 19 and lobby_type = 12 "
+        f"and start_time >= {args.since} and start_time < {args.until}"
+    )
+    base = (
+        "with t as (select (select array_agg(e order by e) from unnest(radiant_team) e) team, "
+        f"radiant_win::int w from public_matches where {where}), "
+        f"junk as (select team from t group by 1 having count(*) >= {JUNK_GAMES} "
+        f"and avg(w) < {JUNK_WIN_RATE}), "
+        "runs as (select * from t where team not in (select team from junk) and not (0 = any(team))) "
+    )
+    data = {
+        "since": args.since,
+        "until": args.until,
+        "total": sql(base + "select count(*) n, sum(w) w from runs")[0],
+        "heroes": sql(
+            base + "select h, count(*) n, sum(w) w "
+            "from (select unnest(team) h, w from runs) x group by 1 order by 1"
+        ),
+        "pairs": sql(
+            base + "select a.h a, b.h b, count(*) n, sum(w) w "
+            "from runs, unnest(team) a(h), unnest(team) b(h) where a.h < b.h group by 1, 2 order by 1, 2"
+        ),
+    }
+    (cache / "aggregates.json").write_text(json.dumps(data))
+    ids_file = cache / "ids.txt"
+    if not ids_file.exists():
+        rows = sql(
+            f"select match_id from public_matches where {where} and radiant_win "
+            f"order by random() limit {args.sample}"
+        )
+        ids_file.write_text("".join(f"{row['match_id']}\n" for row in rows))
+    for match_id in ids_file.read_text().split():
+        target = cache / "matches" / f"{match_id}.json"
+        if not target.exists():
+            target.write_text(json.dumps(get(f"matches/{match_id}")))
+            time.sleep(1)
+    for name in ("item_ids", "ability_ids"):
+        (cache / f"{name}.json").write_text(json.dumps(get(f"constants/{name}")))
+
+
+class Vpk:
+    """Minimal reader of Valve's `pak01_dir.vpk` archives."""
+
+    def __init__(self, path):
+        self.path = path
+        raw = path.read_bytes()
+        version, tree = struct.unpack("<4x2I", raw[:12])
+        header = 12 if version == 1 else 28
+        tree_bytes, pos = raw[header : header + tree], 0
+        self.data_start, self.files = header + tree, {}
+
+        def text():
+            nonlocal pos
+            end = tree_bytes.index(b"\0", pos)
+            value, pos = tree_bytes[pos:end].decode("utf8", "replace"), end + 1
+            return value
+
+        while ext := text():
+            while folder := text():
+                while name := text():
+                    _, inline, archive, offset, length, _ = struct.unpack(
+                        "<IHHIIH", tree_bytes[pos : pos + 18]
+                    )
+                    pos += 18
+                    head = tree_bytes[pos : pos + inline]
+                    pos += inline
+                    self.files[f"{folder}/{name}.{ext}"] = (archive, offset, length, head)
+
+    def read(self, name):
+        archive, offset, length, head = self.files[name]
+        if not length:
+            return head
+        own = archive == 0x7FFF
+        path = self.path if own else self.path.with_name(f"pak01_{archive:03}.vpk")
+        with path.open("rb") as file:
+            file.seek(offset + (self.data_start if own else 0))
+            return head + file.read(length)
+
+
+def decode_icon(raw):
+    """RGB pixels of an item icon: DXT5 in YCoCg, or plain BGRA."""
+    import numpy as np
+    from PIL import Image
+
+    blocks = 8 + struct.unpack("<I", raw[8:12])[0]
+    for index in range(struct.unpack("<I", raw[12:16])[0]):
+        at = blocks + 12 * index
+        if raw[at : at + 4] == b"DATA":
+            data = at + 4 + struct.unpack("<I", raw[at + 4 : at + 8])[0]
+    width, height = struct.unpack("<2H", raw[data + 20 : data + 24])
+    pixel_format = raw[data + 26]
+    if pixel_format == 28:
+        icon = Image.frombytes("RGBA", (width, height), raw[-width * height * 4 :], "raw", "BGRA")
+        image = Image.new("RGBA", icon.size, (0, 0, 0, 255))
+        image.alpha_composite(icon)
+        image = image.convert("RGB")
+    elif pixel_format == 2:
+        # Blocks cover 4x4 pixels, so odd sizes are padded.
+        full_w, full_h = -(-width // 4) * 4, -(-height // 4) * 4
+        size = full_w * full_h
+        dds = b"DDS " + struct.pack("<7I44x", 124, 0x1007, full_h, full_w, size, 0, 0)
+        dds += struct.pack("<2I4s5I5I", 32, 4, b"DXT5", 0, 0, 0, 0, 0, 0x1000, 0, 0, 0, 0)
+        px = np.asarray(Image.open(io.BytesIO(dds + raw[-size:])).convert("RGBA"), float)
+        scale = px[..., 2] / 8 + 1
+        orange, green, luma = (px[..., 0] - 128) / scale, (px[..., 1] - 128) / scale, px[..., 3]
+        rgb = np.stack([luma + orange - green, luma + green, luma - orange - green], -1)
+        image = Image.fromarray(np.clip(rgb, 0, 255).astype("uint8")).crop((0, 0, width, height))
+    else:
+        raise SystemExit(f"unsupported texture format {pixel_format}")
+    return image.resize(ICON, Image.Resampling.LANCZOS).tobytes()
+
+
+def decode_text(raw):
+    return raw.decode("utf-16" if raw[:2] == b"\xff\xfe" else "utf-8-sig", "replace")
+
+
+def skill_order(players, names):
+    """Most common order in which winners finish their basic abilities, and its share."""
+    orders = collections.Counter()
+    for player in players:
+        points = collections.defaultdict(list)
+        for index, ability in enumerate(player.get("ability_upgrades_arr") or []):
+            if not names.get(ability, "special_bonus").startswith("special_bonus"):
+                points[ability].append(index)
+        most = max(map(len, points.values()), default=0)
+        # The ultimate has fewer levels than the basic abilities.
+        basics = [a for a, at in points.items() if len(at) == most]
+        if most >= 4 and len(basics) >= 2:
+            orders[tuple(sorted(basics, key=lambda a: points[a][-1])[:3])] += 1
+    if not orders:
+        return (), 0.0
+    order, count = orders.most_common(1)[0]
+    return order, count / sum(orders.values())
+
+
+def generate(args):
+    cache, game = pathlib.Path(args.cache), pathlib.Path(args.game)
+    vpk = Vpk(game / "dota/pak01_dir.vpk")
+    addon = "scripts/npc/dark_carnival_addon_copy/npc_ability_ids_dark_carnival_addon.txt"
+    slugs = {int(i): n for n, i in re.findall(r'"([^"]+)"\s+"(\d+)"', decode_text(vpk.read(addon)))}
+    for i, name in json.loads((cache / "item_ids.json").read_text()).items():
+        slugs.setdefault(int(i), f"item_{name}")
+    for i, name in json.loads((cache / "ability_ids.json").read_text()).items():
+        if i.isdigit():
+            slugs.setdefault(int(i), name)
+    titles = {}
+    for raw in (
+        vpk.read("resource/localization/abilities_english.txt"),
+        (game / "dota_addons/dark_carnival/resource/addon_english.txt").read_bytes(),
+    ):
+        for key, value in re.findall(
+            r'"DOTA_Tooltip_ability_(\w+)"\s+"((?:[^"\\]|\\.)*)"', decode_text(raw), re.I
+        ):
+            titles[key.lower()] = value
+
+    data = json.loads((cache / "aggregates.json").read_text())
+    total = int(data["total"]["n"])
+    mean = int(data["total"]["w"]) / total
+    heroes = {r["h"]: (int(r["n"]), int(r["w"]) / int(r["n"])) for r in data["heroes"]}
+    pairs = []
+    for row in data["pairs"]:
+        a, b, games, wins = row["a"], row["b"], int(row["n"]), int(row["w"])
+        expected = heroes[a][1] + heroes[b][1] - mean
+        delta = (wins + PAIR_SHRINK * expected) / (games + PAIR_SHRINK) - expected
+        pairs.append((a, b, round(delta * 10_000)))
+
+    winners = collections.defaultdict(list)
+    for path in sorted((cache / "matches").glob("*.json")):
+        match = json.loads(path.read_text())
+        if match["radiant_win"]:
+            for player in match["players"]:
+                winners[player["hero_id"]].append(player)
+    catalog = {
+        int(i)
+        for i in re.findall(r"item_row\w*\(\s*(\d+),", (ADAPTERS / "src/item_catalog_data.rs").read_text())
+    }
+    builds, used = [], set()
+    for hero in sorted(heroes):
+        players, counts = winners[hero], collections.Counter()
+        for player in players:
+            counts.update({player[f"item_{slot}"] for slot in range(6)} - {0})
+        items = [
+            (item, round(100 * n / len(players)))
+            for item, n in sorted(counts.items(), key=lambda c: (-c[1], c[0]))
+            if n / len(players) >= MIN_ITEM_SHARE
+        ][:ITEMS_PER_HERO]
+        order, share = skill_order(players, slugs)
+        used.update(item for item, _ in items)
+        skills = [titles[slugs[a].lower()] for a in order]
+        builds.append((hero, len(players), items, skills, round(100 * share)))
+
+    entries = []
+    for item in sorted(used - catalog):
+        slug = slugs[item].removeprefix("item_")
+        folder = "panorama/images/items/"
+        candidates = [
+            f"{folder}{path}_png.vtex_c"
+            for name in (ICON_NAMES.get(slug, slug), slug.removeprefix("dc_"), slug.removeprefix("dc_") + "_str")
+            for path in (f"dark_carnival_game_mode/{name}", name)
+        ]
+        icon = next((c for c in candidates if c in vpk.files), None)
+        if icon is None:
+            print(f"warning: no icon for {slug} ({item})")
+            continue
+        entries.append(struct.pack("<H", item) + decode_icon(vpk.read(icon)))
+    atlas = b"TSIA" + struct.pack("<3H", len(entries), *ICON) + b"".join(entries)
+    (ADAPTERS / "assets/midway_item_atlas.bin").write_bytes(atlas)
+
+    day = lambda at: datetime.datetime.fromtimestamp(at, datetime.UTC).strftime("%Y-%m-%d %H:%M")
+    quote = lambda text: json.dumps(text, ensure_ascii=False)
+    sample = sum(len(p) for p in winners.values()) // 4
+    out = [
+        "// Generated by `xtask/midway/build_midway.py`; do not edit by hand.",
+        f"// Source: OpenDota, {total} Midway of Madness runs from {day(data['since'])} to",
+        f"// {day(data['until'])} UTC; items and skills from {sample} random won runs.",
+        "",
+        "/// `(runs, runs won)` of the whole event.",
+        f"pub(crate) const TOTAL: (u32, u32) = ({total}, {int(data['total']['w'])});",
+        "",
+        "/// `(hero id, runs, runs won)`.",
+        "#[rustfmt::skip]",
+        "pub(crate) const HEROES: &[(u16, u32, u32)] = &[",
+        *(f"    ({r['h']}, {int(r['n'])}, {int(r['w'])})," for r in data["heroes"]),
+        "];",
+        "",
+        "/// `(lower hero id, higher hero id, extra win rate of the pair in basis points)`.",
+        "#[rustfmt::skip]",
+        "pub(crate) const PAIRS: &[(u16, u16, i16)] = &[",
+        *(f"    ({a}, {b}, {bp})," for a, b, bp in pairs),
+        "];",
+        "",
+        "/// `(hero id, sampled winners, [(item id, % of winners)], [skill], % of winners with that order)`.",
+        "#[rustfmt::skip]",
+        "pub(crate) const BUILDS: &[super::RawBuild] = &[",
+        *(
+            f"    ({h}, {n}, &[{', '.join(f'({i}, {pct})' for i, pct in items)}], "
+            f"&[{', '.join(map(quote, skills))}], {share}),"
+            for h, n, items, skills, share in builds
+        ),
+        "];",
+        "",
+        "/// Names of the recommended items that are not in the shop catalog.",
+        "#[rustfmt::skip]",
+        "pub(crate) const EVENT_ITEMS: &[(u16, &str)] = &[",
+        *(f"    ({i}, {quote(titles[slugs[i].lower()])})," for i in sorted(used - catalog)),
+        "];",
+        "",
+    ]
+    (ADAPTERS / "src/midway/data.rs").write_text("\n".join(out))
+    print(f"{len(heroes)} heroes, {len(pairs)} pairs, {sample} sampled runs, {len(entries)} icons")
+    for h, n, items, skills, share in builds:
+        if n < 30 or len(skills) < 2 or len(items) < 5:
+            print(f"warning: hero {h}: {n} winners, {len(items)} items, skills {skills}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(required=True)
+    cmd = commands.add_parser("fetch")
+    cmd.add_argument("--cache", required=True)
+    cmd.add_argument("--since", type=int, required=True)
+    cmd.add_argument("--until", type=int, required=True)
+    cmd.add_argument("--sample", type=int, default=600)
+    cmd.set_defaults(run=fetch)
+    cmd = commands.add_parser("generate")
+    cmd.add_argument("--cache", required=True)
+    cmd.add_argument("--game", required=True)
+    cmd.set_defaults(run=generate)
+    args = parser.parse_args()
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

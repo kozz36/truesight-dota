@@ -67,6 +67,7 @@ Details per platform (Wayland, KDE shortcuts, troubleshooting capture): [`docs/p
 | **Overlay** (`F8`) | A compact always-on-top window with picks or your item build. Drag the grip to move it, the corner to resize it. |
 | **PASS** (`Ctrl+Shift+T`) | Makes the overlay click-through so it never blocks the game. Press again to unlock. The shortcut can be changed in Options. |
 | **Theme** (Options → Appearance) | Gem of True Sight (default), Bloodstone, Octarine Core, Aghanim's Scepter, Ethereal Blade, Aether Lens or Sober. The overlay can follow the app or always stay Sober. Each rendered theme has its own ambient light, which flares up on a click (at most once every 10 seconds by default, adjustable from 5 to 60); it can be turned off, always pauses during a match and never runs in the overlay. |
+| **Midway of Madness event view** (Options, experimental) | The overlay switches to the four-player event: click heroes to build your team, see who fits best next, and get the items and skill order winning players use. Rates mix every difficulty, and your team is picked by hand. |
 
 The in-app **Quick Guide** (the `i` button in the top bar) walks through the same steps.
 

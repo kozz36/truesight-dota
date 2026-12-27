@@ -327,6 +327,8 @@ impl AppSession {
             // Suppressed prevents new vision picks before hero selection / post-game while preserving
             // prior draft picks until WAIT_FOR_PLAYERS_TO_LOAD or HERO_SELECTION starts a new match.
             let capture_mode = match self.last_rules_state.as_deref() {
+                // The event has another top bar, which the 5v5 layouts would misread.
+                _ if self.midway.is_some() => VisionCaptureMode::Suppressed,
                 Some(
                     "DOTA_GAMERULES_STATE_INIT"
                     | "DOTA_GAMERULES_STATE_WAIT_FOR_PLAYERS_TO_LOAD"

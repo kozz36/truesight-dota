@@ -1,0 +1,60 @@
+use super::*;
+use crate::item_repo::embedded_item_ids;
+use crate::meta_repo::SeededMetaRepository;
+use std::collections::BTreeSet;
+use truesight_core::domain::Bracket;
+use truesight_core::ports::StatsRepository;
+
+#[test]
+fn every_event_hero_is_known_and_has_a_build() {
+    let matrix = SeededMetaRepository::new()
+        .load_matrix(Bracket::Legend)
+        .unwrap();
+    let heroes: Vec<HeroId> = model().heroes().collect();
+    assert_eq!(heroes.len(), 31);
+    for hero in heroes {
+        assert!(matrix.hero(hero).is_some(), "{hero:?}");
+        let build = build(hero).unwrap_or_else(|| panic!("{hero:?} has no build"));
+        assert!(build.winners >= 30, "{hero:?}: {} winners", build.winners);
+        assert!(
+            build.items.len() >= 5 && build.skills.len() >= 2,
+            "{hero:?}"
+        );
+        assert!(build.items.is_sorted_by(|a, b| a.1 >= b.1), "{hero:?}");
+    }
+    assert_eq!(build(HeroId(1)), None, "Anti-Mage is not in the event");
+}
+
+#[test]
+fn every_pair_of_event_heroes_is_covered_once() {
+    let pairs: BTreeSet<_> = data::PAIRS.iter().map(|&(a, b, _)| (a, b)).collect();
+    assert_eq!(pairs.len(), data::PAIRS.len());
+    assert_eq!(pairs.len(), 31 * 30 / 2);
+    assert!(
+        data::PAIRS
+            .iter()
+            .all(|&(a, b, bp)| a < b && bp.abs() < 1_500)
+    );
+}
+
+#[test]
+fn every_recommended_item_has_a_name_and_an_icon() {
+    let shop: BTreeSet<u16> = embedded_item_ids().iter().map(|id| id.0).collect();
+    let icons = parse_event_item_atlas().expect("the event atlas must load");
+    assert_eq!((icons.item_width, icons.item_height), (44, 32));
+    for (item, _) in data::BUILDS.iter().flat_map(|row| row.2) {
+        let id = ItemId(*item);
+        assert!(
+            shop.contains(item) || (event_item_name(id).is_some() && icons.items.contains_key(&id)),
+            "{item}"
+        );
+    }
+    assert!(icons.items.keys().all(|id| !shop.contains(&id.0)));
+}
+
+#[test]
+fn a_healer_next_to_a_healer_is_worse_than_next_to_legion_commander() {
+    let (dazzle, oracle, legion) = (HeroId(50), HeroId(111), HeroId(104));
+    let model = model();
+    assert!(model.estimate(&[dazzle, legion]) > model.estimate(&[dazzle, oracle]) + 0.1);
+}

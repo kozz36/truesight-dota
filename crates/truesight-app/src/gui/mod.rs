@@ -7,6 +7,7 @@ mod hotkey;
 mod hotkey_portal;
 mod i18n;
 mod matrix_card;
+mod midway_panel;
 mod onboarding;
 mod oracle_card;
 mod overlay;

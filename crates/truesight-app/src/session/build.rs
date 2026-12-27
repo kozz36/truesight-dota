@@ -24,8 +24,10 @@ const MATCH_SILENCE: Duration = Duration::from_secs(90);
 impl AppSession {
     /// Returns `true` when the bottom-left panel should display the post-draft item build bar.
     pub fn is_post_draft_build_view(&self) -> bool {
-        self.post_draft_view_override
-            .unwrap_or_else(|| self.is_match_running())
+        self.midway.is_none()
+            && self
+                .post_draft_view_override
+                .unwrap_or_else(|| self.is_match_running())
     }
 
     /// `true` while the game is being played, regardless of the panel the user chose to see.
@@ -62,6 +64,9 @@ impl AppSession {
             self.replaced_anchor_slot = None;
             self.invalidate_inventory_on_identity_change(id);
             self.build_view_hero = None;
+            if let Some(midway) = &mut self.midway {
+                midway.join_local_hero(id);
+            }
         }
         if place_ally_pick {
             self.apply_side_pick(Side::Allies, 0, id, None);

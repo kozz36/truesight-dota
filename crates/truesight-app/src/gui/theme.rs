@@ -4,6 +4,7 @@ use eframe::egui::{
 };
 use std::collections::HashMap;
 use truesight_adapters::item_repo::parse_item_atlas;
+use truesight_adapters::midway::parse_event_item_atlas;
 use truesight_adapters::vision::parse_hero_atlas;
 use truesight_core::domain::{HeroId, ItemId};
 
@@ -99,6 +100,8 @@ pub(super) struct GuiTextureCache {
     pub(super) glow: Option<TextureHandle>,
     pub(super) heroes: HashMap<HeroId, HeroTextureSet>,
     pub(super) items: HashMap<ItemId, TextureHandle>,
+    /// Items that only exist in the Midway of Madness event.
+    pub(super) event_items: HashMap<ItemId, TextureHandle>,
 }
 
 impl GuiTextureCache {
@@ -164,12 +167,16 @@ impl GuiTextureCache {
             }
         }
 
-        if let Some(item_atlas) = parse_item_atlas() {
-            let size = [item_atlas.item_width, item_atlas.item_height];
-            for (iid, rgb) in item_atlas.items {
+        for (atlas, textures) in [
+            (parse_item_atlas(), &mut self.items),
+            (parse_event_item_atlas(), &mut self.event_items),
+        ] {
+            let Some(atlas) = atlas else { continue };
+            let size = [atlas.item_width, atlas.item_height];
+            for (iid, rgb) in atlas.items {
                 let img = egui::ColorImage::from_rgb(size, &rgb);
                 let tex = ctx.load_texture(format!("itm_{}", iid.0), img, TextureOptions::LINEAR);
-                self.items.insert(iid, tex);
+                textures.insert(iid, tex);
             }
         }
     }
