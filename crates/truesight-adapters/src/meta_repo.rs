@@ -191,3 +191,6 @@ impl StatsRepository for SeededMetaRepository {
         Ok(m)
     }
 }
+
+#[cfg(test)]
+mod tests;

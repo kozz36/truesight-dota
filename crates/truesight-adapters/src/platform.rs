@@ -299,3 +299,6 @@ pub(crate) fn run_curl(url: &str, extra_args: &[&str], context: &str) -> Result<
     }
     String::from_utf8(out.stdout).map_err(|e| PortError(e.to_string()))
 }
+
+#[cfg(test)]
+mod tests;

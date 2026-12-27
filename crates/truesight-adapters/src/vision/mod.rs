@@ -1,4 +1,6 @@
 mod capture;
+#[cfg(test)]
+mod tests;
 mod windows;
 mod worker;
 mod x11;

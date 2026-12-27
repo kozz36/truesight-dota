@@ -77,3 +77,6 @@ fn is_dota2_running_windows() -> bool {
     };
     out.status.success() && parse_tasklist_has_dota2(&String::from_utf8_lossy(&out.stdout))
 }
+
+#[cfg(test)]
+mod tests;
