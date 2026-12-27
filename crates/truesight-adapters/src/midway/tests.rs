@@ -53,6 +53,23 @@ fn every_recommended_item_has_a_name_and_an_icon() {
 }
 
 #[test]
+fn every_recommended_skill_has_a_name_and_an_icon() {
+    let atlas = parse_skill_atlas().expect("the skill atlas must load");
+    let mut used = BTreeSet::new();
+    for (id, name) in data::BUILDS.iter().flat_map(|row| row.3) {
+        assert!(!name.is_empty(), "{id}");
+        assert!(atlas.icons.contains_key(id), "{name}");
+        used.insert(*id);
+    }
+    assert_eq!(atlas.icons.len(), used.len(), "no unused icons");
+    let bytes = atlas.size[0] * atlas.size[1] * 3;
+    for (id, icon) in &atlas.icons {
+        assert_eq!(icon.len(), bytes, "{id}");
+        assert!(icon.iter().any(|v| *v != icon[0]), "{id} is a flat color");
+    }
+}
+
+#[test]
 fn a_healer_next_to_a_healer_is_worse_than_next_to_legion_commander() {
     let (dazzle, oracle, legion) = (HeroId(50), HeroId(111), HeroId(104));
     let model = model();

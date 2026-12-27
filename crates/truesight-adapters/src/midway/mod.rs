@@ -7,13 +7,21 @@ mod data;
 mod tests;
 
 use crate::item_repo::{DecodedItemAtlas, parse_item_atlas_from_slice};
+use std::collections::HashMap;
 use truesight_core::domain::{HeroId, ItemId};
 use truesight_core::midway::MidwayModel;
 
-/// `(hero id, sampled winners, [(item id, % of winners)], [skill], % with that skill order)`.
-type RawBuild = (u16, u16, &'static [(u16, u8)], &'static [&'static str], u8);
+/// `(hero id, sampled winners, [(item id, % of winners)], [(skill id, name)], % with that skill order)`.
+type RawBuild = (
+    u16,
+    u16,
+    &'static [(u16, u8)],
+    &'static [(u16, &'static str)],
+    u8,
+);
 
 const ITEM_ATLAS_BYTES: &[u8] = include_bytes!("../../assets/midway_item_atlas.bin");
+const SKILL_ATLAS_BYTES: &[u8] = include_bytes!("../../assets/midway_skill_atlas.bin");
 
 /// What winning players of one hero ended the event with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,8 +30,8 @@ pub struct MidwayBuild {
     pub winners: u16,
     /// Final items with the share of winners (0-100) that owned them, most common first.
     pub items: &'static [(u16, u8)],
-    /// Basic abilities in the order winners most often finish them.
-    pub skills: &'static [&'static str],
+    /// Basic abilities, as `(ability id, name)`, in the order winners most often finish them.
+    pub skills: &'static [(u16, &'static str)],
     /// Share of winners (0-100) that followed exactly that order.
     pub skills_share: u8,
 }
@@ -63,6 +71,24 @@ pub fn event_item_name(item: ItemId) -> Option<&'static str> {
         .iter()
         .find(|(id, _)| *id == item.0)
         .map(|(_, name)| *name)
+}
+
+/// Icons of the abilities in [`MidwayBuild::skills`].
+#[derive(Debug, Clone)]
+pub struct SkillAtlas {
+    /// Width and height of every icon in pixels.
+    pub size: [usize; 2],
+    /// RGB pixels by ability id.
+    pub icons: HashMap<u16, Vec<u8>>,
+}
+
+/// Decodes the embedded ability icons.
+pub fn parse_skill_atlas() -> Option<SkillAtlas> {
+    let atlas = parse_item_atlas_from_slice(SKILL_ATLAS_BYTES)?;
+    Some(SkillAtlas {
+        size: [atlas.item_width, atlas.item_height],
+        icons: atlas.items.into_iter().map(|(id, px)| (id.0, px)).collect(),
+    })
 }
 
 /// Icons of the items returned by [`event_item_name`].

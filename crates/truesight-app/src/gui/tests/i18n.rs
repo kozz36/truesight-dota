@@ -212,7 +212,7 @@ fn proper_names(app: &TrueSightGuiApp) -> BTreeSet<String> {
         );
     }
     for build in (0..200).filter_map(|id| truesight_adapters::midway::build(HeroId(id))) {
-        names.extend(build.skills.iter().map(|s| s.to_string()));
+        names.extend(build.skills.iter().map(|(_, name)| name.to_string()));
     }
     names.push(
         "Gem of True Sight Bloodstone Octarine Core Aghanim's Scepter Ethereal Blade Aether Lens"

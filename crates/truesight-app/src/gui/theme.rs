@@ -4,7 +4,7 @@ use eframe::egui::{
 };
 use std::collections::HashMap;
 use truesight_adapters::item_repo::parse_item_atlas;
-use truesight_adapters::midway::parse_event_item_atlas;
+use truesight_adapters::midway::{parse_event_item_atlas, parse_skill_atlas};
 use truesight_adapters::vision::parse_hero_atlas;
 use truesight_core::domain::{HeroId, ItemId};
 
@@ -102,6 +102,8 @@ pub(super) struct GuiTextureCache {
     pub(super) items: HashMap<ItemId, TextureHandle>,
     /// Items that only exist in the Midway of Madness event.
     pub(super) event_items: HashMap<ItemId, TextureHandle>,
+    /// Abilities recommended in the event, by ability id.
+    pub(super) event_skills: HashMap<u16, TextureHandle>,
 }
 
 impl GuiTextureCache {
@@ -177,6 +179,14 @@ impl GuiTextureCache {
                 let img = egui::ColorImage::from_rgb(size, &rgb);
                 let tex = ctx.load_texture(format!("itm_{}", iid.0), img, TextureOptions::LINEAR);
                 textures.insert(iid, tex);
+            }
+        }
+
+        if let Some(atlas) = parse_skill_atlas() {
+            for (id, rgb) in atlas.icons {
+                let img = egui::ColorImage::from_rgb(atlas.size, &rgb);
+                let tex = ctx.load_texture(format!("skill_{id}"), img, TextureOptions::LINEAR);
+                self.event_skills.insert(id, tex);
             }
         }
     }

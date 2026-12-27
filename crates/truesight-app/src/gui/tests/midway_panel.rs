@@ -91,11 +91,38 @@ fn the_overlay_shows_the_event_instead_of_the_draft() {
     assert!(find(&texts, "BEST NEXT HERO").is_some(), "{texts:?}");
     let rate = format!("{:.1}%", win_rate * 100.0);
     assert!(texts.iter().any(|(t, _)| t.contains(&rate)), "{texts:?}");
-    assert!(texts.iter().any(|(t, _)| t.contains("Overwhelming Odds")));
     assert!(find(&texts, "P1").is_none(), "no 5v5 role selector");
 
     app.session.set_midway_view(false);
     assert!(find(&settled(&mut app, &ctx), "P1").is_some());
+}
+
+#[test]
+fn skills_are_icons_in_order_and_their_name_is_a_tooltip() {
+    let (mut app, ctx) = (event_app(&[LEGION]), egui::Context::default());
+    ctx.global_style_mut(|style| style.interaction.tooltip_delay = 0.0);
+    let skills = truesight_adapters::midway::build(LEGION).unwrap().skills;
+    let texts = settled(&mut app, &ctx);
+    let icons: Vec<Rect> = skills
+        .iter()
+        .map(|(id, name)| {
+            assert!(!texts.iter().any(|(t, _)| t.contains(name)), "{name}");
+            let id = crate::gui::midway_panel::skill_id(*id);
+            ctx.read_response(id).expect("skill icon").rect
+        })
+        .collect();
+    assert!(icons.is_sorted_by(|a, b| a.max.x < b.min.x && a.width() == a.height()));
+    let screen = Rect::from_min_size(Pos2::ZERO, OPEN_SIZE);
+    let sample = texts.iter().find(|(t, _)| t.contains("winners")).unwrap().1;
+    assert!(icons.iter().all(|icon| icon.max.y <= sample.min.y));
+    assert!(screen.shrink(6.0).contains_rect(sample), "nothing is cut");
+
+    frame(&mut app, &ctx, vec![Event::PointerMoved(icons[0].center())]);
+    let shown = (0..3).any(|_| {
+        let texts = settled(&mut app, &ctx);
+        find(&texts, skills[0].1).is_some()
+    });
+    assert!(shown, "hovering an icon names the skill");
 }
 
 #[test]

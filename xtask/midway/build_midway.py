@@ -7,7 +7,8 @@
 `fetch` only reads public OpenDota data: SQL aggregates of hero and pair win rates, plus the final
 items and skill points of a random sample of won runs. No account identifier is kept in the output.
 `generate` needs a local Dota 2 install for the names and icons of the items that only exist in the
-event, and writes `src/midway/data.rs` and `assets/midway_item_atlas.bin` in `crates/truesight-adapters`.
+event and of the recommended skills, and writes `src/midway/data.rs`, `assets/midway_item_atlas.bin` and
+`assets/midway_skill_atlas.bin` in `crates/truesight-adapters`.
 Requires Pillow and numpy.
 """
 
@@ -26,6 +27,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 ADAPTERS = ROOT / "crates/truesight-adapters"
 API = "https://api.opendota.com/api/"
 ICON = (44, 32)
+SKILL_ICON = (40, 40)
 # Pseudo-games that shrink a pair towards what its two heroes explain on their own.
 PAIR_SHRINK = 200
 # Items whose texture has another name (`AbilityTextureName` in the event scripts).
@@ -133,8 +135,8 @@ class Vpk:
             return head + file.read(length)
 
 
-def decode_icon(raw):
-    """RGB pixels of an item icon: DXT5 in YCoCg, or plain BGRA."""
+def decode_icon(raw, icon_size=ICON):
+    """RGB pixels of an icon: DXT5 in YCoCg, an embedded PNG, or plain BGRA."""
     import numpy as np
     from PIL import Image
 
@@ -145,8 +147,12 @@ def decode_icon(raw):
             data = at + 4 + struct.unpack("<I", raw[at + 4 : at + 8])[0]
     width, height = struct.unpack("<2H", raw[data + 20 : data + 24])
     pixel_format = raw[data + 26]
-    if pixel_format == 28:
-        icon = Image.frombytes("RGBA", (width, height), raw[-width * height * 4 :], "raw", "BGRA")
+    if pixel_format in (16, 28):
+        if pixel_format == 16:
+            icon = Image.open(io.BytesIO(raw[raw.index(b"\x89PNG") :])).convert("RGBA")
+        else:
+            pixels = raw[-width * height * 4 :]
+            icon = Image.frombytes("RGBA", (width, height), pixels, "raw", "BGRA")
         image = Image.new("RGBA", icon.size, (0, 0, 0, 255))
         image.alpha_composite(icon)
         image = image.convert("RGB")
@@ -163,7 +169,7 @@ def decode_icon(raw):
         image = Image.fromarray(np.clip(rgb, 0, 255).astype("uint8")).crop((0, 0, width, height))
     else:
         raise SystemExit(f"unsupported texture format {pixel_format}")
-    return image.resize(ICON, Image.Resampling.LANCZOS).tobytes()
+    return image.resize(icon_size, Image.Resampling.LANCZOS).tobytes()
 
 
 def decode_text(raw):
@@ -242,7 +248,7 @@ def generate(args):
         ][:ITEMS_PER_HERO]
         order, share = skill_order(players, slugs)
         used.update(item for item, _ in items)
-        skills = [titles[slugs[a].lower()] for a in order]
+        skills = [(a, titles[slugs[a].lower()]) for a in order]
         builds.append((hero, len(players), items, skills, round(100 * share)))
 
     entries = []
@@ -261,6 +267,27 @@ def generate(args):
         entries.append(struct.pack("<H", item) + decode_icon(vpk.read(icon)))
     atlas = b"TSIA" + struct.pack("<3H", len(entries), *ICON) + b"".join(entries)
     (ADAPTERS / "assets/midway_item_atlas.bin").write_bytes(atlas)
+
+    # Event versions of an ability reuse the texture of the original one.
+    textures, name = {}, None
+    for file in ("npc_abilities_override.txt", "npc_abilities_custom.txt"):
+        text = decode_text((game / "dota_addons/dark_carnival/scripts/npc" / file).read_bytes())
+        for line in text.splitlines():
+            if top := re.match(r'\t"(\w+)"\s*(//.*)?$', line):
+                name = top[1]
+            elif texture := re.search(r'"AbilityTextureName"\s+"([^"]+)"', line):
+                textures.setdefault(name, texture[1])
+    skill_entries = []
+    for skill in sorted({skill for build in builds for skill, _ in build[3]}):
+        slug = slugs[skill]
+        names = (textures.get(slug, slug), slug, re.sub(r"_dc(?=_|$)", "", slug))
+        paths = [f"panorama/images/spellicons/{n}_png.vtex_c" for n in names]
+        icon = next((p for p in paths if p in vpk.files), None)
+        if icon is None:
+            raise SystemExit(f"no icon for {slug} ({skill})")
+        skill_entries.append(struct.pack("<H", skill) + decode_icon(vpk.read(icon), SKILL_ICON))
+    atlas = b"TSIA" + struct.pack("<3H", len(skill_entries), *SKILL_ICON) + b"".join(skill_entries)
+    (ADAPTERS / "assets/midway_skill_atlas.bin").write_bytes(atlas)
 
     day = lambda at: datetime.datetime.fromtimestamp(at, datetime.UTC).strftime("%Y-%m-%d %H:%M")
     quote = lambda text: json.dumps(text, ensure_ascii=False)
@@ -285,12 +312,12 @@ def generate(args):
         *(f"    ({a}, {b}, {bp})," for a, b, bp in pairs),
         "];",
         "",
-        "/// `(hero id, sampled winners, [(item id, % of winners)], [skill], % of winners with that order)`.",
+        "/// `(hero id, sampled winners, [(item id, % of winners)], [(skill id, name)], % of winners with that order)`.",
         "#[rustfmt::skip]",
         "pub(crate) const BUILDS: &[super::RawBuild] = &[",
         *(
             f"    ({h}, {n}, &[{', '.join(f'({i}, {pct})' for i, pct in items)}], "
-            f"&[{', '.join(map(quote, skills))}], {share}),"
+            f"&[{', '.join(f'({i}, {quote(n)})' for i, n in skills)}], {share}),"
             for h, n, items, skills, share in builds
         ),
         "];",

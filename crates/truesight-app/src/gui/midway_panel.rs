@@ -48,6 +48,37 @@ pub(super) fn header_rate(midway: &MidwayState, lang: UiLanguage) -> (f32, Color
     (rate * 100.0, rate_color(rate, average), hover)
 }
 
+/// Stable id of the icon of a recommended skill.
+pub(super) fn skill_id(skill: u16) -> Id {
+    Id::unique(("midway_skill", skill))
+}
+
+/// Skill icons from the first to max to the last on one line; the name is in the tooltip.
+fn midway_skills(ui: &mut Ui, build: &MidwayBuild, textures: &GuiTextureCache, lang: UiLanguage) {
+    const SIDE: f32 = 25.0;
+    let title = t::MIDWAY_MAX_FIRST.get(lang);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        // A narrow overlay keeps the icons and moves the title to their tooltip.
+        if ui.available_width() >= 200.0 {
+            overlay_scrim_label(ui, title, 9.0, true, pal().text);
+        }
+        for (index, &(id, name)) in build.skills.iter().enumerate() {
+            if index > 0 {
+                overlay_scrim_label(ui, ">", 9.0, true, pal().text);
+            }
+            let texture = textures.event_skills.get(&id);
+            let size = vec2(SIDE, SIDE);
+            let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().line, false);
+            ui.interact(icon.rect, skill_id(id), Sense::hover())
+                .on_hover_ui(|ui| {
+                    ui.label(name);
+                    ui.weak(format!("{title} {}", index + 1));
+                });
+        }
+    });
+}
+
 impl TrueSightGuiApp {
     /// Settings switch between the 5v5 draft and the event.
     pub(super) fn render_midway_toggle(&mut self, ui: &mut Ui) {
@@ -236,9 +267,7 @@ impl TrueSightGuiApp {
         };
         overlay_scrim_label(ui, self.hero_name(hero), 10.5, true, pal().accent);
         self.midway_items(ui, &build, textures);
-        let title = t::MIDWAY_MAX_FIRST.get(lang);
-        overlay_scrim_label(ui, title, 9.0, true, pal().text);
-        overlay_scrim_label(ui, build.skills.join(" > "), 10.0, false, pal().text);
+        midway_skills(ui, &build, textures, lang);
         let sample = t::MIDWAY_SAMPLE.fill(lang, &[&build.winners]);
         overlay_scrim_label(ui, sample, 9.0, false, pal().muted);
     }
