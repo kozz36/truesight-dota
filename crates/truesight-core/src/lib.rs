@@ -6,4 +6,4 @@ pub mod math;
 pub mod ports;
 
 #[cfg(test)]
-mod tests;
+mod test_support;

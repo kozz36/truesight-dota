@@ -738,3 +738,6 @@ pub fn counter_items_for_trait(trait_kind: CounterTrait) -> &'static [ItemId] {
 pub fn all_referenced_counter_item_ids() -> &'static [ItemId] {
     counter_trait_table().all_referenced_items.as_slice()
 }
+
+#[cfg(test)]
+mod tests;

@@ -761,3 +761,6 @@ pub(crate) fn is_phase_filler(phase: ItemPhase, match_count: u32, phase_max_mc: 
     };
     (match_count as f32) < (phase_max_mc as f32) * min_share
 }
+
+#[cfg(test)]
+mod tests;
