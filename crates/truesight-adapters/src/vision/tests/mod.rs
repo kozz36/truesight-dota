@@ -1,0 +1,10 @@
+mod alternate_portraits;
+mod hero_coverage;
+mod hud;
+mod ingame;
+mod ingame_hud;
+mod pickphase;
+mod recognition;
+mod windows;
+mod worker;
+mod x11;

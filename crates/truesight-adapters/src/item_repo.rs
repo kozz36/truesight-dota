@@ -863,3 +863,6 @@ fn build_embedded_hero_stats(hero_id: HeroId, role: Role, bracket: Bracket) -> V
     append_counter_situational_candidates(&mut stats, role, scale);
     stats
 }
+
+#[cfg(test)]
+mod tests;

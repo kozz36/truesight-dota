@@ -12,6 +12,8 @@ mod opendota;
 mod opendota_items;
 mod stratz;
 mod stratz_items;
+#[cfg(test)]
+mod tests;
 
 use std::fs;
 use std::path::Path;
