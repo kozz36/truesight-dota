@@ -1,0 +1,22 @@
+mod appearance;
+mod build_bar;
+mod effects;
+mod hotkey;
+mod i18n;
+mod item_upgrades;
+mod layer_shell;
+mod main_window;
+mod onboarding;
+mod overlay_frames;
+mod overlay_monitors;
+mod overlay_panel;
+mod overlay_resize;
+mod overlay_viewport;
+mod rasterizer;
+mod responsive;
+mod skin;
+mod support;
+mod surfaces;
+mod theming;
+#[cfg(target_os = "linux")]
+mod wayland_layer;

@@ -5,8 +5,6 @@
 //! `crate::session::X` paths stay stable.
 
 mod appearance;
-#[cfg(test)]
-mod appearance_tests;
 mod build;
 mod config;
 mod derived;
@@ -17,6 +15,8 @@ mod overlay;
 mod overlay_geometry;
 mod stratz;
 mod sync;
+#[cfg(test)]
+pub(crate) mod tests;
 
 // Re-exports preserve the pre-split `session::X` paths even where no in-crate caller uses them.
 #[cfg(feature = "gui")]

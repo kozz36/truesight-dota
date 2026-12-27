@@ -1,8 +1,8 @@
 //! Rules that hold whatever themes the window and the overlay use.
 
-use super::appearance_tests::{app, click, enter, frame};
-use super::effects::ambient;
-use super::theme::Tone;
+use super::appearance::{app, click, enter, frame};
+use crate::gui::effects::ambient;
+use crate::gui::theme::Tone;
 use crate::session::{OverlayTheme, UiTheme};
 use eframe::egui::{self, Pos2, Rect, Shape, vec2};
 
@@ -11,7 +11,7 @@ fn data_colours_are_equal_in_every_theme() {
     let colours = || [Tone::Good, Tone::Bad, Tone::Flat].map(|tone| tone.color());
     let base = colours();
     for theme in UiTheme::ALL {
-        let _palette = super::skin::activate(theme);
+        let _palette = crate::gui::skin::activate(theme);
         assert_eq!(colours(), base, "{theme:?}");
     }
 }

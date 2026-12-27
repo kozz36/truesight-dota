@@ -1,5 +1,5 @@
-use super::skin::{activate, nine_slice, overlay_surface, pal, palette_of, skin, sync_skin};
-use super::theme::{P_DIRE, P_GEM, Tone};
+use crate::gui::skin::{activate, nine_slice, overlay_surface, pal, palette_of, skin, sync_skin};
+use crate::gui::theme::{P_DIRE, P_GEM, Tone};
 use crate::session::UiTheme;
 use eframe::egui::{self, Color32, Rect, Shape, TextureId, pos2, vec2};
 
@@ -169,7 +169,7 @@ fn overlay_opacity_changes_the_backdrop_but_not_the_frame() {
 
 #[test]
 fn overlay_controls_are_stones_in_rendered_themes_and_flat_in_the_sober_one() {
-    use super::skin::{StoneState, stone_control};
+    use crate::gui::skin::{StoneState, stone_control};
     let rect = Rect::from_min_size(pos2(3.0, 4.0), vec2(20.0, 18.0));
     let states = [
         StoneState::Disabled,
@@ -202,11 +202,11 @@ fn overlay_controls_are_stones_in_rendered_themes_and_flat_in_the_sober_one() {
 fn every_theme_font_keeps_the_row_height_and_aligns_figures() {
     let measure = |theme: UiTheme| {
         let ctx = egui::Context::default();
-        super::skin::install_fonts(&ctx, theme);
+        crate::gui::skin::install_fonts(&ctx, theme);
         let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
         out.textures_delta.clear();
         let text = egui::FontId::proportional(12.0);
-        let title = super::skin::display_font(&ctx, 12.0);
+        let title = crate::gui::skin::display_font(&ctx, 12.0);
         assert_ne!(title.family, text.family, "{theme:?} has a title family");
         ctx.fonts_mut(|f| {
             let digits: Vec<f32> = ('0'..='9').map(|c| f.glyph_width(&text, c)).collect();
