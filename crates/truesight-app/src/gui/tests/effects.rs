@@ -1,9 +1,9 @@
-use super::TrueSightGuiApp;
-use super::appearance_tests::{app, click, enter, frame};
-use super::effects::lens::{Bubbles, Lens};
-use super::effects::spectre::Spectre;
-use super::effects::{ambient, effects_active, paint_jewel_light};
-use super::skin::activate;
+use super::appearance::{app, click, enter, frame};
+use crate::gui::TrueSightGuiApp;
+use crate::gui::effects::lens::{Bubbles, Lens};
+use crate::gui::effects::spectre::Spectre;
+use crate::gui::effects::{ambient, effects_active, paint_jewel_light};
+use crate::gui::skin::activate;
 use crate::session::UiTheme;
 use eframe::egui::{self, Event, Mesh, Pos2, RawInput, Rect, Shape, pos2, vec2};
 use std::sync::Arc;

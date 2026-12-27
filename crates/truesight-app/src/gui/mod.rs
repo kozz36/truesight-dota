@@ -1,39 +1,27 @@
 mod appearance;
-#[cfg(test)]
-mod appearance_tests;
 mod build_bar;
 mod dota_watch;
 mod effects;
-#[cfg(test)]
-mod effects_tests;
 mod hotkey;
 #[cfg(any(target_os = "linux", test))]
 mod hotkey_portal;
 mod i18n;
-#[cfg(test)]
-mod i18n_tests;
 mod matrix_card;
 mod onboarding;
 mod oracle_card;
 mod overlay;
 mod overlay_backend;
 mod overlay_build;
-#[cfg(test)]
-mod overlay_layer_tests;
 #[cfg(any(target_os = "linux", test))]
 mod overlay_raster;
 mod overlay_sync;
 mod skin;
-#[cfg(test)]
-mod skin_tests;
 mod suggested_table;
 mod surfaces;
 mod team_card;
 #[cfg(test)]
 mod tests;
 pub mod theme;
-#[cfg(test)]
-mod theming_tests;
 mod top_bar;
 pub mod viewmodel;
 #[cfg(target_os = "linux")]

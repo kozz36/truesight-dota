@@ -556,3 +556,6 @@ pub fn run_cli_loop<W: Write>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

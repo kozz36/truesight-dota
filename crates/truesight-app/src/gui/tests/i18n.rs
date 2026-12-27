@@ -1,6 +1,6 @@
-use super::appearance_tests::{app, frame};
-use super::i18n::{localize, messages_in};
-use super::{MatrixTab, PickerTarget, TrueSightGuiApp};
+use super::appearance::{app, frame};
+use crate::gui::i18n::{localize, messages_in};
+use crate::gui::{MatrixTab, PickerTarget, TrueSightGuiApp};
 use crate::session::UiLanguage;
 use eframe::egui::{self, Pos2, Rect, Shape, vec2};
 use std::collections::BTreeSet;

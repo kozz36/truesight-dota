@@ -1,8 +1,8 @@
-use super::i18n::strings;
-use super::skin::{activate, pal};
-use super::theme::tone_for_user;
-use super::{TrueSightGuiApp, theme};
 use crate::AppSession;
+use crate::gui::i18n::strings;
+use crate::gui::skin::{activate, pal};
+use crate::gui::theme::tone_for_user;
+use crate::gui::{TrueSightGuiApp, theme};
 use crate::session::{OverlayTheme, UiLanguage, UiTheme};
 use eframe::egui::{self, Event, PointerButton, Pos2, RawInput, Rect, Shape, vec2};
 use truesight_core::ports::DraftEvent;
@@ -63,7 +63,7 @@ pub(super) fn click(app: &mut TrueSightGuiApp, ctx: &egui::Context, time: f64, p
 }
 
 fn card_centre(ctx: &egui::Context, theme: UiTheme) -> Pos2 {
-    let card = ctx.read_response(super::appearance::theme_card_id(theme));
+    let card = ctx.read_response(crate::gui::appearance::theme_card_id(theme));
     card.expect("theme card").rect.center()
 }
 
@@ -81,13 +81,13 @@ fn every_theme_can_be_picked_and_loads_only_its_own_textures() {
         frame(&mut app, &ctx, at + 0.4, vec![]);
         assert_eq!(app.session.ui_theme, theme);
         let _guard = activate(theme);
-        let skin = super::skin::skin(&ctx);
+        let skin = crate::gui::skin::skin(&ctx);
         assert_eq!(skin.is_some(), theme.is_rendered(), "{theme:?}");
         jewels.extend(skin.map(|s| s.jewel.size()));
         for other in UiTheme::ALL.into_iter().filter(|t| *t != theme) {
             let _guard = activate(other);
             assert!(
-                super::skin::skin(&ctx).is_none(),
+                crate::gui::skin::skin(&ctx).is_none(),
                 "{other:?} still resident"
             );
         }
@@ -122,7 +122,7 @@ fn settings_pick_the_theme_live_in_every_language() {
         frame(&mut app, &ctx, 0.4, vec![]);
         assert_eq!(
             ctx.global_style().visuals.panel_fill,
-            super::skin::palette_of(UiTheme::Sober).void,
+            crate::gui::skin::palette_of(UiTheme::Sober).void,
             "{lang:?}: theme must apply without a restart"
         );
         assert_eq!(

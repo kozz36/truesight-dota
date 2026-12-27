@@ -1,4 +1,4 @@
-use super::{AppSession, OverlayTheme, UiConfig, UiTheme, load_ui_config_from_dir};
+use crate::session::{AppSession, OverlayTheme, UiConfig, UiTheme, load_ui_config_from_dir};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use truesight_adapters::sync::LocalCacheManager;
@@ -78,7 +78,7 @@ fn old_or_unknown_appearance_values_fall_back_and_keep_other_settings() {
         std::fs::write(&file, format!("click_rest_secs = {written}\n")).expect("edited config");
         assert_eq!(load_ui_config_from_dir(&dir).click_rest_secs, read);
     }
-    assert_eq!(newer.ui_language, super::UiLanguage::Es);
+    assert_eq!(newer.ui_language, crate::session::UiLanguage::Es);
     std::fs::remove_dir_all(dir).expect("cleanup");
 }
 
