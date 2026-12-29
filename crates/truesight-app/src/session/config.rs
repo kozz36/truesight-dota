@@ -79,6 +79,8 @@ pub struct UiConfig {
     /// Least seconds between two click flares.
     pub click_rest_secs: u32,
     pub midway_layout: MidwayLayout,
+    /// See [`AppSession::share_gsi`].
+    pub share_gsi: Option<bool>,
 }
 
 impl Default for UiConfig {
@@ -99,6 +101,7 @@ impl Default for UiConfig {
             ambient_effects: true,
             click_rest_secs: DEFAULT_CLICK_REST_SECS,
             midway_layout: MidwayLayout::default(),
+            share_gsi: None,
         }
     }
 }
@@ -197,6 +200,8 @@ pub fn load_ui_config_from_dir(config_dir: &Path) -> UiConfig {
                 }
             }
             "midway_layout" => cfg.midway_layout = MidwayLayout::parse(val),
+            // Anything unclear counts as not answered, never as a yes.
+            "share_gsi" => cfg.share_gsi = val.parse().ok(),
             "pass_hotkey" => {
                 if let Some(hk) = PassHotkey::parse(val) {
                     cfg.pass_hotkey = hk;
@@ -293,6 +298,9 @@ pub fn save_ui_config_to_dir(config_dir: &Path, cfg: &UiConfig) -> Result<(), St
         "midway_layout = \"{}\"\n",
         cfg.midway_layout.to_config()
     ));
+    if let Some(share) = cfg.share_gsi {
+        body.push_str(&format!("share_gsi = {share}\n"));
+    }
     if let Some(token) = cfg.stratz_api_token.as_deref().filter(|t| !t.is_empty()) {
         let escaped = token.replace('"', "");
         body.push_str(&format!("stratz_api_token = \"{escaped}\"\n"));
@@ -366,6 +374,7 @@ impl AppSession {
             self.ambient_effects = ui_cfg.ambient_effects;
             self.click_rest_secs = ui_cfg.click_rest_secs;
             self.midway_layout = ui_cfg.midway_layout;
+            self.share_gsi = ui_cfg.share_gsi;
             if is_stratz_exp_expired(resolved_exp, now) {
                 self.cache_mgr.stratz_api_token = None;
                 self.cache_mgr.stratz_token_exp = None;
@@ -395,6 +404,7 @@ impl AppSession {
                 ambient_effects: self.ambient_effects,
                 click_rest_secs: self.click_rest_secs,
                 midway_layout: self.midway_layout,
+                share_gsi: self.share_gsi,
             };
             if let Err(err) = save_ui_config_to_dir(dir, &cfg) {
                 self.last_sync_notice = Some(format!(
@@ -410,6 +420,17 @@ impl AppSession {
     pub fn set_onboarding_dismissed(&mut self, dismissed: bool) -> Result<(), String> {
         self.onboarding_dismissed = dismissed;
         self.persist_ui_config()
+    }
+
+    /// Whether the user still has to be asked about sharing. Only when the answer can be remembered.
+    pub fn needs_share_answer(&self) -> bool {
+        self.share_gsi.is_none() && self.config_path.is_some()
+    }
+
+    /// Stores the answer of the user. Live sources follow it from their next poll on.
+    pub fn set_share_gsi(&mut self, share: bool) {
+        self.share_gsi = Some(share);
+        let _ = self.persist_ui_config();
     }
 
     /// Updates and persists the selected UI display language (`es`, `en`, `ru`).

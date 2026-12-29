@@ -18,6 +18,7 @@ mod overlay_icons;
 #[cfg(any(target_os = "linux", test))]
 mod overlay_raster;
 mod overlay_sync;
+mod share_consent;
 mod skin;
 mod suggested_table;
 mod surfaces;
@@ -513,6 +514,7 @@ impl TrueSightGuiApp {
         rects.options_demo_button = opts_demo;
         rects.options_lang_buttons = opts_lang_btns;
         let (guide_win, guide_lang_btns) = self.render_onboarding_window(ctx);
+        self.render_share_question(ctx);
         rects.onboarding_window = guide_win;
         rects.onboarding_lang_buttons = guide_lang_btns;
 

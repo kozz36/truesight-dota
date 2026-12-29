@@ -6,7 +6,8 @@ TrueSight Dota is designed as a **read-only, post-selection draft & build compan
 
 | Category | Status | Scope in `truesight-dota` |
 |----------|--------|---------------------------|
-| **Official Local-Player GSI** | **Allowed** | Listens on `127.0.0.1:4001` for Valve's official `gamestate_integration` JSON for the local player (`player.team_name`, `hero`, `map`, `draft`). |
+| **Official Local-Player GSI** | **Allowed** | Listens on `127.0.0.1:4001` for Valve's official `gamestate_integration` JSON for the local player (`player`, `hero`, `map`, `draft`, `items`, `abilities`, `events`, `neutralitems`). Never requests `allplayers`, `buildings`, `roshan`, `couriers` or `minimap`. |
+| **Sharing Own GSI Data With the Developers** | **Allowed, only after a yes** | Asked once, off by default, with a switch in Options. Steam IDs, names, chat, free text and wall-clock times are removed and the match number becomes a random code before anything leaves the computer; the service deletes it after 30 days. Never used to give anyone information during a match. |
 | **Dota Plus Feature Parity** | **Allowed** | Hero matchup win-rate percentages, synergy/counter breakdowns, and post-draft item build progressions mirror concepts already offered by Valve's Dota Plus. |
 | **External Non-Injecting OS Windows** | **Allowed** | Native `eframe`/`egui` desktop window (or future external transparent OS window) that never injects into `dota2.exe` or hooks DirectX/Vulkan/OpenGL. |
 | **Public Aggregate Stats & Opt-In Self Comfort** | **Allowed** | Public hero/matchup statistics from OpenDota and STRATZ, plus **opt-in** Personal Comfort v3 for the **local user's own** linked Steam account only. |

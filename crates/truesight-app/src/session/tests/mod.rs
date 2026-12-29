@@ -9,6 +9,7 @@ mod match_lifecycle;
 mod midway;
 mod overlay_geometry;
 mod settings;
+mod sharing;
 mod stratz;
 pub(crate) mod support;
 mod sync;

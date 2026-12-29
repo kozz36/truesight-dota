@@ -317,10 +317,9 @@ impl AppSession {
         vision_worker: Option<&mut BoundedVisionWorker>,
     ) -> bool {
         let mut changed = self.poll_sync_completion();
-        if let Some(listener) = gsi_listener
-            && let Ok(events) = listener.poll_events()
-        {
-            for ev in events {
+        if let Some(listener) = gsi_listener {
+            listener.set_sharing(self.share_gsi == Some(true));
+            for ev in listener.poll_events().unwrap_or_default() {
                 self.apply_event(ev);
                 changed = true;
             }

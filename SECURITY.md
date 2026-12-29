@@ -12,6 +12,7 @@
 ## Network & Local Input Boundaries
 
 - **Game State Integration (GSI) Listener**: `validate_gsi_bind_addr` strictly enforces IPv4 (`127.0.0.0/8`) and IPv6 (`::1`) loopback addresses on `TRUESIGHT_GSI_ADDR`, rejecting wildcard (`0.0.0.0`, `::`) and non-loopback interfaces before socket bind; rejects payloads exceeding `MAX_GSI_PAYLOAD_BYTES` (64 KiB), buffering events through a bounded queue.
+- **Optional test data (off until the user agrees)**: the app asks once whether it may send GSI data to `https://truesight-api.kozz.dev/v1/gsi`; Options has the switch. Before a payload may leave, `gsi/redact.rs` drops Steam and account IDs, names, chat, free text and wall-clock times and replaces the match number with a random code. `gsi/share.rs` sends batches from a bounded queue that never blocks the listener. The service (`services/telemetry`) keeps them for 30 days and stores no addresses.
 - **External APIs**: Only queries public HTTPS endpoints when syncing (`api.opendota.com`) or optionally reading public GraphQL matchup synergy (`api.stratz.com` when `STRATZ_API_TOKEN` is configured).
 - **Steam Account Detection**: Reads local `loginusers.vdf` in read-only mode to infer the `MostRecent` Steam32 ID locally; no Steam credentials or auth tokens are read or transmitted.
 - **Per-Account Cache Isolation**: Player caches live exclusively in local user XDG data storage (`~/.local/share/truesight-dota/cache/players/{account_id}/`).

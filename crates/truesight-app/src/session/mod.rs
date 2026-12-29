@@ -147,6 +147,8 @@ pub struct AppSession {
     /// Midway of Madness event view; `None` while the regular 5v5 draft is shown.
     pub midway: Option<MidwayState>,
     pub midway_layout: MidwayLayout,
+    /// Whether GSI data may be sent to the developers; `None` until the user answers.
+    pub share_gsi: Option<bool>,
 }
 
 impl Drop for AppSession {
@@ -274,6 +276,7 @@ impl AppSession {
             pass_hotkey: ui_cfg.pass_hotkey,
             midway: None,
             midway_layout: ui_cfg.midway_layout,
+            share_gsi: ui_cfg.share_gsi,
         })
     }
 }

@@ -260,10 +260,10 @@ fn the_pencil_opens_the_section_editor_and_locks_it_again() {
     click(&mut app, &ctx, rows[4].left_center() - vec2(18.0, 0.0));
     let skills = crate::session::MidwaySection::Skills;
     assert!(!app.session.midway_layout.is_shown(skills));
-    let up = (0..OPEN_SIZE.x as i32).rev().find_map(|x| {
+    let up = (0..OPEN_SIZE.x as i32).rev().find(|&x| {
         let before = app.session.midway_layout.position(skills);
         click(&mut app, &ctx, Pos2::new(x as f32, rows[4].center().y));
-        (app.session.midway_layout.position(skills) < before).then_some(x)
+        app.session.midway_layout.position(skills) < before
     });
     assert!(up.is_some(), "an arrow moves the last section up");
 

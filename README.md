@@ -28,6 +28,7 @@ TrueSight only reads what Dota 2 and the screen already show you:
 - **No input automation**: it never clicks, types, picks or buys for you.
 - **No enemy scouting**: it never looks up enemy players' profiles or match history.
 - It uses Valve's official GSI for your own player, the public top-bar hero portraits (in the co-op event view, also your own shop), and public hero statistics from OpenDota (and STRATZ if you connect it).
+- **Nothing is sent about you without asking.** The app asks once whether it may send test data (your own GSI game data, without Steam ID, names, chat or match number; deleted after 30 days). It is off until you say yes, and Options has the switch. Details: [`SECURITY.md`](SECURITY.md).
 
 Full policy: [`docs/compliance.md`](docs/compliance.md). Tournaments and leagues may ban third-party overlays; do not use TrueSight there unless the organizer allows it.
 

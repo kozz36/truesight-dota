@@ -802,6 +802,7 @@ impl TrueSightGuiApp {
 
                     self.render_overlay_theme_row(ui);
                     self.render_midway_toggle(ui);
+                    self.render_share_toggle(ui);
 
                     let mut auto_overlay = self.session.auto_overlay_with_dota;
                     if ui

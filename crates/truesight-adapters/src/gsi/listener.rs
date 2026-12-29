@@ -3,6 +3,7 @@
 use super::json::{JsonVal, parse_json_root};
 use super::payload::parse_gsi_events_from_root;
 use super::queue::{BoundedDraftQueue, EventQueueStats};
+use super::share::GsiShare;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
@@ -40,6 +41,7 @@ pub fn validate_gsi_bind_addr(addr: &str) -> Result<SocketAddr, PortError> {
 /// Bounded local HTTP listener for Dota 2 Game State Integration (`127.0.0.1:<port>`).
 pub struct BoundedGsiListener {
     queue: Arc<BoundedDraftQueue>,
+    share: Arc<GsiShare>,
     shutdown: Arc<AtomicBool>,
     local_addr: SocketAddr,
     worker: Option<JoinHandle<()>>,
@@ -58,16 +60,19 @@ impl BoundedGsiListener {
 
         let queue = Arc::new(BoundedDraftQueue::new(GSI_QUEUE_CAPACITY));
         let queue_worker = Arc::clone(&queue);
+        let share = Arc::new(GsiShare::default());
+        let share_worker = Arc::clone(&share);
         let shutdown = Arc::new(AtomicBool::new(false));
         let shutdown_worker = Arc::clone(&shutdown);
 
         let worker = thread::Builder::new()
             .name("truesight-gsi-listener".into())
-            .spawn(move || run_accept_loop(listener, queue_worker, shutdown_worker))
+            .spawn(move || run_accept_loop(listener, queue_worker, share_worker, shutdown_worker))
             .map_err(|e| PortError(e.to_string()))?;
 
         Ok(Self {
             queue,
+            share,
             shutdown,
             local_addr,
             worker: Some(worker),
@@ -76,6 +81,12 @@ impl BoundedGsiListener {
 
     pub fn local_addr(&self) -> SocketAddr {
         self.local_addr
+    }
+
+    /// Starts or stops sending redacted payloads to [`SHARE_ENDPOINT`](super::SHARE_ENDPOINT). Off
+    /// until called, and stopping also discards what was waiting. Callers need the user's consent.
+    pub fn set_sharing(&self, on: bool) {
+        self.share.set_enabled(on);
     }
 
     pub fn queue_stats(&self) -> EventQueueStats {
@@ -94,6 +105,7 @@ impl DraftEventSource for BoundedGsiListener {
 impl Drop for BoundedGsiListener {
     fn drop(&mut self) {
         self.shutdown.store(true, Ordering::Release);
+        self.share.set_enabled(false);
         self.queue.close();
         if let Some(handle) = self.worker.take() {
             let _ = handle.join();
@@ -104,12 +116,13 @@ impl Drop for BoundedGsiListener {
 fn run_accept_loop(
     listener: TcpListener,
     queue: Arc<BoundedDraftQueue>,
+    share: Arc<GsiShare>,
     shutdown: Arc<AtomicBool>,
 ) {
     while !shutdown.load(Ordering::Acquire) {
         match listener.accept() {
             Ok((stream, _peer)) => {
-                handle_gsi_connection(stream, &queue);
+                handle_gsi_connection(stream, &queue, &share);
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(25));
@@ -121,7 +134,7 @@ fn run_accept_loop(
     }
 }
 
-fn handle_gsi_connection(mut stream: TcpStream, queue: &BoundedDraftQueue) {
+fn handle_gsi_connection(mut stream: TcpStream, queue: &BoundedDraftQueue, share: &GsiShare) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
     let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
@@ -209,6 +222,7 @@ fn handle_gsi_connection(mut stream: TcpStream, queue: &BoundedDraftQueue) {
         return;
     }
     write_http_response(&mut stream, 200, "OK");
+    share.offer(&root);
 }
 
 fn validate_http_headers(header_bytes: &[u8]) -> Result<usize, (u16, &'static str)> {

@@ -300,5 +300,44 @@ pub(crate) fn run_curl(url: &str, extra_args: &[&str], context: &str) -> Result<
     String::from_utf8(out.stdout).map_err(|e| PortError(e.to_string()))
 }
 
+/// Sends `body` as JSON over HTTPS with external `curl`, without following redirects. The body goes
+/// through standard input, so it never shows up in the process list.
+pub(crate) fn post_json(url: &str, body: &str, context: &str) -> Result<(), PortError> {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let failed = |e: std::io::Error| PortError(format!("{context}: {e}"));
+    let mut cmd = Command::new("curl");
+    configure_background_command(&mut cmd);
+    let mut child = cmd
+        .args(["-fsS", "--proto", "=https", "--max-time", "10"])
+        .args([
+            "-A",
+            "truesight-dota",
+            "-H",
+            "Content-Type: application/json",
+        ])
+        .args(["--data-binary", "@-", url])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(failed)?;
+    let written = child
+        .stdin
+        .take()
+        .map_or(Ok(()), |mut stdin| stdin.write_all(body.as_bytes()));
+    let status = child.wait().map_err(failed)?;
+    written.map_err(failed)?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(PortError(format!(
+            "{context} failed (status {:?})",
+            status.code()
+        )))
+    }
+}
+
 #[cfg(test)]
 mod tests;

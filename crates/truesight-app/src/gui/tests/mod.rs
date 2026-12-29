@@ -15,6 +15,7 @@ mod overlay_resize;
 mod overlay_viewport;
 mod rasterizer;
 mod responsive;
+mod share_consent;
 mod skin;
 mod support;
 mod surfaces;

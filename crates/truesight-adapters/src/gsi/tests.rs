@@ -1,5 +1,7 @@
 //! GSI payload parsing, HTTP framing, the loopback listener and its event queue.
 
+mod share;
+
 use crate::gsi::{BoundedGsiListener, parse_gsi_json_events};
 use crate::meta_repo::SeededMetaRepository;
 use std::io::Write;

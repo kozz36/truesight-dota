@@ -5,9 +5,11 @@ const MAX_JSON_DEPTH: usize = 16;
 
 pub(super) enum JsonVal {
     Obj(Vec<(String, JsonVal)>),
+    Arr(Vec<JsonVal>),
     Str(String),
     Num(String),
-    Other,
+    /// `true`, `false` or `null`, as written.
+    Word(&'static str),
 }
 
 impl JsonVal {
@@ -76,10 +78,10 @@ impl<'a> JsonParser<'a> {
             b'{' => self.parse_object(depth + 1),
             b'[' => self.parse_array(depth + 1),
             b'"' => self.parse_string().map(JsonVal::Str),
-            b't' | b'f' | b'n' => ["true", "false", "null"].iter().find_map(|kw| {
+            b't' | b'f' | b'n' => ["true", "false", "null"].into_iter().find_map(|kw| {
                 self.src[self.pos..].starts_with(kw).then(|| {
                     self.pos += kw.len();
-                    JsonVal::Other
+                    JsonVal::Word(kw)
                 })
             }),
             b'-' | b'0'..=b'9' => self.parse_number(),
@@ -122,18 +124,19 @@ impl<'a> JsonParser<'a> {
     fn parse_array(&mut self, depth: usize) -> Option<JsonVal> {
         self.pos += 1;
         self.skip_ws();
+        let mut values = Vec::new();
         if self.peek() == Some(b']') {
             self.pos += 1;
-            return Some(JsonVal::Other);
+            return Some(JsonVal::Arr(values));
         }
         loop {
-            self.parse_value(depth)?;
+            values.push(self.parse_value(depth)?);
             self.skip_ws();
             match self.peek()? {
                 b',' => self.pos += 1,
                 b']' => {
                     self.pos += 1;
-                    return Some(JsonVal::Other);
+                    return Some(JsonVal::Arr(values));
                 }
                 _ => return None,
             }
