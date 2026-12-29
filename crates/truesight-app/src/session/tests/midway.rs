@@ -2,7 +2,8 @@ use crate::AppSession;
 use crate::session::{MidwayLayout, MidwaySection, ShopOffer, UiConfig, load_ui_config_from_dir};
 use truesight_adapters::sync::LocalCacheManager;
 use truesight_core::domain::{HeroId, ItemId, Side};
-use truesight_core::ports::DraftEvent;
+use truesight_core::midway::{MidwayRun, PurchaseStep};
+use truesight_core::ports::{DraftEvent, ItemMetaRepository};
 
 const LEGION: HeroId = HeroId(104);
 const MARCI: HeroId = HeroId(136);
@@ -219,7 +220,7 @@ fn the_shop_names_the_path_most_winners_of_the_users_hero_took() {
     let offers = [Some(FORCE_STAFF), Some(ARCANE_BOOTS), Some(SOUL_BOOSTER)];
     let open = |offers| DraftEvent::MidwayShopSeen { offers };
     session.apply_event(open(Some(offers)));
-    let shown = |session: &AppSession| session.midway.as_ref().unwrap().shop_offers();
+    let shown = |session: &AppSession| session.midway_shop_offers();
     assert_eq!(shown(&session), None, "the user's hero is unknown");
 
     session.apply_event(local_hero("largo"));
@@ -230,6 +231,7 @@ fn the_shop_names_the_path_most_winners_of_the_users_hero_took() {
     let expected = offers.map(|item| ShopOffer {
         item,
         share: share(item.unwrap()),
+        owned: false,
         best: share(item.unwrap()) == offers.iter().map(|i| share(i.unwrap())).max().unwrap(),
     });
     assert_eq!(expected.iter().filter(|offer| offer.best).count(), 1);
@@ -270,7 +272,8 @@ fn progress_marks_owned_items_and_the_next_one() {
         (vec![false, true, false, false], Some(2))
     );
     let done = carry(&["power_treads", "force_staff", "soul_booster"]);
-    assert_eq!(done, (vec![false, false, true, true], None));
+    // Treads of Ermacor are built from Power Treads.
+    assert_eq!(done, (vec![false, false, true, true], Some(1)));
     assert_eq!(
         session.midway_progress(AXE, &build).1,
         None,
@@ -295,6 +298,7 @@ fn the_arrangement_of_the_overlay_survives_a_restart() {
         (MidwaySection::Team, true),
         (MidwaySection::NextHeroes, true),
         (MidwaySection::Shop, false),
+        (MidwaySection::Purchases, true),
         (MidwaySection::Skills, true),
         (MidwaySection::Items, true),
     ];
@@ -307,6 +311,7 @@ fn the_arrangement_of_the_overlay_survives_a_restart() {
     .unwrap();
     let read = load_ui_config_from_dir(&dir).midway_layout;
     let order = [
+        (MidwaySection::Purchases, true),
         (MidwaySection::Items, false),
         (MidwaySection::Shop, true),
         (MidwaySection::Team, true),
@@ -316,4 +321,141 @@ fn the_arrangement_of_the_overlay_survives_a_restart() {
     assert_eq!(read.sections(), order);
     assert_eq!(UiConfig::default().midway_layout, MidwayLayout::default());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn run(gold: u32, skills: &[(&str, u8)]) -> DraftEvent {
+    let skills = skills
+        .iter()
+        .map(|(name, level)| ((*name).to_owned(), *level));
+    DraftEvent::MidwayRunSeen {
+        run: Some(MidwayRun {
+            gold: Some(gold),
+            skills: skills.collect(),
+        }),
+    }
+}
+
+const OTHER_MATCH: DraftEvent = DraftEvent::MidwayRunSeen { run: None };
+
+fn carry(session: &mut AppSession, slugs: &[&str]) {
+    session.apply_event(DraftEvent::InventoryUpdated {
+        hero_slug: Some("largo".into()),
+        item_slugs: slugs.iter().map(|slug| (*slug).to_owned()).collect(),
+    });
+}
+
+#[test]
+fn a_run_opens_the_event_view_and_the_next_normal_match_closes_it() {
+    let mut session = session();
+    session.apply_event(OTHER_MATCH);
+    assert!(session.midway.is_none());
+    session.apply_event(run(300, &[]));
+    assert!(session.midway.is_some());
+    assert_eq!(session.midway_gold(), Some(300));
+    session.apply_event(OTHER_MATCH);
+    assert!(session.midway.is_none());
+}
+
+#[test]
+fn the_choice_of_the_user_wins_over_the_detected_run() {
+    // Closed during a run: it stays closed until another run.
+    let mut session = session();
+    session.apply_event(run(0, &[]));
+    session.set_midway_view(false);
+    session.apply_event(run(10, &[]));
+    assert!(session.midway.is_none());
+    session.apply_event(OTHER_MATCH);
+    session.apply_event(run(0, &[]));
+    assert!(session.midway.is_some());
+
+    // Opened by hand: a normal match does not close it.
+    let mut session = event_session();
+    session.apply_event(run(0, &[]));
+    session.apply_event(OTHER_MATCH);
+    assert!(session.midway.is_some());
+}
+
+#[test]
+fn purchases_start_with_what_is_started_and_say_what_is_missing() {
+    let mut session = event_session();
+    session.apply_event(local_hero("largo"));
+    assert!(session.midway_purchases().is_empty(), "items unknown");
+    carry(&mut session, &[]);
+    let build = truesight_adapters::midway::build(LARGO).unwrap();
+    let steps = session.midway_purchases();
+    assert_eq!(steps.len(), 4);
+    assert_eq!(steps[0].item, ItemId(build.items[0].0), "most owned first");
+    assert!(steps.iter().all(|step| step.left > 0));
+
+    // One part fits many items and changes nothing; half of the scepter does.
+    let scepter = ItemId(108);
+    let order = |steps: &[PurchaseStep]| steps.iter().map(|s| s.item).collect::<Vec<_>>();
+    carry(&mut session, &["staff_of_wizardry"]);
+    assert_eq!(order(&session.midway_purchases()), order(&steps));
+    carry(&mut session, &["staff_of_wizardry", "point_booster"]);
+    let step = session.midway_purchases().remove(0);
+    let price = |item| session.item_repo.item_catalog(item).unwrap().cost;
+    let owned = step.parts.iter().filter(|(_, owned)| *owned);
+    let owned: Vec<ItemId> = owned.map(|(part, _)| *part).collect();
+    assert_eq!((step.item, owned.len()), (scepter, 2));
+    let paid: u32 = owned.iter().map(|part| price(*part)).sum();
+    assert_eq!(step.left, price(scepter) - paid);
+
+    // Arcane Boots are part of Guardian Greaves; other boots make them pointless.
+    let greaves = ItemId(231);
+    let mut wants_greaves = |boots: &str| {
+        carry(&mut session, &[boots]);
+        order(&session.midway_purchases()).contains(&greaves)
+    };
+    assert!(wants_greaves("arcane_boots"));
+    assert!(!wants_greaves("power_treads"));
+
+    // Another hero's build is not the user's shopping list.
+    session.midway.as_mut().unwrap().add(AXE);
+    session.midway.as_mut().unwrap().focus(AXE);
+    assert!(session.midway_purchases().is_empty());
+}
+
+#[test]
+fn the_favorite_of_the_open_shop_is_next_unless_it_is_owned() {
+    let mut session = event_session();
+    session.apply_event(local_hero("largo"));
+    carry(&mut session, &[]);
+    let offers = [Some(FORCE_STAFF), Some(ARCANE_BOOTS), Some(SOUL_BOOSTER)];
+    session.apply_event(DraftEvent::MidwayShopSeen {
+        offers: Some(offers),
+    });
+    let favorite = |session: &AppSession| {
+        let offers = session.midway_shop_offers().unwrap();
+        offers.into_iter().find(|offer| offer.best)
+    };
+    let best = favorite(&session).unwrap().item.unwrap();
+    assert_eq!(session.midway_purchases()[0].item, best);
+
+    let slug = session.item_repo.item_catalog(best).unwrap().slug.clone();
+    carry(&mut session, &[&slug]);
+    assert_ne!(favorite(&session).and_then(|offer| offer.item), Some(best));
+    let shown = session.midway_shop_offers().unwrap();
+    assert!(shown.iter().any(|o| o.item == Some(best) && o.owned));
+    assert!(session.midway_purchases().iter().all(|s| s.item != best));
+}
+
+#[test]
+fn skills_show_the_levels_of_the_user_and_the_one_to_level() {
+    let mut session = event_session();
+    session.apply_event(local_hero("largo"));
+    let skills = truesight_adapters::midway::build(LARGO).unwrap().skills;
+    assert_eq!(session.midway_skill_levels(skills), None);
+    let slugs = [
+        "largo_frogstomp",
+        "largo_croak_of_genius",
+        "largo_dc_catchy_lick",
+    ];
+    let mut with = |levels: [u8; 3]| {
+        let known: Vec<_> = slugs.into_iter().zip(levels).collect();
+        session.apply_event(run(0, &known));
+        session.midway_skill_levels(skills)
+    };
+    assert_eq!(with([4, 1, 0]), Some((vec![4, 1, 0], Some(1))));
+    assert_eq!(with([4, 4, 4]), Some((vec![4, 4, 4], None)));
 }

@@ -3,7 +3,7 @@ use crate::item_repo::embedded_item_ids;
 use crate::meta_repo::SeededMetaRepository;
 use std::collections::BTreeSet;
 use truesight_core::domain::Bracket;
-use truesight_core::ports::StatsRepository;
+use truesight_core::ports::{ItemMetaRepository, StatsRepository};
 
 #[test]
 fn every_event_hero_is_known_and_has_a_build() {
@@ -103,4 +103,28 @@ fn event_items_are_found_by_the_name_the_game_reports() {
     assert_eq!(event_item_name(treads), Some("Treads of Ermacor"));
     assert!(is_event_boots(treads));
     assert_eq!(event_item_by_slug("blink"), None, "regular shop");
+}
+
+#[test]
+fn every_recommended_item_has_a_price_and_every_skill_its_name_in_the_game() {
+    let shop = crate::item_repo::SeededItemMetaRepository::new();
+    for row in data::BUILDS {
+        for (item, _) in row.2 {
+            let id = ItemId(*item);
+            let cost = event_recipe(id).map_or_else(
+                || shop.item_catalog(id).map_or(0, |entry| entry.cost),
+                |recipe| recipe.cost,
+            );
+            assert!((100..10_000).contains(&cost), "{item}: {cost}");
+        }
+        for (skill, name) in row.3 {
+            assert!(skill_slug(*skill).is_some(), "{name}");
+        }
+    }
+    assert!(data::RECIPES.is_sorted_by(|a, b| a.0 < b.0));
+    assert!(data::SKILLS.is_sorted_by(|a, b| a.0 < b.0));
+    // Ballista: Enchanted Quiver, Dragon Lance and a recipe.
+    let ballista = event_item_by_slug("dc_ballista").unwrap();
+    let recipe = event_recipe(ballista).unwrap();
+    assert_eq!((recipe.cost, recipe.parts.len()), (6_500, 2));
 }

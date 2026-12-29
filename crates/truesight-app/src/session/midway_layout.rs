@@ -8,16 +8,19 @@ pub enum MidwaySection {
     Team,
     NextHeroes,
     Shop,
+    /// What to buy next.
+    Purchases,
     Items,
     Skills,
 }
 
 impl MidwaySection {
     /// Default order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Team,
         Self::NextHeroes,
         Self::Shop,
+        Self::Purchases,
         Self::Items,
         Self::Skills,
     ];
@@ -27,6 +30,7 @@ impl MidwaySection {
             Self::Team => "team",
             Self::NextHeroes => "next",
             Self::Shop => "shop",
+            Self::Purchases => "buy",
             Self::Items => "items",
             Self::Skills => "skills",
         }
@@ -87,6 +91,7 @@ impl MidwayLayout {
     }
 
     /// Reads [`Self::to_config`]. Unknown names are ignored and missing sections go last, shown.
+    /// The purchases, newer than some saved arrangements, go before the items.
     pub(super) fn parse(raw: &str) -> Self {
         let mut found: Vec<(MidwaySection, bool)> = Vec::with_capacity(MidwaySection::ALL.len());
         let names = raw.trim().trim_matches('"').split(',').map(str::trim);
@@ -100,7 +105,13 @@ impl MidwayLayout {
         });
         for entry in listed.chain(Self::default().0) {
             if found.iter().all(|(section, _)| *section != entry.0) {
-                found.push(entry);
+                let items = found
+                    .iter()
+                    .position(|(section, _)| *section == MidwaySection::Items);
+                match items.filter(|_| entry.0 == MidwaySection::Purchases) {
+                    Some(at) => found.insert(at, entry),
+                    None => found.push(entry),
+                }
             }
         }
         found.try_into().map_or_else(|_| Self::default(), Self)

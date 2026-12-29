@@ -1,5 +1,6 @@
 //! GSI payload parsing, HTTP framing, the loopback listener and its event queue.
 
+mod midway;
 mod share;
 
 use crate::gsi::{BoundedGsiListener, parse_gsi_json_events};

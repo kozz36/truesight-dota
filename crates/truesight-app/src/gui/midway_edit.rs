@@ -14,6 +14,7 @@ const fn title(section: MidwaySection) -> t::Phrase {
         MidwaySection::Team => t::SECTION_TEAM,
         MidwaySection::NextHeroes => t::SECTION_NEXT,
         MidwaySection::Shop => t::SECTION_SHOP,
+        MidwaySection::Purchases => t::SECTION_PURCHASES,
         MidwaySection::Items => t::SECTION_ITEMS,
         MidwaySection::Skills => t::SECTION_SKILLS,
     }

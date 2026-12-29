@@ -3,6 +3,10 @@
 //! There is no enemy team, so none of the 5v5 counter maths applies. A lineup is worth the average
 //! win rate of the event plus what each hero and each pair of heroes adds to it.
 
+mod shopping;
+
+pub use shopping::{PurchaseStep, Recipe, purchase_step};
+
 use crate::domain::HeroId;
 use std::collections::HashMap;
 
@@ -10,6 +14,14 @@ use std::collections::HashMap;
 pub const MIDWAY_TEAM_SIZE: usize = 4;
 /// Item paths the shop between two phases offers at once.
 pub const MIDWAY_SHOP_PATHS: usize = 3;
+
+/// What the game reports about the user during a run.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MidwayRun {
+    pub gold: Option<u32>,
+    /// Abilities by the name the game uses, with their level.
+    pub skills: Vec<(String, u8)>,
+}
 
 /// One candidate for the next free place of a lineup.
 #[derive(Debug, Clone, Copy, PartialEq)]

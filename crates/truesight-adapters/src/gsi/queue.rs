@@ -365,6 +365,7 @@ impl BoundedDraftQueue {
                         queued,
                         DraftEvent::FactionDetected { .. }
                             | DraftEvent::PlayerSteamIdDetected { .. }
+                            | DraftEvent::MidwayRunSeen { .. }
                     )
                 });
             }
@@ -422,7 +423,8 @@ fn should_coalesce(existing: &DraftEvent, incoming: &DraftEvent) -> bool {
         | (InventoryUpdated { .. }, InventoryUpdated { .. })
         | (TopBarSeen { .. }, TopBarSeen { .. })
         | (MidwayTeamSeen { .. }, MidwayTeamSeen { .. })
-        | (MidwayShopSeen { .. }, MidwayShopSeen { .. }) => true,
+        | (MidwayShopSeen { .. }, MidwayShopSeen { .. })
+        | (MidwayRunSeen { .. }, MidwayRunSeen { .. }) => true,
         (
             PickDetected {
                 side: s1, slot: l1, ..

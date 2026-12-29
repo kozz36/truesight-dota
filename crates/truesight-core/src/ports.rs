@@ -1,6 +1,6 @@
 use crate::domain::{Bracket, Faction, HeroId, HeroItemStat, ItemCatalogEntry, ItemId, Role, Side};
 use crate::math::MatchupMatrix;
-use crate::midway::{MIDWAY_SHOP_PATHS, MIDWAY_TEAM_SIZE};
+use crate::midway::{MIDWAY_SHOP_PATHS, MIDWAY_TEAM_SIZE, MidwayRun};
 use core::fmt;
 
 /// Driven port for loading and refreshing hero meta winrates and pairwise matchup matrices.
@@ -90,6 +90,10 @@ pub enum DraftEvent {
     /// Item paths offered by the local player's own event shop, or `None` once it closed.
     MidwayShopSeen {
         offers: Option<[Option<ItemId>; MIDWAY_SHOP_PATHS]>,
+    },
+    /// The game reports a loaded map: a run of the event, or `None` for any other match.
+    MidwayRunSeen {
+        run: Option<MidwayRun>,
     },
 }
 

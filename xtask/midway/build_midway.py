@@ -208,6 +208,17 @@ def event_recipes(text):
     return recipes
 
 
+def event_costs(text):
+    """`{slug: cost}` of the items in the event's script; a crafted item costs its whole price."""
+    costs, name = {}, None
+    for line in text.splitlines():
+        if found := re.match(r'\t"item_(\w+)"', line):
+            name = found[1]
+        elif (found := re.search(r'"ItemCost"\s+"(\d+)"', line)) and name:
+            costs.setdefault(name, int(found[1]))
+    return costs
+
+
 def generate(args):
     cache, game = pathlib.Path(args.cache), pathlib.Path(args.game)
     vpk = Vpk(game / "dota/pak01_dir.vpk")
@@ -256,12 +267,23 @@ def generate(args):
     }
     ids = {slug.removeprefix("item_"): i for i, slug in slugs.items() if slug.startswith("item_")}
     script = game / "dota_addons/dark_carnival/scripts/npc/npc_items_custom.txt"
+    script = decode_text(script.read_bytes())
+    costs = event_costs(script)
+    recipes = {
+        ids[result]: (costs[result], [ids[c] for c in components if c in ids])
+        for result, components in event_recipes(script).items()
+        if result in ids and costs.get(result)
+    }
     crafted = {
         ids[result]: {ids[c] for c in components if c in ids}
-        for result, components in event_recipes(decode_text(script.read_bytes())).items()
+        for result, components in event_recipes(script).items()
         if result in ids
     }
     parts.update(crafted)
+    # Event items that are bought whole, as parts of others.
+    for slug, cost in costs.items():
+        if slug in ids and not slug.startswith("recipe_") and cost:
+            recipes.setdefault(ids[slug], (cost, []))
 
     def with_parts(item):
         """The item and everything it is built from."""
@@ -382,6 +404,18 @@ def generate(args):
             f"    ({i}, {quote(slugs[i].removeprefix('item_'))}, {quote(titles[slugs[i].lower()])}),"
             for i in sorted(used - catalog)
         ),
+        "];",
+        "",
+        "/// `(item id, whole cost, [part ids])` of the items the event adds or changes, by item id.",
+        "#[rustfmt::skip]",
+        "pub(crate) const RECIPES: &[(u16, u32, &[u16])] = &[",
+        *(f"    ({i}, {cost}, &{found})," for i, (cost, found) in sorted(recipes.items())),
+        "];",
+        "",
+        "/// `(ability id, name the game reports)` of the recommended skills, by ability id.",
+        "#[rustfmt::skip]",
+        "pub(crate) const SKILLS: &[(u16, &str)] = &[",
+        *(f"    ({i}, {quote(slugs[i])})," for i in sorted({i for b in builds for i, _ in b[3]})),
         "];",
         "",
     ]

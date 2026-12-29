@@ -38,6 +38,11 @@ pub(super) fn shop_id(path: usize) -> Id {
     Id::unique(("midway_shop", path))
 }
 
+/// Stable id of an item of the purchase section: the next one first.
+pub(super) fn purchase_id(place: usize) -> Id {
+    Id::unique(("midway_purchase", place))
+}
+
 /// Stable id of a hero portrait of the team.
 pub(super) fn slot_id(hero: HeroId) -> Id {
     Id::unique(("midway_slot", hero.0))
@@ -68,8 +73,15 @@ pub(super) fn skill_id(skill: u16) -> Id {
     Id::unique(("midway_skill", skill))
 }
 
-/// Skill icons from the first to max to the last on one line; the name is in the tooltip.
-fn midway_skills(ui: &mut Ui, build: &MidwayBuild, textures: &GuiTextureCache, lang: UiLanguage) {
+/// Skill icons from the first to max to the last on one line; the name is in the tooltip. `levels`
+/// are the user's, with the position of the one to level next.
+fn midway_skills(
+    ui: &mut Ui,
+    build: &MidwayBuild,
+    levels: Option<(Vec<u8>, Option<usize>)>,
+    textures: &GuiTextureCache,
+    lang: UiLanguage,
+) {
     const SIDE: f32 = 25.0;
     let title = t::MIDWAY_MAX_FIRST.get(lang);
     ui.horizontal(|ui| {
@@ -84,11 +96,23 @@ fn midway_skills(ui: &mut Ui, build: &MidwayBuild, textures: &GuiTextureCache, l
             }
             let texture = textures.event_skills.get(&id);
             let size = vec2(SIDE, SIDE);
-            let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().line, false);
+            let level = levels.as_ref().map(|(levels, _)| levels[index]);
+            let next = levels.as_ref().and_then(|(_, next)| *next);
+            let is_next = next == Some(index);
+            let color = if is_next { pal().accent } else { pal().line };
+            let icon = paint_item_icon_named(ui, texture, Some(name), size, color, false);
+            if is_next {
+                mark_next(ui, icon.rect);
+            } else if level.is_some() && next.is_none_or(|next| index < next) {
+                paint_check(ui, icon.rect);
+            }
             ui.interact(icon.rect, skill_id(id), Sense::hover())
                 .on_hover_ui(|ui| {
                     ui.label(name);
                     ui.weak(format!("{title} {}", index + 1));
+                    if let Some(level) = level {
+                        ui.weak(t::MIDWAY_SKILL_LEVEL.fill(lang, &[&level]));
+                    }
                 });
         }
     });
@@ -192,6 +216,7 @@ impl TrueSightGuiApp {
         match (section, build) {
             (MidwaySection::Team, _) => self.midway_team_row(ui, midway, textures, action),
             (MidwaySection::Shop, _) => self.midway_shop(ui, midway, textures),
+            (MidwaySection::Purchases, _) => self.midway_purchases(ui, textures),
             (MidwaySection::Items, Some((hero, build))) => {
                 if !compact {
                     overlay_scrim_label(ui, self.hero_name(hero), 10.5, true, pal().accent);
@@ -206,7 +231,10 @@ impl TrueSightGuiApp {
                 let hint = t::MIDWAY_PICK_FIRST.get(lang);
                 overlay_scrim_label(ui, hint, 10.0, false, pal().text);
             }
-            (MidwaySection::Skills, Some((_, build))) => midway_skills(ui, &build, textures, lang),
+            (MidwaySection::Skills, Some((_, build))) => {
+                let levels = self.session.midway_skill_levels(build.skills);
+                midway_skills(ui, &build, levels, textures, lang);
+            }
             (MidwaySection::Skills, None) | (MidwaySection::NextHeroes, _) => {}
         }
     }
@@ -357,7 +385,8 @@ impl TrueSightGuiApp {
 
     /// The three paths of the open shop, with the winners' favorite highlighted.
     fn midway_shop(&self, ui: &mut Ui, midway: &MidwayState, textures: &GuiTextureCache) {
-        let (Some(offers), Some(hero)) = (midway.shop_offers(), midway.player()) else {
+        let (Some(offers), Some(hero)) = (self.session.midway_shop_offers(), midway.player())
+        else {
             return;
         };
         let lang = self.session.ui_language;
@@ -383,15 +412,17 @@ impl TrueSightGuiApp {
                         .map_or(("?", None), |item| self.midway_item(item, textures));
                     let icon = paint_item_icon_named(ui, texture, Some(name), size, color, false);
                     if offer.best {
-                        let stroke = Stroke::new(2.0_f32, color);
-                        ui.painter()
-                            .rect_stroke(icon.rect, 0.0, stroke, StrokeKind::Inside);
+                        mark_next(ui, icon.rect);
+                    } else if offer.owned {
+                        paint_check(ui, icon.rect);
                     }
                     let (hover, share) = match offer.item {
                         Some(_) => {
                             let values: [&dyn std::fmt::Display; 3] =
                                 [&name, &offer.share, &winners];
                             let hover = t::MIDWAY_SHOP_HOVER.fill(lang, &values);
+                            let owned = format!("\n{}", t::MIDWAY_ITEM_OWNED.get(lang));
+                            let hover = hover + if offer.owned { &owned } else { "" };
                             (hover, format!("{}%", offer.share))
                         }
                         None => (t::MIDWAY_SHOP_UNKNOWN.get(lang).to_owned(), "?".to_owned()),
@@ -401,6 +432,61 @@ impl TrueSightGuiApp {
                     let color = if offer.best { pal().accent } else { pal().text };
                     overlay_scrim_label(ui, share, 9.5, offer.best, color);
                 });
+            }
+        });
+    }
+
+    /// The next item with its parts and missing gold, and the ones after it. Nothing to say, no row.
+    fn midway_purchases(&self, ui: &mut Ui, textures: &GuiTextureCache) {
+        let steps = self.session.midway_purchases();
+        let Some((next, later)) = steps.split_first() else {
+            return;
+        };
+        let lang = self.session.ui_language;
+        let ready = (self.session.midway_gold()).is_some_and(|gold| gold >= next.left);
+        let (name, texture) = self.midway_item(next.item, textures);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            let title = t::MIDWAY_BUY.get(lang);
+            overlay_scrim_label(ui, title, 9.0, true, pal().text);
+            let (text, color) = if ready {
+                (t::MIDWAY_BUY_READY.fill(lang, &[&next.left]), P_GEM)
+            } else {
+                (t::MIDWAY_BUY_LEFT.fill(lang, &[&next.left]), pal().accent)
+            };
+            overlay_scrim_label(ui, text, 9.0, ready, color);
+        });
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            let size = vec2(38.0, 28.0);
+            let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().accent, false);
+            mark_next(ui, icon.rect);
+            ui.interact(icon.rect, purchase_id(0), Sense::hover())
+                .on_hover_text(t::MIDWAY_BUY_HOVER.fill(lang, &[&name]));
+            let size = vec2(24.0, 17.0);
+            for (part, owned) in &next.parts {
+                let (name, texture) = self.midway_item(*part, textures);
+                let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().line, *owned);
+                let hover = if *owned {
+                    paint_check(ui, icon.rect);
+                    format!("{name}\n{}", t::MIDWAY_ITEM_OWNED.get(lang))
+                } else {
+                    t::MIDWAY_PART_MISSING.fill(lang, &[&name])
+                };
+                icon.on_hover_text(hover);
+            }
+            for (place, step) in later.iter().enumerate() {
+                // A narrow overlay shows fewer of them instead of cutting one.
+                if ui.available_width() < 46.0 {
+                    break;
+                }
+                overlay_scrim_label(ui, ">", 9.0, true, pal().text);
+                let (name, texture) = self.midway_item(step.item, textures);
+                let size = vec2(30.0, 22.0);
+                let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().line, false);
+                let left = t::MIDWAY_BUY_LEFT.fill(lang, &[&step.left]);
+                ui.interact(icon.rect, purchase_id(place + 1), Sense::hover())
+                    .on_hover_text(format!("{name}: {left}"));
             }
         });
     }
@@ -439,9 +525,7 @@ impl TrueSightGuiApp {
                             paint_check(ui, icon.rect);
                             hover = format!("{hover}\n{}", t::MIDWAY_ITEM_OWNED.get(lang));
                         } else if is_next {
-                            let stroke = Stroke::new(1.5_f32, color);
-                            ui.painter()
-                                .rect_stroke(icon.rect, 0.0, stroke, StrokeKind::Inside);
+                            mark_next(ui, icon.rect);
                             hover = format!("{hover}\n{}", t::MIDWAY_ITEM_NEXT.get(lang));
                         }
                         if compact {
@@ -458,6 +542,13 @@ impl TrueSightGuiApp {
             });
         }
     }
+}
+
+/// Highlight of the item or skill to get next.
+fn mark_next(ui: &Ui, icon: Rect) {
+    let stroke = Stroke::new(1.5_f32, pal().accent);
+    ui.painter()
+        .rect_stroke(icon, 0.0, stroke, StrokeKind::Inside);
 }
 
 /// Check mark on the corner of an owned item.

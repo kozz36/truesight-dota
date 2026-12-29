@@ -314,7 +314,7 @@ fn the_open_shop_shows_how_many_winners_took_each_path() {
     assert!(find(&settled(&mut app, &ctx), "YOUR SHOP").is_none());
     // Force Staff, Arcane Boots and Black King Bar.
     app.session.apply_event(shop_event([102, 180, 116]));
-    let offers = app.session.midway.as_ref().unwrap().shop_offers().unwrap();
+    let offers = app.session.midway_shop_offers().unwrap();
     let texts = settled(&mut app, &ctx);
     assert!(find(&texts, "YOUR SHOP").is_some());
     for (path, offer) in offers.iter().enumerate() {
@@ -347,4 +347,53 @@ fn a_running_team_leaves_only_what_matters_on_screen() {
         .map(|id| ctx.read_response(id).expect("item icon").rect)
         .collect();
     assert!(icons.is_sorted_by(|a, b| a.max.x < b.min.x && a.min.y == b.min.y));
+}
+
+/// Largo as the user's hero with `gold` and a Wind Lace.
+fn shopping_app(gold: u32) -> TrueSightGuiApp {
+    let mut app = event_app(&[]);
+    app.session
+        .apply_event(DraftEvent::LocalPlayerHeroDetected {
+            hero_slug: "largo".into(),
+        });
+    app.session.apply_event(DraftEvent::InventoryUpdated {
+        hero_slug: Some("largo".into()),
+        item_slugs: vec!["wind_lace".into()],
+    });
+    app.session.apply_event(DraftEvent::MidwayRunSeen {
+        run: Some(truesight_core::midway::MidwayRun {
+            gold: Some(gold),
+            skills: Vec::new(),
+        }),
+    });
+    app
+}
+
+#[test]
+fn the_next_purchase_says_what_is_missing_and_can_be_hidden() {
+    use crate::session::MidwaySection;
+    let ctx = egui::Context::default();
+    let mut app = shopping_app(0);
+    let left = app.session.midway_purchases()[0].left;
+    let texts = settled(&mut app, &ctx);
+    assert!(find(&texts, "NEXT PURCHASE").is_some(), "{texts:?}");
+    assert!(find(&texts, &format!("{left} gold to go")).is_some());
+    let first = crate::gui::midway_panel::purchase_id(0);
+    let icon = ctx.read_response(first).expect("next item").rect;
+    assert!(Rect::from_min_size(Pos2::ZERO, OPEN_SIZE).contains_rect(icon));
+
+    let mut rich = shopping_app(left);
+    let texts = settled(&mut rich, &ctx);
+    assert!(find(&texts, &format!("{left}: you have the gold")).is_some());
+
+    let mut layout = app.session.midway_layout;
+    layout.toggle(MidwaySection::Purchases);
+    app.session.set_midway_layout(layout);
+    assert!(find(&settled(&mut app, &ctx), "NEXT PURCHASE").is_none());
+}
+
+#[test]
+fn without_the_items_of_the_user_there_is_no_purchase_row() {
+    let (mut app, ctx) = (event_app(&[LEGION]), egui::Context::default());
+    assert!(find(&settled(&mut app, &ctx), "NEXT PURCHASE").is_none());
 }

@@ -2,7 +2,11 @@
 
 use crate::json::{JsonVal, parse_json_root};
 use truesight_core::domain::{Faction, HeroId, Role, Side};
+use truesight_core::midway::MidwayRun;
 use truesight_core::ports::DraftEvent;
+
+/// Heroes report far fewer; this only bounds what a payload can make the app keep.
+const MAX_ABILITIES: usize = 24;
 
 /// Parses structural Dota 2 GSI JSON payloads and custom draft commands without regex/substring scans.
 pub fn parse_gsi_json_events(payload: &str) -> Vec<DraftEvent> {
@@ -12,8 +16,35 @@ pub fn parse_gsi_json_events(payload: &str) -> Vec<DraftEvent> {
         .unwrap_or_default()
 }
 
+/// Whether the loaded map belongs to the event, and what the user has there. `None` while no map is
+/// loaded, which also happens between two maps of a run.
+fn midway_run(root: &JsonVal) -> Option<Option<MidwayRun>> {
+    let map = root.get("map")?;
+    map.get("name").and_then(JsonVal::as_str)?;
+    let mode = map.get("customgamename").and_then(JsonVal::as_str);
+    let mode = mode.unwrap_or("").rsplit(['/', '\\']).next();
+    if mode != Some("dark_carnival") {
+        return Some(None);
+    }
+    let gold = root.get("player").and_then(|player| player.get("gold"));
+    let skills = (0..MAX_ABILITIES).map_while(|slot| {
+        let ability = root.get("abilities")?.get(&format!("ability{slot}"))?;
+        let level = ability.get("level").and_then(JsonVal::as_u64)?;
+        let name = ability.get("name").and_then(JsonVal::as_str)?;
+        Some((name.to_owned(), u8::try_from(level).unwrap_or(u8::MAX)))
+    });
+    Some(Some(MidwayRun {
+        gold: gold
+            .and_then(JsonVal::as_u64)
+            .and_then(|gold| u32::try_from(gold).ok()),
+        skills: skills.collect(),
+    }))
+}
+
 pub(super) fn parse_gsi_events_from_root(root: &JsonVal) -> Vec<DraftEvent> {
     let mut events = Vec::new();
+
+    events.extend(midway_run(root).map(|run| DraftEvent::MidwayRunSeen { run }));
 
     let map_node = root.get("map").unwrap_or(root);
     if let Some(state) = map_node.get("game_state").and_then(JsonVal::as_str) {

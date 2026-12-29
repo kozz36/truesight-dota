@@ -9,7 +9,7 @@ mod tests;
 use crate::item_repo::{DecodedItemAtlas, parse_item_atlas_from_slice};
 use std::collections::HashMap;
 use truesight_core::domain::{HeroId, ItemId};
-use truesight_core::midway::MidwayModel;
+use truesight_core::midway::{MidwayModel, Recipe};
 
 /// `(hero id, sampled winners, [(item id, % of winners)], [(skill id, name)], % with that skill order)`.
 type RawBuild = (
@@ -88,6 +88,22 @@ pub fn event_item_by_slug(slug: &str) -> Option<ItemId> {
         .iter()
         .find(|(_, known, _)| *known == slug)
         .map(|(id, ..)| ItemId(*id))
+}
+
+/// Price and parts of an item that the event adds or changes.
+pub fn event_recipe(item: ItemId) -> Option<Recipe> {
+    let at = data::RECIPES.binary_search_by_key(&item.0, |(id, ..)| *id);
+    let (_, cost, parts) = data::RECIPES[at.ok()?];
+    Some(Recipe {
+        cost,
+        parts: parts.iter().map(|id| ItemId(*id)).collect(),
+    })
+}
+
+/// Name the game reports for a recommended skill.
+pub fn skill_slug(skill: u16) -> Option<&'static str> {
+    let at = data::SKILLS.binary_search_by_key(&skill, |(id, _)| *id);
+    at.ok().map(|at| data::SKILLS[at].1)
 }
 
 /// Whether `item` is a pair of boots that only exists in the event.

@@ -4,8 +4,9 @@
 use super::AppSession;
 use truesight_adapters::midway as data;
 use truesight_core::domain::{HeroId, ItemId};
-use truesight_core::math::{is_any_boots, is_item_owned_or_upgraded};
-use truesight_core::midway::{MIDWAY_SHOP_PATHS, MIDWAY_TEAM_SIZE, MidwayModel, MidwayPick};
+use truesight_core::midway::{
+    MIDWAY_SHOP_PATHS, MIDWAY_TEAM_SIZE, MidwayModel, MidwayPick, MidwayRun,
+};
 
 /// An item path is only called the best when at least this share of winners (0-100) took it.
 const MIN_BEST_SHARE: u8 = 5;
@@ -17,7 +18,9 @@ pub struct ShopOffer {
     pub item: Option<ItemId>,
     /// Winners of the player's hero (0-100) that owned the item or something built from it.
     pub share: u8,
-    /// The clear favorite of the three.
+    /// The user has it, or something built from it.
+    pub owned: bool,
+    /// The clear favorite among the ones the user lacks.
     pub best: bool,
 }
 
@@ -38,6 +41,8 @@ pub struct MidwayState {
     /// Last complete team read from the screen, sorted.
     seen: Option<[HeroId; MIDWAY_TEAM_SIZE]>,
     shop: Option<[Option<ItemId>; MIDWAY_SHOP_PATHS]>,
+    /// Gold and skill levels of the user, once the game reports them.
+    pub(super) run: MidwayRun,
 }
 
 impl MidwayState {
@@ -52,6 +57,7 @@ impl MidwayState {
             dismissed: Vec::new(),
             seen: None,
             shop: None,
+            run: MidwayRun::default(),
         }
     }
 
@@ -152,20 +158,26 @@ impl MidwayState {
     }
 
     /// Item paths of the open shop with how many winners of the user's hero took each.
-    pub fn shop_offers(&self) -> Option<[ShopOffer; MIDWAY_SHOP_PATHS]> {
+    pub(super) fn shop_offers(
+        &self,
+        owns: impl Fn(ItemId) -> bool,
+    ) -> Option<[ShopOffer; MIDWAY_SHOP_PATHS]> {
         let (offers, hero) = (self.shop?, self.player()?);
         let share = |item| data::shop_share(hero, item).unwrap_or(0);
         let shares = offers.map(|item| item.map_or(0, share));
-        let top = shares.into_iter().max().unwrap_or(0);
+        let owned = offers.map(|item| item.is_some_and(&owns));
+        let wanted = |at: usize| if owned[at] { 0 } else { shares[at] };
+        let wanted: [u8; MIDWAY_SHOP_PATHS] = std::array::from_fn(wanted);
+        let top = wanted.into_iter().max().unwrap_or(0);
         // With an unread icon or a tie there is no clear favorite.
         let clear = offers.iter().all(Option::is_some)
             && top >= MIN_BEST_SHARE
-            && shares.iter().filter(|share| **share == top).count() == 1;
-        let mut paths = offers.into_iter().zip(shares);
-        Some(std::array::from_fn(|_| {
-            let (item, share) = paths.next().unwrap_or((None, 0));
-            let best = clear && share == top;
-            ShopOffer { item, share, best }
+            && wanted.iter().filter(|share| **share == top).count() == 1;
+        Some(std::array::from_fn(|at| ShopOffer {
+            item: offers[at],
+            share: shares[at],
+            owned: owned[at],
+            best: clear && wanted[at] == top,
         }))
     }
 
@@ -192,6 +204,7 @@ impl AppSession {
         if on == self.midway.is_some() {
             return;
         }
+        self.midway_opened_by_run = false;
         self.midway = on.then(|| {
             let mut state = MidwayState::new();
             if let Some(hero) = self
@@ -202,6 +215,23 @@ impl AppSession {
             }
             state
         });
+    }
+
+    /// Opens the view when a run starts and closes it with the next other match, unless the user
+    /// opened it. Only a change does it, so closing the view during a run lasts.
+    pub(super) fn see_midway_run(&mut self, run: Option<MidwayRun>) {
+        let playing = run.is_some();
+        if playing != std::mem::replace(&mut self.midway_run_seen, playing) {
+            if playing && self.midway.is_none() {
+                self.set_midway_view(true);
+                self.midway_opened_by_run = true;
+            } else if !playing && self.midway_opened_by_run {
+                self.set_midway_view(false);
+            }
+        }
+        if let (Some(midway), Some(run)) = (&mut self.midway, run) {
+            midway.run = run;
+        }
     }
 
     /// Empties the event team and reads the screen again. Only the user does this: a run loads
@@ -230,23 +260,5 @@ impl AppSession {
         if let Some(midway) = &mut self.midway {
             midway.shop = offers;
         }
-    }
-
-    /// For each item of the build of `hero`: whether the user owns it, and the position of the one to
-    /// get next. Without the inventory of that hero nothing is owned and nothing is next.
-    pub fn midway_progress(&self, hero: HeroId, items: &[ItemId]) -> (Vec<bool>, Option<usize>) {
-        if self.owned_items_owner != Some(hero) {
-            return (vec![false; items.len()], None);
-        }
-        let inventory = self.owned_items.as_slice();
-        let boots = |item| is_any_boots(item) || data::is_event_boots(item);
-        let has_boots = inventory.iter().any(|item| boots(*item));
-        let owned: Vec<bool> = items
-            .iter()
-            .map(|item| is_item_owned_or_upgraded(&*self.item_repo, *item, inventory))
-            .collect();
-        // One pair of boots is enough, whichever it is.
-        let next = (0..items.len()).find(|&at| !owned[at] && !(has_boots && boots(items[at])));
-        (owned, next)
     }
 }

@@ -70,6 +70,38 @@ pub(in crate::gui) const MIDWAY_ITEM_NEXT: Phrase = p(
     "Следующий предмет",
     "O próximo a conseguir",
 );
+pub(in crate::gui) const MIDWAY_BUY: Phrase = p(
+    "NEXT PURCHASE",
+    "SIGUIENTE COMPRA",
+    "СЛЕДУЮЩАЯ ПОКУПКА",
+    "PRÓXIMA COMPRA",
+);
+pub(in crate::gui) const MIDWAY_BUY_LEFT: Phrase = p(
+    "{} gold to go",
+    "faltan {} de oro",
+    "нужно ещё {} золота",
+    "faltam {} de ouro",
+);
+pub(in crate::gui) const MIDWAY_BUY_READY: Phrase = p(
+    "{}: you have the gold",
+    "{}: te alcanza el oro",
+    "{}: золота хватает",
+    "{}: seu ouro é suficiente",
+);
+pub(in crate::gui) const MIDWAY_BUY_HOVER: Phrase = p(
+    "{}: finish what you started, then what most winners with your hero own. It is not the order they bought in, and it uses base prices.",
+    "{}: primero lo que ya empezaste, luego lo que más tienen los ganadores con tu héroe. No es el orden en que ellos compraron, y usa precios base.",
+    "{}: сначала то, что вы начали, затем то, что чаще всего есть у победителей на вашем герое. Это не порядок их покупок; цены базовые.",
+    "{}: primeiro o que você já começou, depois o que os vencedores com seu herói mais têm. Não é a ordem em que eles compraram e usa preços base.",
+);
+pub(in crate::gui) const MIDWAY_PART_MISSING: Phrase = p(
+    "{}: still missing",
+    "{}: todavía falta",
+    "{}: ещё нет",
+    "{}: ainda falta",
+);
+pub(in crate::gui) const MIDWAY_SKILL_LEVEL: Phrase =
+    p("Level {}", "Nivel {}", "Уровень {}", "Nível {}");
 pub(in crate::gui) const MIDWAY_SHOP: Phrase =
     p("YOUR SHOP", "TU TIENDA", "ВАШ МАГАЗИН", "SUA LOJA");
 pub(in crate::gui) const MIDWAY_SHOP_HOVER: Phrase = p(
@@ -113,6 +145,12 @@ pub(in crate::gui) const SECTION_NEXT: Phrase = p(
 );
 pub(in crate::gui) const SECTION_SHOP: Phrase =
     p("Your shop", "Tu tienda", "Ваш магазин", "Sua loja");
+pub(in crate::gui) const SECTION_PURCHASES: Phrase = p(
+    "Next purchase",
+    "Siguiente compra",
+    "Следующая покупка",
+    "Próxima compra",
+);
 pub(in crate::gui) const SECTION_ITEMS: Phrase = p("Items", "Objetos", "Предметы", "Itens");
 pub(in crate::gui) const SECTION_SKILLS: Phrase =
     p("Skills", "Habilidades", "Умения", "Habilidades");

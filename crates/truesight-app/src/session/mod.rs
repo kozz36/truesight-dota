@@ -14,6 +14,7 @@ mod draft;
 mod hotkey;
 mod live;
 mod midway;
+mod midway_buy;
 mod midway_layout;
 mod overlay;
 mod overlay_geometry;
@@ -159,6 +160,10 @@ pub struct AppSession {
     pub pass_hotkey: PassHotkey,
     /// Midway of Madness event view; `None` while the regular 5v5 draft is shown.
     pub midway: Option<MidwayState>,
+    /// Whether the last map the game reported was one of the event.
+    midway_run_seen: bool,
+    /// The event view was opened by a run, not by the user, and closes with the next other match.
+    midway_opened_by_run: bool,
     pub midway_layout: MidwayLayout,
     /// Whether GSI data may be sent to the developers; `None` until the user answers.
     pub share_gsi: Option<bool>,
@@ -296,6 +301,8 @@ impl AppSession {
             click_rest_secs: ui_cfg.click_rest_secs,
             pass_hotkey: ui_cfg.pass_hotkey,
             midway: None,
+            midway_run_seen: false,
+            midway_opened_by_run: false,
             midway_layout: ui_cfg.midway_layout,
             share_gsi: ui_cfg.share_gsi,
             update_channel: ui_cfg.update_channel,

@@ -168,6 +168,7 @@ impl AppSession {
                 self.see_midway_team(heroes, picking);
             }
             DraftEvent::MidwayShopSeen { offers } => self.see_midway_shop(offers),
+            DraftEvent::MidwayRunSeen { run } => self.see_midway_run(run),
             DraftEvent::DraftReset => {
                 self.reset_draft();
             }
