@@ -245,7 +245,8 @@ pub(crate) fn ingame_upper_core_rect(rect: TopBarSlotRect) -> TopBarSlotRect {
     }
 }
 
-/// Computes In-Game HUD top-bar slot coordinates calibrated on real Dota 2 (`2560x1440` scaled).
+/// Computes In-Game HUD top-bar slot coordinates, measured on two real matches (`2560x1440` and
+/// `1600x900`). Portraits repeat every 83 pixels at 2560; half a pixel more already loses the last.
 pub fn compute_ingame_topbar_slot_rects(
     frame_w: usize,
     virtual_h: usize,
@@ -259,8 +260,8 @@ pub fn compute_ingame_topbar_slot_rects(
     let mut rad_xs = [0_usize; 5];
     let mut dire_xs = [0_usize; 5];
     for i in 0..5 {
-        rad_xs[i] = ((728.0 + (i as f32) * 83.5) * scale_x).round() as usize;
-        dire_xs[i] = ((1420.0 + (i as f32) * 83.5) * scale_x).round() as usize;
+        rad_xs[i] = ((727.5 + (i as f32) * 83.0) * scale_x).round() as usize;
+        dire_xs[i] = ((1418.5 + (i as f32) * 83.0) * scale_x).round() as usize;
     }
 
     build_topbar_rects(rad_xs, dire_xs, y, width, height)

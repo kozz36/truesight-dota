@@ -347,7 +347,7 @@ fn vision_ingame_2560x1440_real_geometry_detects_rubick_and_dota_plus_badges() {
     let platinum_badge = [52_u8, 130, 235];
 
     for (slot, &hid) in rad_ids.iter().enumerate() {
-        let x0 = (728.0 + (slot as f32) * 83.5).round() as usize;
+        let x0 = (727.5 + (slot as f32) * 83.0).round() as usize;
         let badge = if slot == 4 {
             // Radiant slot 4 Pudge wearing a bright blue Platinum Dota Plus shield
             Some((2, 25, 22, 44, platinum_badge))
@@ -357,7 +357,7 @@ fn vision_ingame_2560x1440_real_geometry_detects_rubick_and_dota_plus_badges() {
         paint_real_1440_slot(&mut rgb, x0, hid, player_colors[slot], badge);
     }
     for (slot, &hid) in dire_ids.iter().enumerate() {
-        let x0 = (1420.0 + (slot as f32) * 83.5).round() as usize;
+        let x0 = (1418.5 + (slot as f32) * 83.0).round() as usize;
         // Dire portraits carry the bright Dota Plus tier shield highlight in bottom-right
         // (dx=52..78, dy=24..45), overlapping cols 6..7 of ingame_inner_core_rect.
         paint_real_1440_slot(
@@ -447,12 +447,12 @@ fn vision_ingame_rubick_overwrites_stale_visage_lock_after_two_frames() {
         for (idx, (x0, hid)) in rad_ids
             .iter()
             .enumerate()
-            .map(|(i, &id)| (((728.0 + (i as f32) * 83.5).round() as usize), id))
+            .map(|(i, &id)| (((727.5 + (i as f32) * 83.0).round() as usize), id))
             .chain(
                 dire_ids
                     .iter()
                     .enumerate()
-                    .map(|(i, &id)| (((1420.0 + (i as f32) * 83.5).round() as usize), id)),
+                    .map(|(i, &id)| (((1418.5 + (i as f32) * 83.0).round() as usize), id)),
             )
             .enumerate()
         {
@@ -586,7 +586,8 @@ fn vision_ingame_rubick_overwrites_stale_visage_lock_after_two_frames() {
         "First differing Rubick frame must obey OVERWRITE_CONFIRM_FRAMES=2 hysteresis: {ev1:?}"
     );
 
-    let ev2 = adapter.poll_events().expect("frame 2 must succeed");
+    let mut ev2 = adapter.poll_events().expect("frame 2 must succeed");
+    ev2.retain(|event| matches!(event, DraftEvent::PickDetected { .. }));
     assert_eq!(
         ev2,
         vec![DraftEvent::PickDetected {

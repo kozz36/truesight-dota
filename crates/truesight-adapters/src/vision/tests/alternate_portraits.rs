@@ -10,7 +10,16 @@ fn alt_portrait_atlas_loads_verified_variants_and_rejects_malformed_headers() {
     let alt_atlas = parse_hero_alt_atlas().expect("embedded alt portrait atlas must load");
     assert_eq!(alt_atlas.width, 64);
     assert_eq!(alt_atlas.height, 36);
-    assert_eq!(alt_atlas.entries.len(), 54);
+    assert_eq!(alt_atlas.entries.len(), 66);
+    // Heroes whose usual portrait Valve replaced; the atlas keeps both.
+    for id in [28, 114, 129, 137, 138] {
+        assert!(
+            alt_atlas
+                .entries
+                .iter()
+                .any(|(hero, _)| *hero == HeroId(id))
+        );
+    }
 
     let count_for = |id: u16| -> usize {
         alt_atlas
@@ -44,10 +53,14 @@ fn alt_portrait_atlas_loads_verified_variants_and_rejects_malformed_headers() {
     );
     assert_eq!(
         count_for(104),
-        2,
-        "Legion Commander must include Blades of Voth Domosh and Automaton Persona"
+        3,
+        "Legion Commander must include Blades of Voth Domosh, Automaton Persona and the new portrait"
     );
-    assert_eq!(count_for(111), 1, "Oracle must include Automaton Persona");
+    assert_eq!(
+        count_for(111),
+        2,
+        "Oracle must include Automaton Persona and the new portrait"
+    );
 
     assert!(parse_hero_alt_atlas_from_slice(b"NOPE").is_none());
     let mut bad_magic = crate::hero_alt_atlas::HERO_ALT_ATLAS_BYTES[..10].to_vec();
@@ -223,7 +236,7 @@ fn vision_catalog_matches_all_arcana_and_persona_portraits_across_layouts() {
 }
 
 #[test]
-fn vision_pickphase_and_ingame_adapter_detect_all_54_arcana_and_persona_variants() {
+fn vision_pickphase_and_ingame_adapter_detect_all_arcana_and_persona_variants() {
     use crate::hero_alt_atlas::parse_hero_alt_atlas;
     use crate::vision::{
         HeroVisionCatalog, RgbFrame, ScreenFrameSource, TopBarSlotRect, VisionCaptureAdapter,
