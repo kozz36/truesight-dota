@@ -4,6 +4,7 @@
 //! machine-like texts (`npc_dota_hero_lina`) pass: names, chat and paths do not look like that.
 
 use super::json::JsonVal;
+use std::collections::VecDeque;
 use std::hash::{BuildHasher, RandomState};
 
 /// Longest text that is kept.
@@ -19,10 +20,13 @@ pub(super) fn random_code() -> String {
     format!("{:016x}{:016x}", part(), part())
 }
 
-/// Replaces match numbers with random codes; the same match keeps its code until the next one.
+/// Matches whose code is remembered. A payload can name the previous match next to the current one.
+const MATCHES: usize = 8;
+
+/// Replaces match numbers with random codes; a match keeps its code.
 #[derive(Default)]
 pub(super) struct Redactor {
-    last_match: Option<(String, String)>,
+    matches: VecDeque<(String, String)>,
 }
 
 /// Texts and numbers of this payload that name the player.
@@ -41,7 +45,7 @@ impl Identity {
                     {
                         self.add(text);
                     }
-                    self.collect(value, in_player || key == "player");
+                    self.collect(value, in_player || names_people(&key));
                 }
             }
             JsonVal::Arr(values) => values.iter().for_each(|v| self.collect(v, in_player)),
@@ -69,8 +73,17 @@ impl Identity {
 
     fn matches(&self, text: &str) -> bool {
         let text = text.trim().to_lowercase();
-        self.0.contains(&text) || has_steam64(&text)
+        // Account numbers also count inside a longer text; a name there could be a hero's.
+        let has_account = |id: &String| id.len() >= 5 && is_number(id) && text.contains(id);
+        self.0.contains(&text)
+            || self.0.iter().any(has_account)
+            || has_steam64(&text)
+            || text.starts_with("steam_")
     }
+}
+
+fn is_number(text: &str) -> bool {
+    text.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// Whether `text` contains a SteamID64 of an individual account.
@@ -83,6 +96,11 @@ fn is_account(key: &str) -> bool {
     ["steamid", "steam_id", "accountid", "account_id"]
         .iter()
         .any(|id| key.contains(id))
+}
+
+/// Sections whose `name` is that of a player or a team, not of something in the game.
+fn names_people(section: &str) -> bool {
+    matches!(section, "player" | "draft")
 }
 
 fn is_person_name(key: &str, in_player: bool) -> bool {
@@ -115,10 +133,15 @@ impl Redactor {
     }
 
     fn match_code(&mut self, id: &str) -> &str {
-        if self.last_match.as_ref().is_none_or(|(last, _)| last != id) {
-            self.last_match = Some((id.to_owned(), random_code()));
-        }
-        self.last_match.as_ref().map_or("", |(_, code)| code)
+        let known = self.matches.iter().position(|(known, _)| known == id);
+        let at = known.unwrap_or_else(|| {
+            if self.matches.len() == MATCHES {
+                self.matches.pop_front();
+            }
+            self.matches.push_back((id.to_owned(), random_code()));
+            self.matches.len() - 1
+        });
+        &self.matches[at].1
     }
 
     fn write(&mut self, value: &JsonVal, identity: &Identity, in_player: bool, out: &mut String) {
@@ -152,7 +175,7 @@ impl Redactor {
                             let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
                             write_text(name, identity, out);
                         }
-                        _ => self.write(value, identity, in_player || lower == "player", out),
+                        _ => self.write(value, identity, in_player || names_people(&lower), out),
                     }
                 }
                 out.push('}');

@@ -49,6 +49,9 @@ test("identities are refused", async () => {
   const messages = [
     { player: { steamid: "1" } },
     { player: { accountid: 5 } },
+    { player_steamid: "39734273" },
+    { owner_account_id: 5 },
+    { player_name: "x" },
     { deep: [{ x: "76561198000000001" }] },
     { deep: { note: "by 76561198000000001!" } },
   ];
@@ -80,6 +83,12 @@ test("anything that is not a batch is refused", async () => {
     assert.equal(status, 400, JSON.stringify(body));
     assert.equal(stored.length, 0);
   }
+});
+
+test("deep nesting is refused instead of failing", async () => {
+  const deep = "[".repeat(100000) + "]".repeat(100000);
+  const body = JSON.stringify(batch({ messages: [{ x: 0 }] })).replace("0}]", `${deep}}]`);
+  assert.equal((await send(body)).status, 400);
 });
 
 test("large bodies are cut off", async () => {

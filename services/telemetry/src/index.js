@@ -6,7 +6,7 @@ export const KEEP_SECONDS = 30 * 24 * 60 * 60;
 const MAX_MESSAGES = 200;
 
 // The app removes identities before sending. This refuses data from an app that failed to.
-const IDENTITY = /"(?:steam_?id|account_?id)[^"]*"\s*:|(?<!\d)7656119\d{10}(?!\d)/i;
+const IDENTITY = /"[^"]*(?:steam_?id|account_?id|player_?name|persona)[^"]*"\s*:|(?<!\d)7656119\d{10}(?!\d)/i;
 
 const reply = (status) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -55,20 +55,23 @@ export default {
 
     const text = await readBounded(request);
     if (text === null) return reply(413);
-    let batch;
+    let clean;
+    let run;
     try {
-      batch = JSON.parse(text);
+      const batch = JSON.parse(text);
+      if (!isBatch(batch)) return reply(400);
+      // Checked on the parsed data, so escapes cannot hide anything.
+      clean = JSON.stringify(batch);
+      run = batch.run;
     } catch {
+      // Not JSON, or nested too deeply to write it again.
       return reply(400);
     }
-    if (!isBatch(batch)) return reply(400);
-    // Checked on the parsed data, so escapes cannot hide anything.
-    const clean = JSON.stringify(batch);
     if (IDENTITY.test(clean)) return reply(422);
 
     const day = new Date().toISOString().slice(0, 10);
     try {
-      await env.BATCHES.put(`gsi/${day}/${batch.run}/${crypto.randomUUID()}`, clean, {
+      await env.BATCHES.put(`gsi/${day}/${run}/${crypto.randomUUID()}`, clean, {
         expirationTtl: KEEP_SECONDS,
       });
     } catch {

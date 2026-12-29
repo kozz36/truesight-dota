@@ -15,10 +15,10 @@ pub(in crate::gui) const SHARE_INTRO: Phrase = p(
     "Enquanto você joga, esta versão de teste pode enviar aos desenvolvedores os dados da partida que o Dota 2 fornece a este app. Assim vemos o que dá para detectar, por exemplo no Midway of Madness.",
 );
 pub(in crate::gui) const SHARE_SENT: Phrase = p(
-    "Sent: map, clock, your hero, items, skills, gold and game events, with the version of the app and your operating system.",
-    "Se envía: mapa, reloj, tu héroe, objetos, habilidades, oro y eventos de la partida, con la versión de la app y tu sistema operativo.",
-    "Отправляется: карта, время, ваш герой, предметы, умения, золото и события игры, а также версия приложения и операционная система.",
-    "É enviado: mapa, relógio, seu herói, itens, habilidades, ouro e eventos da partida, com a versão do app e seu sistema operacional.",
+    "Sent: everything Dota 2 tells this app about the game, such as map, clock, picks, heroes, position, items, skills, gold, statistics and events, with the version of the app and your operating system. If you watch a match, that includes the game data of its players.",
+    "Se envía: todo lo que Dota 2 cuenta a esta app sobre la partida, como mapa, reloj, selecciones, héroes, posición, objetos, habilidades, oro, estadísticas y eventos, con la versión de la app y tu sistema operativo. Si ves una partida como espectador, incluye los datos de juego de sus jugadores.",
+    "Отправляется: всё, что Dota 2 сообщает приложению об игре: карта, время, выбор героев, герои, позиция, предметы, умения, золото, статистика и события, а также версия приложения и операционная система. Если вы смотрите матч, то и игровые данные его участников.",
+    "É enviado: tudo o que o Dota 2 informa a este app sobre a partida, como mapa, relógio, escolhas, heróis, posição, itens, habilidades, ouro, estatísticas e eventos, com a versão do app e seu sistema operacional. Se você assistir a uma partida, isso inclui os dados de jogo dos jogadores.",
 );
 pub(in crate::gui) const SHARE_NOT_SENT: Phrase = p(
     "Never sent: your Steam ID, names, chat, screenshots or the match number, which becomes a random code.",

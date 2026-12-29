@@ -94,6 +94,27 @@ fn a_match_keeps_one_random_code() {
     assert_eq!(first.len(), r#"{"map":{"matchid":""}}"#.len() + 32);
 }
 
+#[test]
+fn a_payload_that_names_two_matches_keeps_both_codes() {
+    let mut redactor = Redactor::default();
+    let both = r#"{"map":{"matchid":"9"},"previously":{"map":{"matchid":"8"}}}"#;
+    let first = redact(&mut redactor, both);
+    assert_eq!(first, redact(&mut redactor, both));
+    assert!(
+        first.starts_with(redact(&mut redactor, r#"{"map":{"matchid":9}}"#).trim_end_matches('}'))
+    );
+}
+
+#[test]
+fn accounts_inside_longer_texts_and_team_names_are_removed() {
+    let payload = r#"{"player":{"accountid":"39734273"},"draft":{"team2":{"name":"TeamX","pick0_id":25}},
+        "a":"id_39734273","u_39734273":1,"b":"STEAM_0:1:19867136","c":"item_boots","d":397}"#;
+    assert_eq!(
+        redact(&mut Redactor::default(), payload),
+        r#"{"player":{},"draft":{"team2":{"pick0_id":25}},"a":"hidden","b":"hidden","c":"item_boots","d":397}"#
+    );
+}
+
 const FAST: Pace = Pace {
     sample: Duration::ZERO,
     novel: Duration::ZERO,
