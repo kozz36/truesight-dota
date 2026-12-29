@@ -3,3 +3,5 @@
 .DS_Store
 .atl/
 .agents/
+.wrangler/
+node_modules/
