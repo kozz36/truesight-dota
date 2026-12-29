@@ -3,13 +3,14 @@
 
 use super::TrueSightGuiApp;
 use super::i18n as t;
+use super::midway_edit;
 use super::skin::pal;
 use super::surfaces::{OVERLAY_DIRE_TEXT, overlay_scrim_label, overlay_text_scrim, translucent};
 use super::theme::*;
-use crate::session::{MidwayState, UiLanguage};
+use crate::session::{MidwaySection, MidwayState, UiLanguage};
 use eframe::egui::{
-    self, Align, Color32, Id, Layout, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui,
-    pos2, vec2,
+    self, Align, Color32, Id, Layout, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind,
+    TextureHandle, Ui, pos2, vec2,
 };
 use truesight_adapters::midway::{self as data, MidwayBuild};
 use truesight_core::domain::{HeroId, ItemId};
@@ -21,6 +22,20 @@ pub(super) enum MidwayAction {
     Add(HeroId),
     Focus(HeroId),
     Remove(HeroId),
+    /// Show or hide a section.
+    Toggle(MidwaySection),
+    /// Move a section one place up (`true`) or down.
+    Shift(MidwaySection, bool),
+}
+
+/// Stable id of a recommended item.
+pub(super) fn item_id(item: ItemId) -> Id {
+    Id::unique(("midway_item", item.0))
+}
+
+/// Stable id of a path of the shop, from the left.
+pub(super) fn shop_id(path: usize) -> Id {
+    Id::unique(("midway_shop", path))
 }
 
 /// Stable id of a hero portrait of the team.
@@ -102,39 +117,108 @@ impl TrueSightGuiApp {
         midway: &MidwayState,
         textures: &GuiTextureCache,
     ) -> Option<MidwayAction> {
+        let layout = self.session.midway_layout;
+        if self.overlay_editing {
+            return midway_edit::render(ui, layout, self.session.ui_language);
+        }
         let mut action = None;
-        self.midway_team_row(ui, midway, textures, &mut action);
-        ui.add_space(3.0);
+        let shown = layout.sections().iter().filter(|(_, shown)| *shown);
+        let mut column: Vec<MidwaySection> = shown.map(|(section, _)| *section).collect();
+        // The team spans the whole width while it is at the top.
+        if column.first() == Some(&MidwaySection::Team) {
+            column.remove(0);
+            self.midway_team_row(ui, midway, textures, &mut action);
+            ui.add_space(3.0);
+        }
+        // Suggestions are a column of their own, on the side of the items they were moved to.
+        let suggests =
+            column.contains(&MidwaySection::NextHeroes) && midway.team().len() < MIDWAY_TEAM_SIZE;
+        let leads =
+            layout.position(MidwaySection::NextHeroes) < layout.position(MidwaySection::Items);
+        column.retain(|section| *section != MidwaySection::NextHeroes);
         let size = ui.available_size();
-        let list_w = if midway.team().len() < MIDWAY_TEAM_SIZE {
-            (size.x * 0.42).clamp(110.0, 190.0)
-        } else {
+        let list_w = match (suggests, column.is_empty()) {
+            (false, _) => 0.0,
+            (true, true) => size.x,
+            (true, false) => (size.x * 0.42).clamp(110.0, 190.0),
+        };
+        let build_w = if column.is_empty() {
             0.0
+        } else {
+            size.x - if suggests { list_w + 8.0 } else { 0.0 }
         };
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            if list_w > 0.0 {
-                ui.allocate_ui_with_layout(
-                    vec2(list_w, size.y),
-                    Layout::top_down(Align::Min),
-                    |ui| self.midway_next_heroes(ui, midway, textures, &mut action),
-                );
-            }
-            ui.allocate_ui_with_layout(
-                vec2(ui.available_width(), size.y),
-                Layout::top_down(Align::Min),
-                |ui| {
+            for is_list in [leads, !leads] {
+                let width = if is_list { list_w } else { build_w };
+                if width <= 0.0 {
+                    continue;
+                }
+                let layout = Layout::top_down(Align::Min);
+                ui.allocate_ui_with_layout(vec2(width, size.y), layout, |ui| {
+                    if is_list {
+                        self.midway_next_heroes(ui, midway, textures, &mut action);
+                        return;
+                    }
                     ScrollArea::vertical()
                         .id_salt("midway_build")
                         .auto_shrink([false, false])
-                        .show(ui, |ui| self.midway_build(ui, midway, textures));
-                },
-            );
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = 3.0;
+                            for section in &column {
+                                self.midway_section(ui, *section, midway, textures, &mut action);
+                            }
+                        });
+                });
+            }
         });
         action
     }
 
+    fn midway_section(
+        &self,
+        ui: &mut Ui,
+        section: MidwaySection,
+        midway: &MidwayState,
+        textures: &GuiTextureCache,
+        action: &mut Option<MidwayAction>,
+    ) {
+        let lang = self.session.ui_language;
+        let build = midway
+            .focused()
+            .and_then(|hero| Some((hero, data::build(hero)?)));
+        // During the run every row counts: the portrait already marks whose build this is.
+        let compact = midway.team().len() == MIDWAY_TEAM_SIZE;
+        match (section, build) {
+            (MidwaySection::Team, _) => self.midway_team_row(ui, midway, textures, action),
+            (MidwaySection::Shop, _) => self.midway_shop(ui, midway, textures),
+            (MidwaySection::Items, Some((hero, build))) => {
+                if !compact {
+                    overlay_scrim_label(ui, self.hero_name(hero), 10.5, true, pal().accent);
+                }
+                self.midway_items(ui, hero, &build, textures, compact);
+                if !compact {
+                    let sample = t::MIDWAY_SAMPLE.fill(lang, &[&build.winners]);
+                    overlay_scrim_label(ui, sample, 9.0, false, pal().muted);
+                }
+            }
+            (MidwaySection::Items, None) => {
+                let hint = t::MIDWAY_PICK_FIRST.get(lang);
+                overlay_scrim_label(ui, hint, 10.0, false, pal().text);
+            }
+            (MidwaySection::Skills, Some((_, build))) => midway_skills(ui, &build, textures, lang),
+            (MidwaySection::Skills, None) | (MidwaySection::NextHeroes, _) => {}
+        }
+    }
+
     pub(super) fn apply_midway_action(&mut self, action: MidwayAction) {
+        let mut layout = self.session.midway_layout;
+        match action {
+            MidwayAction::Toggle(section) => layout.toggle(section),
+            MidwayAction::Shift(section, up) => layout.shift(section, up),
+            _ => {}
+        }
+        self.session.set_midway_layout(layout);
         let Some(midway) = &mut self.session.midway else {
             return;
         };
@@ -142,6 +226,7 @@ impl TrueSightGuiApp {
             MidwayAction::Add(hero) => midway.add(hero),
             MidwayAction::Focus(hero) => midway.focus(hero),
             MidwayAction::Remove(hero) => midway.remove(hero),
+            MidwayAction::Toggle(_) | MidwayAction::Shift(..) => {}
         }
     }
 
@@ -254,49 +339,133 @@ impl TrueSightGuiApp {
             });
     }
 
-    fn midway_build(&self, ui: &mut Ui, midway: &MidwayState, textures: &GuiTextureCache) {
-        let lang = self.session.ui_language;
-        ui.spacing_mut().item_spacing.y = 3.0;
-        let found = midway
-            .focused()
-            .and_then(|hero| Some((hero, data::build(hero)?)));
-        let Some((hero, build)) = found else {
-            let hint = t::MIDWAY_PICK_FIRST.get(lang);
-            overlay_scrim_label(ui, hint, 10.0, false, pal().text);
-            return;
-        };
-        overlay_scrim_label(ui, self.hero_name(hero), 10.5, true, pal().accent);
-        self.midway_items(ui, &build, textures);
-        midway_skills(ui, &build, textures, lang);
-        let sample = t::MIDWAY_SAMPLE.fill(lang, &[&build.winners]);
-        overlay_scrim_label(ui, sample, 9.0, false, pal().muted);
+    /// Icon and name of an item of the event or the regular shop.
+    fn midway_item<'a>(
+        &'a self,
+        item: ItemId,
+        textures: &'a GuiTextureCache,
+    ) -> (&'a str, Option<&'a TextureHandle>) {
+        let name = data::event_item_name(item)
+            .or_else(|| {
+                let entry = self.session.item_repo.item_catalog(item)?;
+                Some(entry.display_name.as_str())
+            })
+            .unwrap_or("?");
+        let texture = textures.items.get(&item);
+        (name, texture.or_else(|| textures.event_items.get(&item)))
     }
 
-    fn midway_items(&self, ui: &mut Ui, build: &MidwayBuild, textures: &GuiTextureCache) {
+    /// The three paths of the open shop, with the winners' favorite highlighted.
+    fn midway_shop(&self, ui: &mut Ui, midway: &MidwayState, textures: &GuiTextureCache) {
+        let (Some(offers), Some(hero)) = (midway.shop_offers(), midway.player()) else {
+            return;
+        };
         let lang = self.session.ui_language;
-        ui.spacing_mut().item_spacing.x = 4.0;
-        for row in build.items.chunks(4) {
+        let winners = data::build(hero).map_or(0, |build| build.winners);
+        let title = t::MIDWAY_SHOP.get(lang);
+        // The title shares the row of the icons when there is room, so nothing below moves out.
+        let beside = ui.available_width() >= 250.0;
+        if !beside {
+            overlay_scrim_label(ui, title, 9.0, true, pal().text);
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            if beside {
+                overlay_scrim_label(ui, title, 9.0, true, pal().text);
+            }
+            for (path, offer) in offers.into_iter().enumerate() {
+                let color = if offer.best { pal().accent } else { pal().line };
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let size = vec2(44.0, 32.0);
+                    let (name, texture) = offer
+                        .item
+                        .map_or(("?", None), |item| self.midway_item(item, textures));
+                    let icon = paint_item_icon_named(ui, texture, Some(name), size, color, false);
+                    if offer.best {
+                        let stroke = Stroke::new(2.0_f32, color);
+                        ui.painter()
+                            .rect_stroke(icon.rect, 0.0, stroke, StrokeKind::Inside);
+                    }
+                    let (hover, share) = match offer.item {
+                        Some(_) => {
+                            let values: [&dyn std::fmt::Display; 3] =
+                                [&name, &offer.share, &winners];
+                            let hover = t::MIDWAY_SHOP_HOVER.fill(lang, &values);
+                            (hover, format!("{}%", offer.share))
+                        }
+                        None => (t::MIDWAY_SHOP_UNKNOWN.get(lang).to_owned(), "?".to_owned()),
+                    };
+                    ui.interact(icon.rect, shop_id(path), Sense::hover())
+                        .on_hover_text(hover);
+                    let color = if offer.best { pal().accent } else { pal().text };
+                    overlay_scrim_label(ui, share, 9.5, offer.best, color);
+                });
+            }
+        });
+    }
+
+    fn midway_items(
+        &self,
+        ui: &mut Ui,
+        hero: HeroId,
+        build: &MidwayBuild,
+        textures: &GuiTextureCache,
+        compact: bool,
+    ) {
+        const GAP: f32 = 4.0;
+        let lang = self.session.ui_language;
+        let ids: Vec<ItemId> = build.items.iter().map(|(id, _)| ItemId(*id)).collect();
+        let (owned, next) = self.session.midway_progress(hero, &ids);
+        ui.spacing_mut().item_spacing.x = GAP;
+        let one_row = compact && ui.available_width() >= 8.0 * 26.0 + 7.0 * GAP;
+        let per_row = if one_row { 8 } else { 4 };
+        for start in (0..ids.len()).step_by(per_row) {
             ui.horizontal(|ui| {
-                let width = ((ui.available_width() - 12.0) / 4.0).clamp(24.0, 40.0);
-                for &(id, share) in row {
-                    let item = ItemId(id);
-                    let entry = self.session.item_repo.item_catalog(item);
-                    let name = data::event_item_name(item)
-                        .or_else(|| entry.as_ref().map(|e| e.display_name.as_str()))
-                        .unwrap_or("?");
-                    let texture = textures
-                        .items
-                        .get(&item)
-                        .or_else(|| textures.event_items.get(&item));
+                let gaps = GAP * (per_row - 1) as f32;
+                let width = ((ui.available_width() - gaps) / per_row as f32).clamp(24.0, 40.0);
+                for at in start..(start + per_row).min(ids.len()) {
+                    let share = build.items[at].1;
+                    let (name, texture) = self.midway_item(ids[at], textures);
+                    let is_next = next == Some(at);
+                    let color = if is_next { pal().accent } else { pal().line };
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         let size = vec2(width, (width * 32.0 / 44.0).round());
-                        paint_item_icon_named(ui, texture, Some(name), size, pal().line, false)
-                            .on_hover_text(t::MIDWAY_ITEM_HOVER.fill(lang, &[&name, &share]));
-                        overlay_scrim_label(ui, format!("{share}%"), 8.5, false, pal().text);
+                        let icon =
+                            paint_item_icon_named(ui, texture, Some(name), size, color, owned[at]);
+                        let mut hover = t::MIDWAY_ITEM_HOVER.fill(lang, &[&name, &share]);
+                        if owned[at] {
+                            paint_check(ui, icon.rect);
+                            hover = format!("{hover}\n{}", t::MIDWAY_ITEM_OWNED.get(lang));
+                        } else if is_next {
+                            let stroke = Stroke::new(1.5_f32, color);
+                            ui.painter()
+                                .rect_stroke(icon.rect, 0.0, stroke, StrokeKind::Inside);
+                            hover = format!("{hover}\n{}", t::MIDWAY_ITEM_NEXT.get(lang));
+                        }
+                        if compact {
+                            let sample = t::MIDWAY_SAMPLE.fill(lang, &[&build.winners]);
+                            hover = format!("{hover}\n{sample}");
+                        }
+                        ui.interact(icon.rect, item_id(ids[at]), Sense::hover())
+                            .on_hover_text(hover);
+                        overlay_scrim_label(ui, format!("{share}%"), 8.5, is_next, {
+                            if is_next { pal().accent } else { pal().text }
+                        });
                     });
                 }
             });
         }
     }
+}
+
+/// Check mark on the corner of an owned item.
+fn paint_check(ui: &Ui, icon: Rect) {
+    let badge = Rect::from_min_max(icon.max - vec2(12.0, 11.0), icon.max);
+    ui.painter()
+        .rect_filled(badge, 2.0, translucent(pal().void, 210));
+    let (c, stroke) = (badge.center(), Stroke::new(1.6_f32, P_GEM));
+    let points = [vec2(-3.2, 0.2), vec2(-0.8, 2.6), vec2(3.4, -2.6)].map(|at| c + at);
+    ui.painter().line(points.to_vec(), stroke);
 }

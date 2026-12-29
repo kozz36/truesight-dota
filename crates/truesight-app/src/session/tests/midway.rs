@@ -1,5 +1,5 @@
 use crate::AppSession;
-use crate::session::ShopOffer;
+use crate::session::{MidwayLayout, MidwaySection, ShopOffer, UiConfig, load_ui_config_from_dir};
 use truesight_adapters::sync::LocalCacheManager;
 use truesight_core::domain::{HeroId, ItemId, Side};
 use truesight_core::ports::DraftEvent;
@@ -276,4 +276,44 @@ fn progress_marks_owned_items_and_the_next_one() {
         None,
         "not the user's hero"
     );
+}
+
+#[test]
+fn the_arrangement_of_the_overlay_survives_a_restart() {
+    let dir = std::env::temp_dir().join(format!("truesight_layout_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut session = session();
+    session.enable_config_persistence_for_path(dir.join("config.toml"));
+    let mut layout = session.midway_layout;
+    layout.shift(MidwaySection::Skills, true);
+    layout.shift(MidwaySection::Team, true);
+    layout.toggle(MidwaySection::Shop);
+    session.set_midway_layout(layout);
+    let read = load_ui_config_from_dir(&dir).midway_layout;
+    let expected = [
+        (MidwaySection::Team, true),
+        (MidwaySection::NextHeroes, true),
+        (MidwaySection::Shop, false),
+        (MidwaySection::Skills, true),
+        (MidwaySection::Items, true),
+    ];
+    assert_eq!(read.sections(), expected);
+    // Repeated, unknown and missing names cannot lose a section.
+    std::fs::write(
+        dir.join("ui_config.toml"),
+        "midway_layout = \"-items,items,?,shop\"",
+    )
+    .unwrap();
+    let read = load_ui_config_from_dir(&dir).midway_layout;
+    let order = [
+        (MidwaySection::Items, false),
+        (MidwaySection::Shop, true),
+        (MidwaySection::Team, true),
+        (MidwaySection::NextHeroes, true),
+        (MidwaySection::Skills, true),
+    ];
+    assert_eq!(read.sections(), order);
+    assert_eq!(UiConfig::default().midway_layout, MidwayLayout::default());
+    let _ = std::fs::remove_dir_all(&dir);
 }

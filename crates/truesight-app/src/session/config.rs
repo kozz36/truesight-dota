@@ -1,5 +1,6 @@
 //! Persisted UI configuration (`ui_config.toml`): UI language, config model, load/save and persistence setters.
 
+use super::MidwayLayout;
 use super::stratz::{is_stratz_exp_expired, resolve_stratz_exp};
 use super::{
     AppSession, DEFAULT_CLICK_REST_SECS, DEFAULT_OVERLAY_OPACITY, OverlayGeometry, OverlayTheme,
@@ -77,6 +78,7 @@ pub struct UiConfig {
     pub ambient_effects: bool,
     /// Least seconds between two click flares.
     pub click_rest_secs: u32,
+    pub midway_layout: MidwayLayout,
 }
 
 impl Default for UiConfig {
@@ -96,6 +98,7 @@ impl Default for UiConfig {
             overlay_theme: OverlayTheme::default(),
             ambient_effects: true,
             click_rest_secs: DEFAULT_CLICK_REST_SECS,
+            midway_layout: MidwayLayout::default(),
         }
     }
 }
@@ -193,6 +196,7 @@ pub fn load_ui_config_from_dir(config_dir: &Path) -> UiConfig {
                     cfg.click_rest_secs = AppSession::sanitize_click_rest(secs);
                 }
             }
+            "midway_layout" => cfg.midway_layout = MidwayLayout::parse(val),
             "pass_hotkey" => {
                 if let Some(hk) = PassHotkey::parse(val) {
                     cfg.pass_hotkey = hk;
@@ -285,6 +289,10 @@ pub fn save_ui_config_to_dir(config_dir: &Path, cfg: &UiConfig) -> Result<(), St
     ));
     body.push_str(&format!("ambient_effects = {}\n", cfg.ambient_effects));
     body.push_str(&format!("click_rest_secs = {}\n", cfg.click_rest_secs));
+    body.push_str(&format!(
+        "midway_layout = \"{}\"\n",
+        cfg.midway_layout.to_config()
+    ));
     if let Some(token) = cfg.stratz_api_token.as_deref().filter(|t| !t.is_empty()) {
         let escaped = token.replace('"', "");
         body.push_str(&format!("stratz_api_token = \"{escaped}\"\n"));
@@ -357,6 +365,7 @@ impl AppSession {
             self.overlay_theme = ui_cfg.overlay_theme;
             self.ambient_effects = ui_cfg.ambient_effects;
             self.click_rest_secs = ui_cfg.click_rest_secs;
+            self.midway_layout = ui_cfg.midway_layout;
             if is_stratz_exp_expired(resolved_exp, now) {
                 self.cache_mgr.stratz_api_token = None;
                 self.cache_mgr.stratz_token_exp = None;
@@ -385,6 +394,7 @@ impl AppSession {
                 overlay_theme: self.overlay_theme,
                 ambient_effects: self.ambient_effects,
                 click_rest_secs: self.click_rest_secs,
+                midway_layout: self.midway_layout,
             };
             if let Err(err) = save_ui_config_to_dir(dir, &cfg) {
                 self.last_sync_notice = Some(format!(

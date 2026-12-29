@@ -3,7 +3,8 @@
 use super::appearance::app;
 use crate::gui::TrueSightGuiApp;
 use eframe::egui::{self, Event, Modifiers, PointerButton, Pos2, Rect, Shape, vec2};
-use truesight_core::domain::{HeroId, Side};
+use truesight_core::domain::{HeroId, ItemId, Side};
+use truesight_core::ports::DraftEvent;
 
 const LEGION: HeroId = HeroId(104);
 const MARCI: HeroId = HeroId(136);
@@ -114,8 +115,12 @@ fn skills_are_icons_in_order_and_their_name_is_a_tooltip() {
     assert!(icons.is_sorted_by(|a, b| a.max.x < b.min.x && a.width() == a.height()));
     let screen = Rect::from_min_size(Pos2::ZERO, OPEN_SIZE);
     let sample = texts.iter().find(|(t, _)| t.contains("winners")).unwrap().1;
-    assert!(icons.iter().all(|icon| icon.max.y <= sample.min.y));
-    assert!(screen.shrink(6.0).contains_rect(sample), "nothing is cut");
+    assert!(icons.iter().all(|icon| icon.min.y >= sample.max.y));
+    let inner = screen.shrink(6.0);
+    assert!(
+        icons.iter().all(|icon| inner.contains_rect(*icon)),
+        "nothing is cut"
+    );
 
     frame(&mut app, &ctx, vec![Event::PointerMoved(icons[0].center())]);
     let shown = (0..3).any(|_| {
@@ -211,4 +216,135 @@ fn settings_offer_the_event_view() {
     paint(&mut app);
     let texts = paint(&mut app);
     assert!(find(&texts, "Midway of Madness event view").is_some());
+}
+
+const FULL_TEAM: [HeroId; 4] = [LEGION, MARCI, HeroId(155), HeroId(2)];
+
+/// Clicks the pencil of the header.
+fn click_pencil(app: &mut TrueSightGuiApp, ctx: &egui::Context) {
+    let mut pencil = Rect::NOTHING;
+    for _ in 0..2 {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, OPEN_SIZE)),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            pencil = app.render_overlay_panel(ui).edit_button;
+        });
+        output.textures_delta.clear();
+    }
+    assert_ne!(pencil, Rect::NOTHING, "the pencil is in the header");
+    click(app, ctx, pencil.center());
+}
+
+fn shop_event(items: [u16; 3]) -> DraftEvent {
+    let offers = Some(items.map(|id| Some(ItemId(id))));
+    DraftEvent::MidwayShopSeen { offers }
+}
+
+#[test]
+fn the_pencil_opens_the_section_editor_and_locks_it_again() {
+    let (mut app, ctx) = (event_app(&[LEGION]), egui::Context::default());
+    click_pencil(&mut app, &ctx);
+    let texts = settled(&mut app, &ctx);
+    let names = ["Team", "Best next hero", "Your shop", "Items", "Skills"];
+    let rows: Vec<Rect> = names
+        .iter()
+        .map(|name| *find(&texts, name).unwrap_or_else(|| panic!("{name}: {texts:?}")))
+        .collect();
+    assert!(rows.is_sorted_by(|a, b| a.max.y <= b.min.y));
+    let screen = Rect::from_min_size(Pos2::ZERO, OPEN_SIZE);
+    assert!(rows.iter().all(|row| screen.contains_rect(*row)));
+
+    // The eye is left of the name and the arrows are at the right end of the row.
+    click(&mut app, &ctx, rows[4].left_center() - vec2(18.0, 0.0));
+    let skills = crate::session::MidwaySection::Skills;
+    assert!(!app.session.midway_layout.is_shown(skills));
+    let up = (0..OPEN_SIZE.x as i32).rev().find_map(|x| {
+        let before = app.session.midway_layout.position(skills);
+        click(&mut app, &ctx, Pos2::new(x as f32, rows[4].center().y));
+        (app.session.midway_layout.position(skills) < before).then_some(x)
+    });
+    assert!(up.is_some(), "an arrow moves the last section up");
+
+    click_pencil(&mut app, &ctx);
+    let texts = settled(&mut app, &ctx);
+    assert!(find(&texts, "Best next hero").is_none());
+    assert!(find(&texts, "BEST NEXT HERO").is_some());
+    let first = truesight_adapters::midway::build(LEGION).unwrap().skills[0].0;
+    let icon = ctx.read_response(crate::gui::midway_panel::skill_id(first));
+    assert!(icon.is_none(), "skills are hidden");
+}
+
+#[test]
+fn letting_clicks_through_ends_the_edition() {
+    let (mut app, ctx) = (event_app(&[LEGION]), egui::Context::default());
+    click_pencil(&mut app, &ctx);
+    assert!(app.overlay_editing);
+    app.session.overlay_geometry.click_through = true;
+    settled(&mut app, &ctx);
+    assert!(!app.overlay_editing);
+}
+
+#[test]
+fn sections_follow_the_order_of_the_user() {
+    use crate::session::MidwaySection::{Items, NextHeroes};
+    let (mut app, ctx) = (event_app(&[LEGION]), egui::Context::default());
+    let title = |app: &mut TrueSightGuiApp| {
+        let texts = settled(app, &ctx);
+        let winners = texts.iter().find(|(t, _)| t.contains("winners")).unwrap().1;
+        find(&texts, "BEST NEXT HERO").unwrap().min.x < winners.min.x
+    };
+    assert!(title(&mut app), "suggestions start on the left");
+    let mut layout = app.session.midway_layout;
+    while layout.position(NextHeroes) < layout.position(Items) {
+        layout.shift(NextHeroes, false);
+    }
+    app.session.set_midway_layout(layout);
+    assert!(!title(&mut app), "and move to the right behind the items");
+}
+
+#[test]
+fn the_open_shop_shows_how_many_winners_took_each_path() {
+    let (mut app, ctx) = (event_app(&[]), egui::Context::default());
+    app.session
+        .apply_event(DraftEvent::LocalPlayerHeroDetected {
+            hero_slug: "legion_commander".into(),
+        });
+    assert!(find(&settled(&mut app, &ctx), "YOUR SHOP").is_none());
+    // Force Staff, Arcane Boots and Black King Bar.
+    app.session.apply_event(shop_event([102, 180, 116]));
+    let offers = app.session.midway.as_ref().unwrap().shop_offers().unwrap();
+    let texts = settled(&mut app, &ctx);
+    assert!(find(&texts, "YOUR SHOP").is_some());
+    for (path, offer) in offers.iter().enumerate() {
+        let icon = ctx.read_response(crate::gui::midway_panel::shop_id(path));
+        let icon = icon.expect("an icon per path").rect;
+        let share = format!("{}%", offer.share);
+        let below =
+            |rect: &Rect| rect.min.y >= icon.max.y - 2.0 && (rect.min.x - icon.min.x).abs() < 12.0;
+        assert!(
+            texts.iter().any(|(t, rect)| *t == share && below(rect)),
+            "{share}"
+        );
+    }
+}
+
+#[test]
+fn a_running_team_leaves_only_what_matters_on_screen() {
+    let (mut app, ctx) = (event_app(&FULL_TEAM), egui::Context::default());
+    app.session.midway.as_mut().unwrap().focus(LEGION);
+    let texts = settled(&mut app, &ctx);
+    assert!(
+        !texts.iter().any(|(t, _)| t.contains("winners")),
+        "{texts:?}"
+    );
+    assert!(find(&texts, &name(&app, LEGION)).is_none());
+    let items = truesight_adapters::midway::build(LEGION).unwrap().items;
+    let icons: Vec<Rect> = items
+        .iter()
+        .map(|(id, _)| crate::gui::midway_panel::item_id(ItemId(*id)))
+        .map(|id| ctx.read_response(id).expect("item icon").rect)
+        .collect();
+    assert!(icons.is_sorted_by(|a, b| a.max.x < b.min.x && a.min.y == b.min.y));
 }

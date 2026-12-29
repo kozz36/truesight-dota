@@ -7,12 +7,14 @@ mod hotkey;
 mod hotkey_portal;
 mod i18n;
 mod matrix_card;
+mod midway_edit;
 mod midway_panel;
 mod onboarding;
 mod oracle_card;
 mod overlay;
 mod overlay_backend;
 mod overlay_build;
+mod overlay_icons;
 #[cfg(any(target_os = "linux", test))]
 mod overlay_raster;
 mod overlay_sync;
@@ -97,6 +99,8 @@ pub struct TrueSightGuiApp {
     pub(super) overlay_passthrough_repaint_frames: u8,
     pub(super) overlay_drag_armed: Option<egui::Pos2>,
     pub(super) overlay_resize_armed: Option<egui::Pos2>,
+    /// The user is arranging the sections of the event overlay.
+    pub(super) overlay_editing: bool,
     pub(super) overlay_viewport_sync: overlay_sync::OverlayViewportSyncState,
     pub(super) last_overlay_is_post_draft: Option<bool>,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -196,6 +200,7 @@ impl TrueSightGuiApp {
             overlay_passthrough_repaint_frames: 0,
             overlay_drag_armed: None,
             overlay_resize_armed: None,
+            overlay_editing: false,
             overlay_viewport_sync: overlay_sync::OverlayViewportSyncState::default(),
             last_overlay_is_post_draft: None,
             overlay_backend: overlay_backend::OverlayBackendKind::EframeViewport,

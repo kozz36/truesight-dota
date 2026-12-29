@@ -1,64 +1,19 @@
 use super::TrueSightGuiApp;
 use super::i18n as t;
 use super::overlay_backend::OverlayHostMode;
+use super::overlay_icons::{paint_faction_swap_icon, paint_monitor_switch_icon, paint_pencil_icon};
 use super::skin::{overlay_icon_button, stone_button, title_text};
 use super::surfaces::{paint_empty_matrix_slot, translucent};
 use super::theme::*;
 use super::viewmodel::compute_overlay_summary;
 use crate::session::OverlayGeometry;
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind,
-    pos2, vec2,
+    self, Align, Color32, CornerRadius, Layout, Margin, Rect, RichText, Sense, Stroke, pos2, vec2,
 };
 use truesight_core::domain::{Faction, HeroId, ItemId, Role, TEAM_SIZE};
 
 pub(super) fn centered_leading_space(available_width: f32, content_width: f32) -> f32 {
     ((available_width - content_width) * 0.5).max(0.0)
-}
-
-fn paint_faction_swap_icon(painter: &egui::Painter, rect: Rect, color: Color32) {
-    let c = rect.center();
-    let stroke = Stroke::new(1.4_f32, color);
-    let dx = 4.6_f32;
-    let dy = 2.4_f32;
-    // Upper arrow pointing right
-    painter.line_segment(
-        [pos2(c.x - dx, c.y - dy), pos2(c.x + dx - 1.5, c.y - dy)],
-        stroke,
-    );
-    painter.add(egui::Shape::convex_polygon(
-        vec![
-            pos2(c.x + dx, c.y - dy),
-            pos2(c.x + dx - 3.2, c.y - dy - 2.3),
-            pos2(c.x + dx - 3.2, c.y - dy + 2.3),
-        ],
-        color,
-        Stroke::NONE,
-    ));
-    // Lower arrow pointing left
-    painter.line_segment(
-        [pos2(c.x - dx + 1.5, c.y + dy), pos2(c.x + dx, c.y + dy)],
-        stroke,
-    );
-    painter.add(egui::Shape::convex_polygon(
-        vec![
-            pos2(c.x - dx, c.y + dy),
-            pos2(c.x - dx + 3.2, c.y + dy - 2.3),
-            pos2(c.x - dx + 3.2, c.y + dy + 2.3),
-        ],
-        color,
-        Stroke::NONE,
-    ));
-}
-
-fn paint_monitor_switch_icon(painter: &egui::Painter, rect: Rect, color: Color32) {
-    let c = rect.center();
-    let stroke = Stroke::new(1.2_f32, color);
-    let back = Rect::from_min_max(pos2(c.x - 5.5, c.y - 4.5), pos2(c.x + 1.5, c.y + 1.5));
-    let front = Rect::from_min_max(pos2(c.x - 1.5, c.y - 1.5), pos2(c.x + 5.5, c.y + 4.5));
-    painter.rect_stroke(back, 1.0, stroke, StrokeKind::Inside);
-    painter.rect_filled(front, 1.0, pal().plate);
-    painter.rect_stroke(front, 1.0, stroke, StrokeKind::Inside);
 }
 
 /// Layout and interaction telemetry returned by [`TrueSightGuiApp::render_overlay_panel`].
@@ -71,6 +26,7 @@ pub(super) struct OverlayPanelOutput {
     pub(super) resize_handle: Rect,
     pub(super) reset_button: Rect,
     pub(super) faction_swap_button: Rect,
+    pub(super) edit_button: Rect,
     pub(super) picks_col_rect: Rect,
     pub(super) matrix_rect: Rect,
     pub(super) build_ally_buttons: [Rect; TEAM_SIZE],
@@ -144,10 +100,12 @@ impl TrueSightGuiApp {
         let mut clicked_variant: Option<(ItemId, ItemId)> = None;
         let mut clicked_build_ally: Option<HeroId> = None;
         let mut midway_action = None;
+        let mut toggle_editing = false;
         let mut drag_handle = Rect::NOTHING;
         let mut drag_hit_rect = Rect::NOTHING;
         let mut reset_button = Rect::NOTHING;
         let mut faction_swap_button = Rect::NOTHING;
+        let mut edit_button = Rect::NOTHING;
         let mut picks_col_rect = Rect::NOTHING;
         let mut matrix_rect = Rect::NOTHING;
         let mut build_ally_buttons = [Rect::NOTHING; TEAM_SIZE];
@@ -320,6 +278,26 @@ impl TrueSightGuiApp {
                         reset_button = reset_resp.rect;
                         if reset_resp.clicked() {
                             reset_draft = true;
+                        }
+
+                        if self.session.midway.is_some() && interactive {
+                            let editing = self.overlay_editing;
+                            let hover = if editing {
+                                t::EDIT_DONE
+                            } else {
+                                t::EDIT_OVERLAY
+                            };
+                            let hover = hover.get(self.session.ui_language);
+                            let pencil = overlay_icon_button(
+                                ui,
+                                icon_sz,
+                                P_CYAN,
+                                editing,
+                                hover,
+                                paint_pencil_icon,
+                            );
+                            edit_button = pencil.rect;
+                            toggle_editing = pencil.clicked();
                         }
 
                         let mode_hover = if summary.is_post_draft {
@@ -843,6 +821,11 @@ impl TrueSightGuiApp {
         if let Some(role) = clicked_role {
             self.session.draft.target_role = role;
         }
+        if toggle_editing || (self.overlay_editing && !interactive) {
+            // Letting clicks through also locks the arrangement.
+            self.overlay_editing = toggle_editing && !self.overlay_editing;
+            ui.ctx().request_repaint();
+        }
         if let Some(action) = midway_action {
             self.apply_midway_action(action);
             ui.ctx().request_repaint();
@@ -887,6 +870,7 @@ impl TrueSightGuiApp {
             resize_handle,
             reset_button,
             faction_swap_button,
+            edit_button,
             picks_col_rect,
             matrix_rect,
             build_ally_buttons,
