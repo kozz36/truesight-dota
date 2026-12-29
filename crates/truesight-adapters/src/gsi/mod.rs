@@ -1,13 +1,11 @@
 //! Dota 2 Game State Integration (GSI) adapter.
 //!
-//! - `json`: bounded structural JSON reader.
 //! - `payload`: GSI JSON payloads and custom commands to `DraftEvent`s.
 //! - `queue`: bounded, coalescing draft event queue.
 //! - `listener`: loopback HTTP listener feeding the queue.
 //! - `redact`: removes what identifies a person from a payload.
 //! - `share`: sends redacted payloads to the developers, only after the user agreed.
 
-mod json;
 mod listener;
 mod payload;
 mod queue;

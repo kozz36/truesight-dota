@@ -1,9 +1,9 @@
-//! Minimal bounded JSON reader for GSI payloads (nesting depth capped, no external dependencies).
+//! Minimal bounded JSON reader for GSI payloads and release lists (nesting depth capped, no external dependencies).
 
-/// Maximum JSON nesting depth accepted from GSI payloads.
+/// Maximum JSON nesting depth accepted.
 const MAX_JSON_DEPTH: usize = 16;
 
-pub(super) enum JsonVal {
+pub(crate) enum JsonVal {
     Obj(Vec<(String, JsonVal)>),
     Arr(Vec<JsonVal>),
     Str(String),
@@ -13,14 +13,14 @@ pub(super) enum JsonVal {
 }
 
 impl JsonVal {
-    pub(super) fn get(&self, key: &str) -> Option<&JsonVal> {
+    pub(crate) fn get(&self, key: &str) -> Option<&JsonVal> {
         let JsonVal::Obj(entries) = self else {
             return None;
         };
         entries.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 
-    pub(super) fn as_str(&self) -> Option<&str> {
+    pub(crate) fn as_str(&self) -> Option<&str> {
         if let JsonVal::Str(s) = self {
             Some(s.as_str())
         } else {
@@ -28,7 +28,7 @@ impl JsonVal {
         }
     }
 
-    pub(super) fn as_i32(&self) -> Option<i32> {
+    pub(crate) fn as_i32(&self) -> Option<i32> {
         if let JsonVal::Num(s) | JsonVal::Str(s) = self {
             s.trim().parse().ok()
         } else {
@@ -36,7 +36,7 @@ impl JsonVal {
         }
     }
 
-    pub(super) fn as_u64(&self) -> Option<u64> {
+    pub(crate) fn as_u64(&self) -> Option<u64> {
         if let JsonVal::Num(s) | JsonVal::Str(s) = self {
             s.trim().parse().ok()
         } else {
@@ -167,10 +167,19 @@ impl<'a> JsonParser<'a> {
                         b'r' => out.push('\r'),
                         b't' => out.push('\t'),
                         b'u' => {
-                            let hex = self.src.get(self.pos..self.pos + 4)?;
-                            let cp = u32::from_str_radix(hex, 16).ok()?;
-                            out.push(char::from_u32(cp)?);
-                            self.pos += 4;
+                            let unit = self.parse_hex4()?;
+                            let low = self
+                                .src
+                                .get(self.pos..)
+                                .is_some_and(|s| s.starts_with("\\u"));
+                            // Characters outside the basic plane, like emoji, come as two halves.
+                            let units = if (0xD800..0xDC00).contains(&unit) && low {
+                                self.pos += 2;
+                                vec![unit, self.parse_hex4()?]
+                            } else {
+                                vec![unit]
+                            };
+                            out.push_str(&String::from_utf16_lossy(&units));
                         }
                         _ => return None,
                     }
@@ -188,6 +197,12 @@ impl<'a> JsonParser<'a> {
             }
         }
         None
+    }
+
+    fn parse_hex4(&mut self) -> Option<u16> {
+        let unit = u16::from_str_radix(self.src.get(self.pos..self.pos + 4)?, 16).ok()?;
+        self.pos += 4;
+        Some(unit)
     }
 
     fn parse_number(&mut self) -> Option<JsonVal> {
@@ -221,7 +236,7 @@ impl<'a> JsonParser<'a> {
     }
 }
 
-pub(super) fn parse_json_root(input: &str) -> Option<JsonVal> {
+pub(crate) fn parse_json_root(input: &str) -> Option<JsonVal> {
     let mut parser = JsonParser { src: input, pos: 0 };
     let val = parser.parse_value(0)?;
     parser.skip_ws();

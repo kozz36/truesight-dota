@@ -1,8 +1,8 @@
 //! What leaves the computer when the user agreed to share GSI data, and when.
 
-use crate::gsi::json::parse_json_root;
 use crate::gsi::redact::Redactor;
 use crate::gsi::share::{GsiShare, Pace};
+use crate::json::parse_json_root;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 use truesight_core::ports::PortError;

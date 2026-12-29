@@ -3,8 +3,8 @@
 //! Nothing here may slow the listener down: payloads are thinned out, wait in a small bounded queue
 //! and are dropped when the network cannot keep up.
 
-use super::json::JsonVal;
 use super::redact::{Redactor, random_code};
+use crate::json::JsonVal;
 use crate::platform::post_json;
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};

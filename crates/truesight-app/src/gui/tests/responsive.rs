@@ -194,6 +194,8 @@ fn top_bar_moves_dev_telemetry_and_actions_into_options_panel() {
         "clicking OPTIONS button must open OPTIONS panel"
     );
 
+    // A window that just opened needs a few frames to reach its size.
+    render_at_viewport(&mut app, &ctx, viewport);
     let r1 = render_at_viewport(&mut app, &ctx, viewport);
     let win_rect = r1
         .options_window

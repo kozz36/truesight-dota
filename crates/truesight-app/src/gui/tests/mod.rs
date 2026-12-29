@@ -20,5 +20,6 @@ mod skin;
 mod support;
 mod surfaces;
 mod theming;
+mod updates;
 #[cfg(target_os = "linux")]
 mod wayland_layer;

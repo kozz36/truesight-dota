@@ -817,6 +817,7 @@ impl TrueSightGuiApp {
                     {
                         self.session.set_auto_overlay_with_dota(auto_overlay);
                     }
+                    self.render_updates_section(ui);
                 });
 
             ui.horizontal(|ui| {

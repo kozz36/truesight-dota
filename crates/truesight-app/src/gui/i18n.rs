@@ -1,10 +1,12 @@
 mod midway;
 mod phrases;
 mod sharing;
+mod updates;
 
 pub(super) use midway::*;
 pub(super) use phrases::*;
 pub(super) use sharing::*;
+pub(super) use updates::*;
 
 use super::theme::*;
 use crate::session::UiLanguage;

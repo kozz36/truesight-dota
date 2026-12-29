@@ -1,9 +1,9 @@
 //! Loopback-only HTTP listener for Dota 2 GSI with bounded headers, payloads and queue capacity.
 
-use super::json::{JsonVal, parse_json_root};
 use super::payload::parse_gsi_events_from_root;
 use super::queue::{BoundedDraftQueue, EventQueueStats};
 use super::share::GsiShare;
+use crate::json::{JsonVal, parse_json_root};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::Arc;

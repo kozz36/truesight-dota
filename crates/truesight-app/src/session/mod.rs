@@ -19,6 +19,8 @@ mod stratz;
 mod sync;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(feature = "gui")]
+mod updates;
 
 // Re-exports preserve the pre-split `session::X` paths even where no in-crate caller uses them.
 #[cfg(feature = "gui")]
@@ -43,6 +45,8 @@ pub use overlay::{
 };
 #[allow(unused_imports)]
 pub use stratz::{StratzTokenInfo, parse_stratz_jwt_claims};
+#[cfg(feature = "gui")]
+pub use updates::{UpdateStatus, Updates};
 
 use derived::DerivedCache;
 use std::cell::RefCell;
@@ -54,6 +58,7 @@ use truesight_adapters::item_repo::SeededItemMetaRepository;
 use truesight_adapters::sync::{
     BracketConfig, LocalCacheManager, load_app_config, load_app_config_from,
 };
+use truesight_adapters::update::UpdateChannel;
 use truesight_core::domain::{
     Bracket, DraftState, HeroId, ItemId, Role, Side, TEAM_SIZE, counter_trait_table_patch,
 };
@@ -149,6 +154,10 @@ pub struct AppSession {
     pub midway_layout: MidwayLayout,
     /// Whether GSI data may be sent to the developers; `None` until the user answers.
     pub share_gsi: Option<bool>,
+    /// Chosen releases; `None` follows the kind of version that is running.
+    pub update_channel: Option<UpdateChannel>,
+    /// Install new versions without asking, while Dota 2 is closed.
+    pub auto_update: bool,
 }
 
 impl Drop for AppSession {
@@ -277,6 +286,8 @@ impl AppSession {
             midway: None,
             midway_layout: ui_cfg.midway_layout,
             share_gsi: ui_cfg.share_gsi,
+            update_channel: ui_cfg.update_channel,
+            auto_update: ui_cfg.auto_update,
         })
     }
 }

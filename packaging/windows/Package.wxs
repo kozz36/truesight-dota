@@ -6,7 +6,8 @@
              Scope="perUser">
 
         <SummaryInformation Description="Native 5v5 draft analyzer and recommender for Dota 2" />
-        <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+        <!-- MSI versions have no "-rc.N", so test versions of one release share a number. -->
+        <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
         <MediaTemplate EmbedCab="yes" />
         <Icon Id="TrueSightGem.ico" SourceFile="$(var.StageDir)\truesight-dota.ico" />
         <Property Id="ARPPRODUCTICON" Value="TrueSightGem.ico" />

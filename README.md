@@ -69,6 +69,7 @@ Details per platform (Wayland, KDE shortcuts, troubleshooting capture): [`docs/p
 | **PASS** (`Ctrl+Shift+T`) | Makes the overlay click-through so it never blocks the game. Press again to unlock. The shortcut can be changed in Options. |
 | **Theme** (Options → Appearance) | Gem of True Sight (default), Bloodstone, Octarine Core, Aghanim's Scepter, Ethereal Blade, Aether Lens or Sober. The overlay can follow the app or always stay Sober. Each rendered theme has its own ambient light, which flares up on a click (at most once every 10 seconds by default, adjustable from 5 to 60); it can be turned off, always pauses during a match and never runs in the overlay. |
 | **Midway of Madness event view** (Options, experimental) | The overlay switches to the four-player event: it reads your team from the screen (you can also click heroes), shows who fits best next, the items and skill order winning players use, and which item path of your own shop they took most. The **pencil** in the overlay lets you move or hide its sections. Rates mix every difficulty. |
+| **Updates** (Options) | Choose official versions only or test versions (RC) too, check with the button, and install with one more click. **Update automatically** is off by default; when on, new versions are installed while Dota 2 is closed. |
 
 The in-app **Quick Guide** (the `i` button in the top bar) walks through the same steps.
 

@@ -339,5 +339,48 @@ pub(crate) fn post_json(url: &str, body: &str, context: &str) -> Result<(), Port
     }
 }
 
+/// Downloads `url` to `file` over HTTPS, following redirects only to HTTPS.
+pub(crate) fn download(url: &str, file: &Path, max_bytes: u64, max_secs: u32) -> bool {
+    let mut cmd = Command::new("curl");
+    configure_background_command(&mut cmd);
+    cmd.args(["-fsSL", "--proto", "=https", "--proto-redir", "=https"])
+        .args([
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            &max_secs.to_string(),
+        ])
+        .args(["--max-filesize", &max_bytes.to_string(), "-o"])
+        .arg(file)
+        .arg(url)
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Runs `cmd` without input or output and reports whether it succeeded within `limit`.
+pub(crate) fn succeeds_within(mut cmd: Command, limit: std::time::Duration) -> bool {
+    use std::process::Stdio;
+    use std::time::Instant;
+
+    configure_background_command(&mut cmd);
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let Ok(mut child) = cmd.spawn() else {
+        return false;
+    };
+    let start = Instant::now();
+    while start.elapsed() < limit {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(_) => break,
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    false
+}
+
 #[cfg(test)]
 mod tests;

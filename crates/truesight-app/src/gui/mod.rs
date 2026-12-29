@@ -27,6 +27,7 @@ mod team_card;
 mod tests;
 pub mod theme;
 mod top_bar;
+mod updates;
 pub mod viewmodel;
 #[cfg(target_os = "linux")]
 mod wayland_layer;
@@ -37,7 +38,7 @@ pub use theme::{Tone, fmt_pct, fmt_val, tone_for_user};
 pub use viewmodel::{compute_comp_diagnostic, compute_slot_breakdown, enemy_counter_col_avg};
 
 use crate::AppSession;
-use crate::session::UiTheme;
+use crate::session::{UiTheme, Updates};
 use eframe::egui::{self, Align, Align2, Layout, Margin, Rect, RichText, Vec2, vec2};
 use skin::pal;
 use theme::{GuiTextureCache, hud_modal_frame};
@@ -134,6 +135,7 @@ pub struct TrueSightGuiApp {
     hotkey_listener: Option<hotkey::GlobalHotkeyListener>,
     pub(super) hotkey_recording: bool,
     dota_watcher: Option<dota_watch::DotaProcessWatcher>,
+    updates: Updates,
 }
 
 impl Drop for TrueSightGuiApp {
@@ -228,6 +230,7 @@ impl TrueSightGuiApp {
             hotkey_listener: None,
             hotkey_recording: false,
             dota_watcher: None,
+            updates: Updates::default(),
         }
     }
 
@@ -415,6 +418,7 @@ impl TrueSightGuiApp {
         self.session
             .poll_live_sources(self.gsi_listener.as_mut(), self.vision_worker.as_mut());
         self.sync_dota_watcher();
+        self.poll_updates(ctx);
         self.poll_stratz_clipboard_watcher();
         self.poll_stratz_clipboard_paste();
         if self
@@ -834,11 +838,14 @@ pub fn run_gui(
     vision_worker: Option<BoundedVisionWorker>,
 ) -> Result<(), String> {
     let options = build_native_options();
+    let updates = Updates::for_running_program();
+    let restart = updates.restart_command();
     eframe::run_native(
         "TrueSight Dota",
         options,
         Box::new(move |cc| {
             let mut app = TrueSightGuiApp::new(session, gsi_listener, vision_worker);
+            app.updates = updates;
             let detected_backend = overlay_backend::detect_overlay_backend();
             #[cfg(target_os = "linux")]
             if detected_backend == overlay_backend::OverlayBackendKind::WaylandLayerShell {
@@ -867,5 +874,8 @@ pub fn run_gui(
             Ok(Box::new(app))
         }),
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    // The ports and the windows of this copy are free by now.
+    restart.run_if_requested();
+    Ok(())
 }

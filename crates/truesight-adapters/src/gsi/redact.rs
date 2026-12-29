@@ -3,7 +3,7 @@
 //! Known identifiers are dropped by key, whatever they are nested in. As a second barrier, only
 //! machine-like texts (`npc_dota_hero_lina`) pass: names, chat and paths do not look like that.
 
-use super::json::JsonVal;
+use crate::json::JsonVal;
 use std::collections::VecDeque;
 use std::hash::{BuildHasher, RandomState};
 

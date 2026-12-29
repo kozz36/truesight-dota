@@ -101,18 +101,7 @@ impl TrueSightGuiApp {
                     (OverlayTheme::SameAsApp, tr.overlay_theme_same),
                 ] {
                     let on = self.session.overlay_theme == value;
-                    let button =
-                        egui::Button::new(RichText::new(label).size(9.5).strong().color(if on {
-                            pal().void
-                        } else {
-                            pal().muted
-                        }))
-                        .fill(if on { pal().accent } else { pal().plate })
-                        .stroke(Stroke::new(
-                            1.0_f32,
-                            if on { pal().accent } else { pal().line },
-                        ));
-                    if ui.add(button).clicked() && !on {
+                    if ui.add(choice_button(label, on)).clicked() && !on {
                         self.session.set_overlay_theme(value);
                         #[cfg(target_os = "linux")]
                         self.overlay_rasterizer.invalidate();
@@ -122,6 +111,18 @@ impl TrueSightGuiApp {
             });
         });
     }
+}
+
+/// One of a few choices in a row; the current one is filled.
+pub(super) fn choice_button(label: &str, on: bool) -> egui::Button<'_> {
+    let (text, fill, line) = if on {
+        (pal().void, pal().accent, pal().accent)
+    } else {
+        (pal().muted, pal().plate, pal().line)
+    };
+    egui::Button::new(RichText::new(label).size(9.5).strong().color(text))
+        .fill(fill)
+        .stroke(Stroke::new(1.0_f32, line))
 }
 
 pub(super) fn section_label(ui: &mut egui::Ui, text: &str) {

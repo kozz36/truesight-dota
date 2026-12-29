@@ -8,6 +8,7 @@ use super::{
 };
 use std::path::{Path, PathBuf};
 use truesight_adapters::sync::{LocalCacheManager, config_file_path};
+use truesight_adapters::update::UpdateChannel;
 
 /// Supported GUI display languages (`[ES]`, `[EN]`, `[RU]`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -81,6 +82,9 @@ pub struct UiConfig {
     pub midway_layout: MidwayLayout,
     /// See [`AppSession::share_gsi`].
     pub share_gsi: Option<bool>,
+    /// See [`AppSession::update_channel`].
+    pub update_channel: Option<UpdateChannel>,
+    pub auto_update: bool,
 }
 
 impl Default for UiConfig {
@@ -102,6 +106,8 @@ impl Default for UiConfig {
             click_rest_secs: DEFAULT_CLICK_REST_SECS,
             midway_layout: MidwayLayout::default(),
             share_gsi: None,
+            update_channel: None,
+            auto_update: false,
         }
     }
 }
@@ -202,6 +208,8 @@ pub fn load_ui_config_from_dir(config_dir: &Path) -> UiConfig {
             "midway_layout" => cfg.midway_layout = MidwayLayout::parse(val),
             // Anything unclear counts as not answered, never as a yes.
             "share_gsi" => cfg.share_gsi = val.parse().ok(),
+            "update_channel" => cfg.update_channel = UpdateChannel::parse(val),
+            "auto_update" => cfg.auto_update = val == "true",
             "pass_hotkey" => {
                 if let Some(hk) = PassHotkey::parse(val) {
                     cfg.pass_hotkey = hk;
@@ -301,6 +309,11 @@ pub fn save_ui_config_to_dir(config_dir: &Path, cfg: &UiConfig) -> Result<(), St
     if let Some(share) = cfg.share_gsi {
         body.push_str(&format!("share_gsi = {share}\n"));
     }
+    if let Some(channel) = cfg.update_channel {
+        let channel = channel.as_config_str();
+        body.push_str(&format!("update_channel = \"{channel}\"\n"));
+    }
+    body.push_str(&format!("auto_update = {}\n", cfg.auto_update));
     if let Some(token) = cfg.stratz_api_token.as_deref().filter(|t| !t.is_empty()) {
         let escaped = token.replace('"', "");
         body.push_str(&format!("stratz_api_token = \"{escaped}\"\n"));
@@ -375,6 +388,8 @@ impl AppSession {
             self.click_rest_secs = ui_cfg.click_rest_secs;
             self.midway_layout = ui_cfg.midway_layout;
             self.share_gsi = ui_cfg.share_gsi;
+            self.update_channel = ui_cfg.update_channel;
+            self.auto_update = ui_cfg.auto_update;
             if is_stratz_exp_expired(resolved_exp, now) {
                 self.cache_mgr.stratz_api_token = None;
                 self.cache_mgr.stratz_token_exp = None;
@@ -405,6 +420,8 @@ impl AppSession {
                 click_rest_secs: self.click_rest_secs,
                 midway_layout: self.midway_layout,
                 share_gsi: self.share_gsi,
+                update_channel: self.update_channel,
+                auto_update: self.auto_update,
             };
             if let Err(err) = save_ui_config_to_dir(dir, &cfg) {
                 self.last_sync_notice = Some(format!(

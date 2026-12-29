@@ -1,6 +1,6 @@
 //! Structural GSI JSON payload parsing into `DraftEvent`s, including the `truesight_pick` command.
 
-use super::json::{JsonVal, parse_json_root};
+use crate::json::{JsonVal, parse_json_root};
 use truesight_core::domain::{Faction, HeroId, Role, Side};
 use truesight_core::ports::DraftEvent;
 
