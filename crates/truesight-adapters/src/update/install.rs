@@ -89,16 +89,15 @@ pub(super) fn install_archive(
     }
 
     let folder = program.parent().ok_or(UpdateError::Folder)?;
-    let is_companion = |path: &Path| COMPANIONS.iter().any(|name| path.ends_with(name));
-    let mut moves = Vec::new();
-    if !is_companion(program) {
-        moves.push((new_program.clone(), program.to_path_buf()));
-    }
+    // On Windows the running program can be either of the two; elsewhere it may have been renamed.
+    let own_name = COMPANIONS
+        .into_iter()
+        .find(|name| program.ends_with(name))
+        .unwrap_or(PROGRAM);
+    let mut moves = vec![(unpacked.join(own_name), program.to_path_buf())];
     for name in COMPANIONS.into_iter().chain([PROGRAM]) {
         let (new, old) = (unpacked.join(name), folder.join(name));
-        if new.is_file() && old.is_file() && old != program {
-            moves.push((new, old));
-        } else if old == program && is_companion(program) {
+        if old != program && old.is_file() && new.is_file() {
             moves.push((new, old));
         }
     }
