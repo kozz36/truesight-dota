@@ -420,6 +420,7 @@ fn should_coalesce(existing: &DraftEvent, incoming: &DraftEvent) -> bool {
         | (PlayerSteamIdDetected { .. }, PlayerSteamIdDetected { .. })
         | (LocalPlayerHeroDetected { .. }, LocalPlayerHeroDetected { .. })
         | (InventoryUpdated { .. }, InventoryUpdated { .. })
+        | (TopBarSeen { .. }, TopBarSeen { .. })
         | (MidwayTeamSeen { .. }, MidwayTeamSeen { .. })
         | (MidwayShopSeen { .. }, MidwayShopSeen { .. }) => true,
         (

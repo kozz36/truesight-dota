@@ -1,8 +1,10 @@
+mod gsi;
 mod midway;
 mod phrases;
 mod sharing;
 mod updates;
 
+pub(super) use gsi::*;
 pub(super) use midway::*;
 pub(super) use phrases::*;
 pub(super) use sharing::*;

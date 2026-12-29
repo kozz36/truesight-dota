@@ -1,6 +1,7 @@
 mod appearance;
 mod build_bar;
 mod effects;
+mod gsi_notice;
 mod hotkey;
 mod i18n;
 mod item_upgrades;

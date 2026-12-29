@@ -508,18 +508,19 @@ impl TrueSightGuiApp {
                             ui.horizontal(|ui| {
                                 let (dot_r, _) =
                                     ui.allocate_exact_size(vec2(7.0, 7.0), Sense::hover());
-                                ui.painter().rect_filled(dot_r, 0.0, P_GEM);
+                                let missing = self.session.is_gsi_missing();
+                                let dot = if missing { P_DIRE } else { P_GEM };
+                                ui.painter().rect_filled(dot_r, 0.0, dot);
+                                let state = if missing {
+                                    super::i18n::GSI_MISSING.get(lang).into()
+                                } else {
+                                    super::i18n::localize(lang, &self.session.last_gsi_state)
+                                };
                                 ui.add(
                                     egui::Label::new(
-                                        RichText::new(format!(
-                                            "GSI · {}",
-                                            super::i18n::localize(
-                                                lang,
-                                                &self.session.last_gsi_state
-                                            )
-                                        ))
-                                        .size(10.5)
-                                        .color(pal().text),
+                                        RichText::new(format!("GSI · {state}"))
+                                            .size(10.5)
+                                            .color(pal().text),
                                     )
                                     .wrap(),
                                 );

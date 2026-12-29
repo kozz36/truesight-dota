@@ -2,6 +2,7 @@ mod alternate_portraits;
 mod hero_coverage;
 mod hud;
 mod ingame;
+mod ingame_bar;
 mod ingame_hud;
 mod midway;
 mod pickphase;

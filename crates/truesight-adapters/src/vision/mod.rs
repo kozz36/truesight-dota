@@ -1,4 +1,5 @@
 mod capture;
+mod match_bar;
 mod midway;
 #[cfg(test)]
 mod tests;

@@ -117,6 +117,8 @@ pub struct AppSession {
     last_rules_state: Option<String>,
     /// When GSI last reported a game state.
     last_rules_state_at: Option<std::time::Instant>,
+    /// Whether the top bar on screen is the one of a match, for when GSI reports nothing.
+    match_bar_seen: bool,
     vision_reset_pending: bool,
     vision_slots: [[Option<HeroId>; TEAM_SIZE]; 2],
     vision_owned: Vec<(Side, HeroId)>,
@@ -252,6 +254,7 @@ impl AppSession {
             }),
             last_rules_state: None,
             last_rules_state_at: None,
+            match_bar_seen: false,
             vision_reset_pending: false,
             vision_slots: [[None; TEAM_SIZE]; 2],
             vision_owned: Vec::new(),

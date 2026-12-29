@@ -32,10 +32,20 @@ impl AppSession {
 
     /// `true` while the game is being played, regardless of the panel the user chose to see.
     pub fn is_match_running(&self) -> bool {
-        matches!(
-            self.last_rules_state.as_deref(),
-            Some("DOTA_GAMERULES_STATE_PRE_GAME" | "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS")
-        )
+        self.last_rules_state
+            .as_deref()
+            .map_or(self.match_bar_seen, |state| {
+                matches!(
+                    state,
+                    "DOTA_GAMERULES_STATE_PRE_GAME" | "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"
+                )
+            })
+    }
+
+    /// `true` when a match is on screen but Dota 2 has sent nothing since the app started, which
+    /// means that its GSI file or launch option is missing.
+    pub fn is_gsi_missing(&self) -> bool {
+        self.match_bar_seen && self.last_rules_state.is_none()
     }
 
     /// `true` while a match is running and GSI still reports it at `now`. Quitting Dota 2 or leaving to its

@@ -1,3 +1,4 @@
+use super::match_bar::MatchBarTracker;
 use super::midway::{MidwayCatalog, MidwayReading, MidwayTracker};
 use super::*;
 use crate::gsi::{BoundedDraftQueue, EventQueueStats};
@@ -29,7 +30,7 @@ type FrameCandidates = ([SlotCandidate; 5], [SlotCandidate; 5]);
 
 /// What one picture showed, before hysteresis.
 enum FrameReading {
-    Draft(FrameCandidates),
+    Draft(TopBarLayout, FrameCandidates),
     Midway(MidwayReading),
 }
 
@@ -125,6 +126,7 @@ pub struct VisionCaptureAdapter<S: ScreenFrameSource> {
     /// Loaded the first time the event view is used.
     midway_catalog: Option<MidwayCatalog>,
     midway_tracker: MidwayTracker,
+    match_bar: MatchBarTracker,
 }
 
 impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
@@ -143,7 +145,13 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
             last_capture_strip_rect: None,
             midway_catalog: None,
             midway_tracker: MidwayTracker::default(),
+            match_bar: MatchBarTracker::default(),
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn source_mut(&mut self) -> &mut S {
+        &mut self.source
     }
 
     pub fn set_ally_faction(&mut self, faction: Faction) {
@@ -158,6 +166,8 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
         self.replay_dire = [true; 5];
         self.pending_radiant = [None; 5];
         self.pending_dire = [None; 5];
+        // Events still in the queue are discarded with a remap, so the phase is told again.
+        self.match_bar = MatchBarTracker::default();
     }
 
     pub fn set_capture_mode(&mut self, mode: VisionCaptureMode) {
@@ -187,6 +197,7 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
         self.pending_dire = [None; 5];
         self.last_capture_strip_rect = None;
         self.midway_tracker = MidwayTracker::default();
+        self.match_bar = MatchBarTracker::default();
     }
 
     fn evaluate_side_slots(
@@ -405,7 +416,7 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
         }
 
         let candidates = select_best_layout_candidates(&layout_batches)
-            .map(|(_, radiant, dire)| FrameReading::Draft((radiant, dire)));
+            .map(|(layout, radiant, dire)| FrameReading::Draft(layout, (radiant, dire)));
         if candidates.is_none() {
             self.clear_pending_slots();
         }
@@ -413,15 +424,17 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
     }
 
     fn accept_reading(&mut self, reading: FrameReading) -> Vec<DraftEvent> {
-        let (best_rad, best_dire) = match reading {
-            FrameReading::Draft(slots) => slots,
+        let (layout, (best_rad, best_dire)) = match reading {
+            FrameReading::Draft(layout, slots) => (layout, slots),
             FrameReading::Midway(reading) => return self.midway_tracker.accept(reading),
         };
         let (rad_side, dire_side) = match self.ally_faction {
             Faction::Radiant => (Side::Allies, Side::Enemies),
             Faction::Dire => (Side::Enemies, Side::Allies),
         };
-        let mut events = Vec::new();
+        let seen = best_rad.iter().chain(&best_dire).flatten().count();
+        let playing = self.match_bar.accept(layout, seen);
+        let mut events = Vec::from_iter(playing.map(|playing| DraftEvent::TopBarSeen { playing }));
         for slot in 0..5 {
             resolve_slot_transition(
                 rad_side,

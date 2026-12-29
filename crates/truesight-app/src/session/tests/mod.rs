@@ -5,6 +5,7 @@ mod derived;
 mod draft;
 mod inventory;
 mod item_refresh;
+mod match_bar;
 mod match_lifecycle;
 mod midway;
 mod overlay_geometry;

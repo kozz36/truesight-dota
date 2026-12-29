@@ -75,6 +75,7 @@ The in-app **Quick Guide** (the `i` button in the top bar) walks through the sam
 
 ## Troubleshooting
 
+- **The overlay stays on picks during a match, or shows no items**: Dota 2 is not sending game data. Options shows it in red next to "GSI". Run `install-gsi.ps1` (on Linux, copy the GSI file), add the `-gamestateintegration` launch option and restart Dota 2.
 - **Picks are not detected**: check the GSI file location and the `-gamestateintegration` launch option, then restart Dota 2. Exclusive fullscreen can block screen capture; use Borderless Window.
 - **The overlay hides behind Dota 2 on Linux Wayland**: see the Wayland notes in [`docs/platforms-and-assets.md`](docs/platforms-and-assets.md).
 - **Stats look out of date**: press **SYNC DB** in Options to refresh from OpenDota.

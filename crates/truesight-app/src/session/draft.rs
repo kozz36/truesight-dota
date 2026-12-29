@@ -142,6 +142,7 @@ impl AppSession {
         self.replaced_anchor_slot = None;
         self.build_view_hero = None;
         self.pending_item_build_refresh = false;
+        self.match_bar_seen = false;
         self.vision_reset_pending = true;
         self.vision_slots = [[None; TEAM_SIZE]; 2];
         self.vision_owned.clear();

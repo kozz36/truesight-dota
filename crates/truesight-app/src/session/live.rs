@@ -119,6 +119,13 @@ impl AppSession {
                 self.vision_owned.retain(|&(_, id)| id != hero_id);
                 self.apply_side_pick(side, slot, hero_id, role);
             }
+            DraftEvent::TopBarSeen { playing } => {
+                let was_build_view = self.is_post_draft_build_view();
+                self.match_bar_seen = playing;
+                if !was_build_view && self.is_post_draft_build_view() {
+                    let _ = self.request_item_build_refresh_if_uncached();
+                }
+            }
             DraftEvent::BanDetected { hero_id } => {
                 if !self.draft.is_unavailable(hero_id) {
                     let _ = self.draft.toggle_ban(hero_id);
@@ -217,6 +224,10 @@ impl AppSession {
         // would undo manual replacements and subsequent GSI side corrections.
         let mut fresh_slots = [[None; TEAM_SIZE]; 2];
         for event in events {
+            if matches!(event, DraftEvent::TopBarSeen { .. }) {
+                self.apply_event(event);
+                continue;
+            }
             if let DraftEvent::PickDetected {
                 side,
                 slot,

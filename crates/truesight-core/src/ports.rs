@@ -77,6 +77,10 @@ pub enum DraftEvent {
         item_slugs: Vec<String>,
     },
     DraftReset,
+    /// The top bar on screen is the one of a match being played (`playing`) or of hero selection.
+    TopBarSeen {
+        playing: bool,
+    },
     /// Heroes on the team bar of the Midway of Madness event, by position. During the run the
     /// local player comes first; in hero selection (`picking`) the order is the seat order.
     MidwayTeamSeen {

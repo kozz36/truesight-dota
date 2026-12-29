@@ -415,8 +415,12 @@ impl TrueSightGuiApp {
         self.configure_visuals(ctx);
         self.textures.ensure_loaded(ctx);
 
+        let gsi_was_missing = self.session.is_gsi_missing();
         self.session
             .poll_live_sources(self.gsi_listener.as_mut(), self.vision_worker.as_mut());
+        if !gsi_was_missing && self.session.is_gsi_missing() {
+            self.status_banner = i18n::GSI_MISSING.get(self.session.ui_language).into();
+        }
         self.sync_dota_watcher();
         self.poll_updates(ctx);
         self.poll_stratz_clipboard_watcher();
