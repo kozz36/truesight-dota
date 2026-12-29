@@ -766,13 +766,17 @@ impl TrueSightGuiApp {
                     )
                 });
 
-                if primary_released || pointer_gone || !focused {
+                // The pointer can leave the overlay for a moment while its size follows it.
+                let resizing = self.overlay_resized_by_app && self.overlay_resize_armed.is_some();
+                if primary_released || (pointer_gone && !resizing) || !focused {
                     self.overlay_drag_armed = None;
                     self.overlay_resize_armed = None;
                 } else {
                     if primary_pressed && let Some(pos) = press_origin.or(latest_pos) {
                         if resize_handle.contains(pos) {
                             self.overlay_resize_armed = Some(pos);
+                            self.overlay_resize_grip =
+                                ui.ctx().content_rect().size() - pos.to_vec2();
                             self.overlay_drag_armed = None;
                         } else if drag_hit_rect.contains(pos) {
                             self.overlay_drag_armed = Some(pos);
@@ -792,6 +796,12 @@ impl TrueSightGuiApp {
                             ui.ctx().stop_dragging();
                             ui.ctx()
                                 .input_mut(|i| i.pointer = egui::PointerState::default());
+                        } else if self.overlay_resized_by_app {
+                            if self.overlay_resize_armed.is_some()
+                                && let Some(pos) = latest_pos
+                            {
+                                resize_started = self.follow_resize(ui.ctx(), pos);
+                            }
                         } else if let Some(origin) = self.overlay_resize_armed
                             && let Some(pos) = latest_pos
                             && (pos - origin).length() >= 3.0

@@ -102,6 +102,11 @@ pub struct TrueSightGuiApp {
     pub(super) overlay_passthrough_repaint_frames: u8,
     pub(super) overlay_drag_armed: Option<egui::Pos2>,
     pub(super) overlay_resize_armed: Option<egui::Pos2>,
+    /// The app changes the size itself instead of the system. Windows would offer to snap the overlay
+    /// to the edges of the screen, and stretch or move it.
+    overlay_resized_by_app: bool,
+    /// From the point of the corner that the pointer holds to the end of the overlay.
+    overlay_resize_grip: Vec2,
     /// The user is arranging the sections of the event overlay.
     pub(super) overlay_editing: bool,
     pub(super) overlay_viewport_sync: overlay_sync::OverlayViewportSyncState,
@@ -211,6 +216,8 @@ impl TrueSightGuiApp {
             overlay_passthrough_repaint_frames: 0,
             overlay_drag_armed: None,
             overlay_resize_armed: None,
+            overlay_resize_grip: Vec2::ZERO,
+            overlay_resized_by_app: cfg!(target_os = "windows"),
             overlay_editing: false,
             overlay_viewport_sync: overlay_sync::OverlayViewportSyncState::default(),
             last_overlay_is_post_draft: None,

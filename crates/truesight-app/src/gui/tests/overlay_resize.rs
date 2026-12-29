@@ -8,6 +8,7 @@ use eframe::egui::pos2;
 fn overlay_drag_and_resize_handles_emit_start_drag_and_begin_resize_commands() {
     let mut app = TrueSightGuiApp::new(make_5v5_gui_session(), None, None);
     app.onboarding_open = false;
+    app.overlay_resized_by_app = false;
     app.session.overlay_mode = true;
     app.session.set_overlay_click_through(false);
 
@@ -275,6 +276,7 @@ fn overlay_drag_and_resize_handles_emit_start_drag_and_begin_resize_commands() {
 fn overlay_resize_grip_remains_inside_minimum_280x160_viewport_and_starts_resize() {
     let mut app = TrueSightGuiApp::new(make_5v5_gui_session(), None, None);
     app.onboarding_open = false;
+    app.overlay_resized_by_app = false;
     app.session.overlay_mode = true;
     app.session.set_overlay_click_through(false);
 
@@ -694,4 +696,113 @@ fn live_overlay_viewport_fractional_dpi_and_boundary_clamp_do_not_oscillate() {
             "ppp={ppp}: fractional DPI quantization must converge with <=1 InnerSize command, emitted {total_size_cmds}"
         );
     }
+}
+
+/// The overlay at (100, 300) on a 1920x1080 monitor, with the size that the app asked for last.
+struct Resized {
+    app: TrueSightGuiApp,
+    ctx: egui::Context,
+    size: Vec2,
+}
+
+impl Resized {
+    fn new() -> Self {
+        let mut app = TrueSightGuiApp::new(make_5v5_gui_session(), None, None);
+        app.onboarding_open = false;
+        app.overlay_resized_by_app = true;
+        app.session.overlay_mode = true;
+        app.session.set_overlay_click_through(false);
+        let monitor = crate::session::MonitorRect::new(0.0, 0.0, 1920.0, 1080.0);
+        app.session.set_known_monitors(vec![monitor]);
+        Self {
+            app,
+            ctx: egui::Context::default(),
+            size: vec2(380.0, 230.0),
+        }
+    }
+
+    /// One frame; returns every command except the size, which is applied like a window does.
+    fn frame(&mut self, events: Vec<egui::Event>) -> Vec<egui::ViewportCommand> {
+        let window = Rect::from_min_size(pos2(100.0, 300.0), self.size);
+        let mut input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, self.size)),
+            events,
+            ..Default::default()
+        };
+        let info = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        (info.outer_rect, info.inner_rect) = (Some(window), Some(window));
+        let app = &mut self.app;
+        let output = run_test_ui(&self.ctx, input, |ui| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| app.render_overlay_panel(ui));
+        });
+        let mut others = output.viewport_output[&egui::ViewportId::ROOT]
+            .commands
+            .clone();
+        others.retain(|command| {
+            if let egui::ViewportCommand::InnerSize(size) = command {
+                self.size = *size;
+            }
+            !matches!(command, egui::ViewportCommand::InnerSize(_))
+        });
+        others
+    }
+
+    fn button(&mut self, pos: egui::Pos2, pressed: bool) {
+        let button = egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        self.frame(vec![egui::Event::PointerMoved(pos), button]);
+    }
+}
+
+#[test]
+fn the_app_resizes_the_overlay_without_the_window_system_or_leaving_the_monitor() {
+    let mut overlay = Resized::new();
+    let corner = |overlay: &Resized| (overlay.size - vec2(4.0, 4.0)).to_pos2();
+    let start = corner(&overlay);
+    overlay.button(start, true);
+    for (moved, expected) in [
+        (vec2(60.0, 90.0), vec2(440.0, 320.0)),
+        (vec2(100.0, 120.0), vec2(480.0, 350.0)),
+        // To the bottom of the screen and past it, where Windows would snap the window.
+        (vec2(100.0, 2000.0), vec2(480.0, 720.0)),
+        (vec2(-900.0, -900.0), vec2(280.0, 160.0)),
+        (vec2(20.0, 10.0), vec2(400.0, 240.0)),
+    ] {
+        let mut commands = overlay.frame(vec![
+            egui::Event::PointerGone,
+            egui::Event::PointerMoved(start + moved),
+        ]);
+        commands.extend(overlay.frame(Vec::new()));
+        assert_eq!(overlay.size, expected);
+        let native = commands.iter().any(|command| {
+            matches!(
+                command,
+                egui::ViewportCommand::BeginResize(_) | egui::ViewportCommand::OuterPosition(_)
+            )
+        });
+        assert!(!native, "{commands:?}");
+    }
+    let end = corner(&overlay);
+    overlay.button(end, false);
+    overlay.frame(vec![egui::Event::PointerMoved(end + vec2(80.0, 80.0))]);
+    assert_eq!(overlay.size, vec2(400.0, 240.0), "released");
+
+    let monitor = crate::session::MonitorRect::new(0.0, 0.0, 560.0, 700.0);
+    overlay.app.session.set_known_monitors(vec![monitor]);
+    overlay.button(end, true);
+    overlay.frame(vec![egui::Event::PointerMoved(end + vec2(900.0, 900.0))]);
+    assert_eq!(overlay.size, vec2(460.0, 400.0), "up to the edges");
+}
+
+#[test]
+fn windows_cannot_snap_an_overlay_that_the_app_resizes() {
+    let builder = crate::gui::overlay_sync::without_snapping(egui::ViewportBuilder::default());
+    assert_eq!(builder.resizable, Some(false));
+    assert_eq!(builder.maximize_button, Some(false));
 }

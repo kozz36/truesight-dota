@@ -125,7 +125,64 @@ fn should_suppress_repeated_cmd(
     same_target && same_candidate
 }
 
+/// A window without a sizing border or a maximize button is left alone by the snapping of Windows.
+pub(super) fn without_snapping(builder: egui::ViewportBuilder) -> egui::ViewportBuilder {
+    builder.with_resizable(false).with_maximize_button(false)
+}
+
 impl TrueSightGuiApp {
+    /// Makes the overlay follow the pointer that holds its corner, inside the monitor. The top left
+    /// corner stays in place. Returns whether the size changes.
+    pub(super) fn follow_resize(&mut self, vctx: &egui::Context, pointer: egui::Pos2) -> bool {
+        let (size, corner, native_ppp, ctx_ppp) = vctx.input(|i| {
+            let window = i.viewport();
+            (
+                i.content_rect().size(),
+                window.outer_rect.or(window.inner_rect).map(|r| r.min),
+                window.native_pixels_per_point,
+                i.pixels_per_point(),
+            )
+        });
+        let active = self.session.active_overlay_geometry();
+        let min = if self.session.is_post_draft_build_view() {
+            egui::vec2(220.0, 104.0)
+        } else {
+            egui::vec2(280.0, 160.0)
+        };
+        let mut max = egui::vec2(840.0, 720.0);
+        if let Some(corner) = corner {
+            let ppp = crate::session::AppSession::resolve_effective_pixels_per_point(
+                native_ppp,
+                ctx_ppp,
+                vctx.zoom_factor(),
+            );
+            let live = OverlayGeometry {
+                x: corner.x,
+                y: corner.y,
+                width: size.x,
+                height: size.y,
+                ..active
+            };
+            let live = live.scale_to_desktop_pixels(ppp);
+            if let Some(monitor) = self.session.resolve_monitor_for_overlay(live) {
+                let room = egui::vec2(
+                    monitor.x + monitor.width - live.x,
+                    monitor.y + monitor.height - live.y,
+                );
+                max = max.min(room / ppp).max(min);
+            }
+        }
+        // Measured from the fixed corner, so a size that is applied late does not add up.
+        let wanted = (pointer.to_vec2() + self.overlay_resize_grip).clamp(min, max);
+        if (wanted - size).abs().max_elem() < 0.5 {
+            return false;
+        }
+        self.overlay_viewport_sync.begin_programmatic_move();
+        vctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(wanted));
+        vctx.request_repaint();
+        true
+    }
+
     /// Reads live overlay viewport position, size, and monitor bounds, clamps them against
     /// the active monitor and top-bar capture strip, enforces any correction via viewport commands,
     /// and persists updated geometry to `ui_config.toml`.

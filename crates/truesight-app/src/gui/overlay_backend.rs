@@ -820,7 +820,11 @@ impl super::TrueSightGuiApp {
         let overlay_id = egui::ViewportId::from_hash_of("truesight_compact_overlay");
         let is_post_draft = self.session.is_post_draft_build_view();
         let target_geom = self.session.active_overlay_geometry();
-        let builder = super::overlay::build_overlay_viewport_builder(target_geom, is_post_draft);
+        let mut builder =
+            super::overlay::build_overlay_viewport_builder(target_geom, is_post_draft);
+        if self.overlay_resized_by_app {
+            builder = super::overlay_sync::without_snapping(builder);
+        }
         ctx.show_viewport_immediate(overlay_id, builder, |vui, _class| {
             let vctx = vui.ctx().clone();
             if self
