@@ -8,6 +8,8 @@ use std::collections::HashMap;
 
 /// Players in an event run.
 pub const MIDWAY_TEAM_SIZE: usize = 4;
+/// Item paths the shop between two phases offers at once.
+pub const MIDWAY_SHOP_PATHS: usize = 3;
 
 /// One candidate for the next free place of a lineup.
 #[derive(Debug, Clone, Copy, PartialEq)]

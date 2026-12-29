@@ -1,6 +1,6 @@
-use super::RgbFrame;
 #[cfg(target_os = "windows")]
 use super::ScreenFrameSource;
+use super::{CaptureRegion, RgbFrame};
 use std::path::PathBuf;
 use truesight_core::ports::PortError;
 #[cfg(target_os = "windows")]
@@ -126,6 +126,16 @@ where
 /// Extracts the top 8% Dota 2 hero top-bar strip from a full-window RGBA buffer (`width x height`),
 /// matching X11 capture geometry while avoiding full-frame RGB copies.
 pub fn rgba_to_topbar_rgb_frame(rgba: &[u8], width: usize, height: usize) -> Option<RgbFrame> {
+    rgba_to_rgb_strip(rgba, width, height, CaptureRegion::TopBar)
+}
+
+/// Extracts the strip of `region` from a full-window RGBA buffer (`width x height`).
+pub fn rgba_to_rgb_strip(
+    rgba: &[u8],
+    width: usize,
+    height: usize,
+    region: CaptureRegion,
+) -> Option<RgbFrame> {
     if width < 640 || height < 360 {
         return None;
     }
@@ -133,7 +143,9 @@ pub fn rgba_to_topbar_rgb_frame(rgba: &[u8], width: usize, height: usize) -> Opt
     if rgba.len() < full_bytes {
         return None;
     }
-    let strip_h = ((height * 8).div_ceil(100)).max(60).min(height);
+    let strip_h = ((height * region.percent()).div_ceil(100))
+        .max(60)
+        .min(height);
     if strip_h < 40 {
         return None;
     }
@@ -178,6 +190,7 @@ fn resolve_windows_pid_exe(pid: u32) -> Result<Option<String>, PortError> {
 #[derive(Debug, Default)]
 pub struct WindowsTopBarFrameSource {
     cached_window: Option<(Window, u32)>,
+    region: CaptureRegion,
 }
 
 #[cfg(target_os = "windows")]
@@ -236,6 +249,10 @@ impl WindowsTopBarFrameSource {
 
 #[cfg(target_os = "windows")]
 impl ScreenFrameSource for WindowsTopBarFrameSource {
+    fn set_region(&mut self, region: CaptureRegion) {
+        self.region = region;
+    }
+
     fn capture_frame(&mut self) -> Result<Option<RgbFrame>, PortError> {
         if let Some((ref win, cached_pid)) = self.cached_window
             && Self::inspect_candidate(win).is_none_or(|(_, _, _, _, pid)| pid != cached_pid)
@@ -274,7 +291,7 @@ impl ScreenFrameSource for WindowsTopBarFrameSource {
             }
             _ => None,
         };
-        rgba_to_topbar_rgb_frame(img.as_raw(), width, height)
+        rgba_to_rgb_strip(img.as_raw(), width, height, self.region)
             .map(|f| match strip_rect {
                 Some(rect) => f.with_capture_strip_rect(rect),
                 None => f,

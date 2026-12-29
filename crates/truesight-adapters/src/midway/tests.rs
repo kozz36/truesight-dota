@@ -75,3 +75,32 @@ fn a_healer_next_to_a_healer_is_worse_than_next_to_legion_commander() {
     let model = model();
     assert!(model.estimate(&[dazzle, legion]) > model.estimate(&[dazzle, oracle]) + 0.1);
 }
+
+#[test]
+fn the_shop_table_counts_what_an_item_was_built_into() {
+    let (legion, power_treads, boots) = (HeroId(104), ItemId(63), ItemId(29));
+    let share = |item| shop_share(legion, item).unwrap();
+    assert!(share(boots) >= share(power_treads) && share(boots) > 90);
+    assert_eq!(share(ItemId(u16::MAX)), 0, "nobody took it");
+    assert_eq!(shop_share(HeroId(1), boots), None, "not in the event");
+    for (hero, shares) in data::SHOP {
+        assert!(shares.is_sorted_by(|a, b| a.0 < b.0), "{hero}");
+        assert!(shares.iter().all(|(_, share)| *share <= 100), "{hero}");
+        // Final items can only be a part of what was owned along the way.
+        for (item, share) in build(HeroId(*hero)).unwrap().items {
+            assert!(
+                shop_share(HeroId(*hero), ItemId(*item)) >= Some(*share),
+                "{hero} {item}"
+            );
+        }
+    }
+}
+
+#[test]
+fn event_items_are_found_by_the_name_the_game_reports() {
+    let treads = event_item_by_slug("item_treads_of_ermacor").unwrap();
+    assert_eq!(event_item_by_slug("treads_of_ermacor"), Some(treads));
+    assert_eq!(event_item_name(treads), Some("Treads of Ermacor"));
+    assert!(is_event_boots(treads));
+    assert_eq!(event_item_by_slug("blink"), None, "regular shop");
+}

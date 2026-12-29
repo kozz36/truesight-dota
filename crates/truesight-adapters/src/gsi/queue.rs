@@ -419,7 +419,9 @@ fn should_coalesce(existing: &DraftEvent, incoming: &DraftEvent) -> bool {
         (FactionDetected { .. }, FactionDetected { .. })
         | (PlayerSteamIdDetected { .. }, PlayerSteamIdDetected { .. })
         | (LocalPlayerHeroDetected { .. }, LocalPlayerHeroDetected { .. })
-        | (InventoryUpdated { .. }, InventoryUpdated { .. }) => true,
+        | (InventoryUpdated { .. }, InventoryUpdated { .. })
+        | (MidwayTeamSeen { .. }, MidwayTeamSeen { .. })
+        | (MidwayShopSeen { .. }, MidwayShopSeen { .. }) => true,
         (
             PickDetected {
                 side: s1, slot: l1, ..

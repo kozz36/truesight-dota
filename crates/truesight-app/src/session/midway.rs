@@ -1,8 +1,25 @@
-//! Midway of Madness event view: the four-player team the user builds, independent of the 5v5 draft.
+//! Midway of Madness event view: the four-player team, read from the screen or picked by hand, and
+//! advice for the player's own shop. Independent of the 5v5 draft.
 
 use super::AppSession;
-use truesight_core::domain::HeroId;
-use truesight_core::midway::{MIDWAY_TEAM_SIZE, MidwayModel, MidwayPick};
+use truesight_adapters::midway as data;
+use truesight_core::domain::{HeroId, ItemId};
+use truesight_core::math::{is_any_boots, is_item_owned_or_upgraded};
+use truesight_core::midway::{MIDWAY_SHOP_PATHS, MIDWAY_TEAM_SIZE, MidwayModel, MidwayPick};
+
+/// An item path is only called the best when at least this share of winners (0-100) took it.
+const MIN_BEST_SHARE: u8 = 5;
+
+/// One item path of the open shop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShopOffer {
+    /// `None` when the icon was not recognized.
+    pub item: Option<ItemId>,
+    /// Winners of the player's hero (0-100) that owned the item or something built from it.
+    pub share: u8,
+    /// The clear favorite of the three.
+    pub best: bool,
+}
 
 /// Team and statistics shown while the event view is on.
 #[derive(Debug, Clone)]
@@ -10,14 +27,31 @@ pub struct MidwayState {
     model: MidwayModel,
     team: Vec<HeroId>,
     focus: Option<HeroId>,
+    /// Hero of the user, as reported by the game.
+    own: Option<HeroId>,
+    /// Hero at the first place of the bar during the run, which is the user's.
+    first: Option<HeroId>,
+    /// Heroes the user added; a partial reading of the screen does not take them out.
+    manual: Vec<HeroId>,
+    /// Heroes the user took out; they stay out while the screen keeps showing the same team.
+    dismissed: Vec<HeroId>,
+    /// Last complete team read from the screen, sorted.
+    seen: Option<[HeroId; MIDWAY_TEAM_SIZE]>,
+    shop: Option<[Option<ItemId>; MIDWAY_SHOP_PATHS]>,
 }
 
 impl MidwayState {
     fn new() -> Self {
         Self {
-            model: truesight_adapters::midway::model(),
+            model: data::model(),
             team: Vec::with_capacity(MIDWAY_TEAM_SIZE),
             focus: None,
+            own: None,
+            first: None,
+            manual: Vec::new(),
+            dismissed: Vec::new(),
+            seen: None,
+            shop: None,
         }
     }
 
@@ -28,7 +62,10 @@ impl MidwayState {
 
     /// Hero whose build is shown.
     pub fn focused(&self) -> Option<HeroId> {
-        self.focus.or_else(|| self.team.last().copied())
+        self.focus
+            .or(self.first)
+            .filter(|hero| self.team.contains(hero))
+            .or_else(|| self.team.last().copied())
     }
 
     /// Shows the build of a hero of the team.
@@ -38,32 +75,98 @@ impl MidwayState {
         }
     }
 
-    /// Adds `hero` when it is in the event and there is room. The build of a chosen hero stays shown.
-    pub fn add(&mut self, hero: HeroId) {
+    fn join(&mut self, hero: HeroId) -> bool {
         let fits = self.team.len() < MIDWAY_TEAM_SIZE && !self.team.contains(&hero);
-        if fits && self.model.contains(hero) {
+        let joins = fits && self.model.contains(hero);
+        if joins {
             self.team.push(hero);
         }
+        joins
     }
 
-    pub fn remove(&mut self, hero: HeroId) {
-        self.team.retain(|id| *id != hero);
-        if self.focus == Some(hero) {
-            self.focus = None;
+    /// Adds the hero the user chose when it is in the event and there is room. The build of a chosen
+    /// hero stays shown.
+    pub fn add(&mut self, hero: HeroId) {
+        if self.join(hero) {
+            self.manual.push(hero);
+            self.dismissed.retain(|id| *id != hero);
         }
     }
 
-    /// Empties the team. Only the user does this: a run loads several maps, and the game reports each
-    /// one as a new match.
-    pub fn clear(&mut self) {
-        self.team.clear();
-        self.focus = None;
+    /// Takes out a hero for the user.
+    pub fn remove(&mut self, hero: HeroId) {
+        self.drop_heroes(|id| id != hero);
+        self.manual.retain(|id| *id != hero);
+        self.dismissed.push(hero);
+    }
+
+    fn drop_heroes(&mut self, keep: impl Fn(HeroId) -> bool) {
+        self.team.retain(|id| keep(*id));
+        self.focus = self.focus.filter(|hero| keep(*hero));
     }
 
     /// Adds the hero GSI reports for the user and shows its build.
     pub(super) fn join_local_hero(&mut self, hero: HeroId) {
-        self.add(hero);
+        self.own = Some(hero).filter(|hero| self.model.contains(*hero));
+        self.join(hero);
         self.focus(hero);
+    }
+
+    /// Follows the team bar. A new complete team replaces the shown one. An incomplete reading adds
+    /// heroes and, during hero selection, also takes out the ones a player changed; a portrait that
+    /// cannot be read in the middle of a run (a dead hero is grey) changes nothing.
+    fn see_team(&mut self, heroes: [Option<HeroId>; MIDWAY_TEAM_SIZE], picking: bool) {
+        let heroes = heroes.map(|hero| hero.filter(|hero| self.model.contains(*hero)));
+        if !picking && heroes[0].is_some() {
+            self.first = heroes[0];
+        }
+        if let [Some(a), Some(b), Some(c), Some(d)] = heroes {
+            let mut team = [a, b, c, d];
+            team.sort_unstable_by_key(|hero| hero.0);
+            if self.seen != Some(team) {
+                self.seen = Some(team);
+                self.manual.clear();
+                self.dismissed.retain(|hero| team.contains(hero));
+                self.team.clear();
+            }
+        } else if picking {
+            let (own, manual) = (self.own, self.manual.clone());
+            self.drop_heroes(|hero| {
+                heroes.contains(&Some(hero)) || own == Some(hero) || manual.contains(&hero)
+            });
+            self.seen = None;
+        }
+        // The same complete team again: what the user changed since then stays.
+        let known = heroes.iter().all(Option::is_some) && !self.team.is_empty();
+        for hero in heroes.into_iter().flatten() {
+            if !known && !self.dismissed.contains(&hero) {
+                self.join(hero);
+            }
+        }
+        self.focus = self.focus.filter(|hero| self.team.contains(hero));
+    }
+
+    /// The hero the user plays, if known.
+    pub fn player(&self) -> Option<HeroId> {
+        self.own.or(self.first)
+    }
+
+    /// Item paths of the open shop with how many winners of the user's hero took each.
+    pub fn shop_offers(&self) -> Option<[ShopOffer; MIDWAY_SHOP_PATHS]> {
+        let (offers, hero) = (self.shop?, self.player()?);
+        let share = |item| data::shop_share(hero, item).unwrap_or(0);
+        let shares = offers.map(|item| item.map_or(0, share));
+        let top = shares.into_iter().max().unwrap_or(0);
+        // With an unread icon or a tie there is no clear favorite.
+        let clear = offers.iter().all(Option::is_some)
+            && top >= MIN_BEST_SHARE
+            && shares.iter().filter(|share| **share == top).count() == 1;
+        let mut paths = offers.into_iter().zip(shares);
+        Some(std::array::from_fn(|_| {
+            let (item, share) = paths.next().unwrap_or((None, 0));
+            let best = clear && share == top;
+            ShopOffer { item, share, best }
+        }))
     }
 
     /// Estimated win rate of the current team, in `[0.0, 1.0]`.
@@ -99,5 +202,51 @@ impl AppSession {
             }
             state
         });
+    }
+
+    /// Empties the event team and reads the screen again. Only the user does this: a run loads
+    /// several maps, and the game reports each one as a new match.
+    pub fn clear_midway(&mut self) {
+        if let Some(midway) = &mut self.midway {
+            *midway = MidwayState {
+                own: midway.own,
+                ..MidwayState::new()
+            };
+            self.vision_reset_pending = true;
+        }
+    }
+
+    pub(super) fn see_midway_team(
+        &mut self,
+        heroes: [Option<HeroId>; MIDWAY_TEAM_SIZE],
+        picking: bool,
+    ) {
+        if let Some(midway) = &mut self.midway {
+            midway.see_team(heroes, picking);
+        }
+    }
+
+    pub(super) fn see_midway_shop(&mut self, offers: Option<[Option<ItemId>; MIDWAY_SHOP_PATHS]>) {
+        if let Some(midway) = &mut self.midway {
+            midway.shop = offers;
+        }
+    }
+
+    /// For each item of the build of `hero`: whether the user owns it, and the position of the one to
+    /// get next. Without the inventory of that hero nothing is owned and nothing is next.
+    pub fn midway_progress(&self, hero: HeroId, items: &[ItemId]) -> (Vec<bool>, Option<usize>) {
+        if self.owned_items_owner != Some(hero) {
+            return (vec![false; items.len()], None);
+        }
+        let inventory = self.owned_items.as_slice();
+        let boots = |item| is_any_boots(item) || data::is_event_boots(item);
+        let has_boots = inventory.iter().any(|item| boots(*item));
+        let owned: Vec<bool> = items
+            .iter()
+            .map(|item| is_item_owned_or_upgraded(&*self.item_repo, *item, inventory))
+            .collect();
+        // One pair of boots is enough, whichever it is.
+        let next = (0..items.len()).find(|&at| !owned[at] && !(has_boots && boots(items[at])));
+        (owned, next)
     }
 }

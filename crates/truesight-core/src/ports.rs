@@ -1,5 +1,6 @@
 use crate::domain::{Bracket, Faction, HeroId, HeroItemStat, ItemCatalogEntry, ItemId, Role, Side};
 use crate::math::MatchupMatrix;
+use crate::midway::{MIDWAY_SHOP_PATHS, MIDWAY_TEAM_SIZE};
 use core::fmt;
 
 /// Driven port for loading and refreshing hero meta winrates and pairwise matchup matrices.
@@ -76,6 +77,16 @@ pub enum DraftEvent {
         item_slugs: Vec<String>,
     },
     DraftReset,
+    /// Heroes on the team bar of the Midway of Madness event, by position. During the run the
+    /// local player comes first; in hero selection (`picking`) the order is the seat order.
+    MidwayTeamSeen {
+        heroes: [Option<HeroId>; MIDWAY_TEAM_SIZE],
+        picking: bool,
+    },
+    /// Item paths offered by the local player's own event shop, or `None` once it closed.
+    MidwayShopSeen {
+        offers: Option<[Option<ItemId>; MIDWAY_SHOP_PATHS]>,
+    },
 }
 
 pub trait DraftEventSource {

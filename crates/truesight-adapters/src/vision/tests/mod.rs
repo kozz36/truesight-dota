@@ -3,6 +3,7 @@ mod hero_coverage;
 mod hud;
 mod ingame;
 mod ingame_hud;
+mod midway;
 mod pickphase;
 mod recognition;
 mod windows;

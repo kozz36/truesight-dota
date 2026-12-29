@@ -34,6 +34,8 @@ PAIR_SHRINK = 200
 ICON_NAMES = {"dc_arcanists_armor": "force_field"}
 ITEMS_PER_HERO = 8
 MIN_ITEM_SHARE = 0.08
+# The shop table keeps rarer items too: "almost nobody buys this" is also an answer.
+MIN_SHOP_SHARE = 0.01
 # Lineups this common that almost never win are unattended accounts, not teams.
 JUNK_GAMES, JUNK_WIN_RATE = 100, 0.1
 
@@ -195,6 +197,17 @@ def skill_order(players, names):
     return order, count / sum(orders.values())
 
 
+def event_recipes(text):
+    """`{result slug: [component slugs]}` of the recipes in the event's item script."""
+    recipes, result = {}, None
+    for line in text.splitlines():
+        if found := re.search(r'"ItemResult"\s+"item_(\w+)"', line):
+            result = found[1]
+        elif (found := re.search(r'"\d+"\s+"((?:item_\w+;?)+)\*?"', line)) and result:
+            recipes.setdefault(result, [i.removeprefix("item_") for i in found[1].split(";") if i])
+    return recipes
+
+
 def generate(args):
     cache, game = pathlib.Path(args.cache), pathlib.Path(args.game)
     vpk = Vpk(game / "dota/pak01_dir.vpk")
@@ -236,6 +249,30 @@ def generate(args):
         int(i)
         for i in re.findall(r"item_row\w*\(\s*(\d+),", (ADAPTERS / "src/item_catalog_data.rs").read_text())
     }
+    source = (ADAPTERS / "src/item_catalog_data.rs").read_text()
+    parts = {
+        int(i): {int(c) for c in re.findall(r"\d+", components)}
+        for i, components in re.findall(r"_row\(\s*(\d+),[^;]*?&\[([^\]]*)\]", source)
+    }
+    ids = {slug.removeprefix("item_"): i for i, slug in slugs.items() if slug.startswith("item_")}
+    script = game / "dota_addons/dark_carnival/scripts/npc/npc_items_custom.txt"
+    crafted = {
+        ids[result]: {ids[c] for c in components if c in ids}
+        for result, components in event_recipes(decode_text(script.read_bytes())).items()
+        if result in ids
+    }
+    parts.update(crafted)
+
+    def with_parts(item):
+        """The item and everything it is built from."""
+        found, pending = set(), [item]
+        while pending:
+            if (one := pending.pop()) not in found:
+                found.add(one)
+                pending.extend(parts.get(one, ()))
+        return found
+
+    shop = []
     builds, used = [], set()
     for hero in sorted(heroes):
         players, counts = winners[hero], collections.Counter()
@@ -246,11 +283,21 @@ def generate(args):
             for item, n in sorted(counts.items(), key=lambda c: (-c[1], c[0]))
             if n / len(players) >= MIN_ITEM_SHARE
         ][:ITEMS_PER_HERO]
+        paths = collections.Counter()
+        for player in players:
+            owned = {player[f"item_{slot}"] for slot in range(6)} - {0}
+            paths.update(set().union(*map(with_parts, owned)))
+        shop.append(
+            (hero, [(i, round(100 * n / len(players))) for i, n in sorted(paths.items())
+                    if n / len(players) >= MIN_SHOP_SHARE])
+        )
         order, share = skill_order(players, slugs)
         used.update(item for item, _ in items)
         skills = [(a, titles[slugs[a].lower()]) for a in order]
         builds.append((hero, len(players), items, skills, round(100 * share)))
 
+    # The shop also offers event items that no sampled winner kept.
+    used.update(item for item in crafted if slugs[item].lower() in titles)
     entries = []
     for item in sorted(used - catalog):
         slug = slugs[item].removeprefix("item_")
@@ -322,10 +369,19 @@ def generate(args):
         ),
         "];",
         "",
-        "/// Names of the recommended items that are not in the shop catalog.",
+        "/// `(hero id, [(item id, % of winners that owned it or something built from it)])`, by item id.",
         "#[rustfmt::skip]",
-        "pub(crate) const EVENT_ITEMS: &[(u16, &str)] = &[",
-        *(f"    ({i}, {quote(titles[slugs[i].lower()])})," for i in sorted(used - catalog)),
+        "pub(crate) const SHOP: &[(u16, &[(u16, u8)])] = &[",
+        *(f"    ({h}, &[{', '.join(f'({i}, {pct})' for i, pct in items)}])," for h, items in shop),
+        "];",
+        "",
+        "/// `(item id, slug, name)` of the event items that are not in the shop catalog.",
+        "#[rustfmt::skip]",
+        "pub(crate) const EVENT_ITEMS: &[(u16, &str, &str)] = &[",
+        *(
+            f"    ({i}, {quote(slugs[i].removeprefix('item_'))}, {quote(titles[slugs[i].lower()])}),"
+            for i in sorted(used - catalog)
+        ),
         "];",
         "",
     ]

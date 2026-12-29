@@ -4,9 +4,9 @@
 fn vision_x11_import_args_include_silent_flag_to_prevent_xbell() {
     use crate::vision::build_x11_import_args;
 
-    let args = build_x11_import_args("0x620013d");
+    let args = build_x11_import_args("0x620013d", crate::vision::CaptureRegion::TopBar);
     assert!(
-        args.contains(&"-silent"),
+        args.contains(&"-silent".to_string()),
         "ImageMagick import args must pass -silent to suppress XBell: {args:?}"
     );
     assert_eq!(
@@ -654,7 +654,7 @@ fn vision_x11_import_runs_imagemagick_single_threaded() {
 
     // OpenMP worker threads spin-wait inside every short-lived `import` (#119); one thread is
     // enough for an 8%-height top-bar crop.
-    let cmd = build_x11_import_command("0x620013d");
+    let cmd = build_x11_import_command("0x620013d", crate::vision::CaptureRegion::TopBar);
     let envs: Vec<(String, Option<String>)> = cmd
         .get_envs()
         .map(|(k, v)| {
@@ -675,12 +675,8 @@ fn vision_x11_import_runs_imagemagick_single_threaded() {
         .get_args()
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    assert_eq!(args, build_x11_import_args_owned("0x620013d"));
-}
-
-fn build_x11_import_args_owned(wid: &str) -> Vec<String> {
-    crate::vision::build_x11_import_args(wid)
-        .iter()
-        .map(|s| (*s).to_string())
-        .collect()
+    assert_eq!(
+        args,
+        crate::vision::build_x11_import_args("0x620013d", crate::vision::CaptureRegion::TopBar)
+    );
 }

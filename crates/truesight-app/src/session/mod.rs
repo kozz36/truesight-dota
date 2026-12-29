@@ -32,7 +32,7 @@ pub use derived::{DerivedComputeCounts, Tracked};
 #[allow(unused_imports)]
 pub use hotkey::{PassHotkey, PassHotkeyKey};
 #[allow(unused_imports)]
-pub use midway::MidwayState;
+pub use midway::{MidwayState, ShopOffer};
 #[allow(unused_imports)]
 pub use overlay::{
     DEFAULT_OVERLAY_OPACITY, MAX_OVERLAY_OPACITY, MIN_OVERLAY_OPACITY, MonitorRect, OverlayGeometry,

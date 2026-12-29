@@ -1,3 +1,4 @@
+use super::midway::{MidwayCatalog, MidwayReading, MidwayTracker};
 use super::*;
 use crate::gsi::{BoundedDraftQueue, EventQueueStats};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,6 +11,10 @@ use truesight_core::ports::{DraftEvent, DraftEventSource, PortError};
 /// Port abstraction for X11 / Windows / Wayland / mock frame capture backends.
 pub trait ScreenFrameSource {
     fn capture_frame(&mut self) -> Result<Option<RgbFrame>, PortError>;
+
+    /// Selects the part of the window the next frames cover. Sources that always deliver the whole
+    /// window can ignore it.
+    fn set_region(&mut self, _region: CaptureRegion) {}
 }
 
 const MIN_DETECTED_SLOTS_QUORUM: usize = 2;
@@ -21,6 +26,12 @@ const INITIAL_CONFIRM_FRAMES: u8 = 2;
 
 type SlotCandidate = Option<(HeroId, f32, f32)>;
 type FrameCandidates = ([SlotCandidate; 5], [SlotCandidate; 5]);
+
+/// What one picture showed, before hysteresis.
+enum FrameReading {
+    Draft(FrameCandidates),
+    Midway(MidwayReading),
+}
 
 fn push_pick_event(events: &mut Vec<DraftEvent>, side: Side, slot: usize, hero_id: HeroId) {
     events.push(DraftEvent::PickDetected {
@@ -111,6 +122,9 @@ pub struct VisionCaptureAdapter<S: ScreenFrameSource> {
     pending_radiant: [Option<(HeroId, u8)>; 5],
     pending_dire: [Option<(HeroId, u8)>; 5],
     last_capture_strip_rect: Option<(f32, f32, f32, f32)>,
+    /// Loaded the first time the event view is used.
+    midway_catalog: Option<MidwayCatalog>,
+    midway_tracker: MidwayTracker,
 }
 
 impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
@@ -127,6 +141,8 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
             pending_radiant: [None; 5],
             pending_dire: [None; 5],
             last_capture_strip_rect: None,
+            midway_catalog: None,
+            midway_tracker: MidwayTracker::default(),
         }
     }
 
@@ -145,7 +161,15 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
     }
 
     pub fn set_capture_mode(&mut self, mode: VisionCaptureMode) {
-        self.capture_mode = mode;
+        if self.capture_mode != mode {
+            self.capture_mode = mode;
+            self.source
+                .set_region(if mode == VisionCaptureMode::Midway {
+                    CaptureRegion::Midway
+                } else {
+                    CaptureRegion::TopBar
+                });
+        }
     }
 
     /// Returns the desktop-coordinate top-bar capture strip rectangle from the latest frame.
@@ -162,6 +186,7 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
         self.pending_radiant = [None; 5];
         self.pending_dire = [None; 5];
         self.last_capture_strip_rect = None;
+        self.midway_tracker = MidwayTracker::default();
     }
 
     fn evaluate_side_slots(
@@ -316,7 +341,7 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
         &mut self,
     ) -> Result<(Vec<DraftEvent>, CaptureRuntimeHealth), PortError> {
         let (candidates, health) = self.capture_candidates()?;
-        let events = candidates.map_or_else(Vec::new, |slots| self.accept_candidates(slots));
+        let events = candidates.map_or_else(Vec::new, |slots| self.accept_reading(slots));
         Ok((events, health))
     }
 
@@ -327,7 +352,7 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
 
     fn capture_candidates(
         &mut self,
-    ) -> Result<(Option<FrameCandidates>, CaptureRuntimeHealth), PortError> {
+    ) -> Result<(Option<FrameReading>, CaptureRuntimeHealth), PortError> {
         if self.capture_mode == VisionCaptureMode::Suppressed {
             self.clear_pending_slots();
             self.last_capture_strip_rect = None;
@@ -347,6 +372,17 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
             }
         };
         self.last_capture_strip_rect = frame.capture_strip_rect;
+
+        if self.capture_mode == VisionCaptureMode::Midway {
+            if self.midway_catalog.is_none() {
+                self.midway_catalog = MidwayCatalog::from_embedded();
+            }
+            let reading = self
+                .midway_catalog
+                .as_ref()
+                .map(|catalog| FrameReading::Midway(catalog.read(&frame)));
+            return Ok((reading, CaptureRuntimeHealth::Capturing));
+        }
 
         let virtual_h = frame.source_height.unwrap_or_else(|| {
             if frame.height * 4 < frame.width {
@@ -369,14 +405,18 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
         }
 
         let candidates = select_best_layout_candidates(&layout_batches)
-            .map(|(_, radiant, dire)| (radiant, dire));
+            .map(|(_, radiant, dire)| FrameReading::Draft((radiant, dire)));
         if candidates.is_none() {
             self.clear_pending_slots();
         }
         Ok((candidates, CaptureRuntimeHealth::Capturing))
     }
 
-    fn accept_candidates(&mut self, (best_rad, best_dire): FrameCandidates) -> Vec<DraftEvent> {
+    fn accept_reading(&mut self, reading: FrameReading) -> Vec<DraftEvent> {
+        let (best_rad, best_dire) = match reading {
+            FrameReading::Draft(slots) => slots,
+            FrameReading::Midway(reading) => return self.midway_tracker.accept(reading),
+        };
         let (rad_side, dire_side) = match self.ally_faction {
             Faction::Radiant => (Side::Allies, Side::Enemies),
             Faction::Dire => (Side::Enemies, Side::Allies),
@@ -535,8 +575,10 @@ impl BoundedVisionWorker {
         let next = mode as u8;
         let prev = std::mem::replace(&mut control.mode_code, next);
         if prev != next
-            && (prev == VisionCaptureMode::Suppressed as u8
-                || mode == VisionCaptureMode::Suppressed)
+            && [prev, next].iter().any(|code| {
+                *code == VisionCaptureMode::Suppressed as u8
+                    || *code == VisionCaptureMode::Midway as u8
+            })
         {
             control.pending_reset = Some(VisionReset::Clear);
             self.queue.request_reset();
@@ -648,7 +690,7 @@ fn run_vision_loop<S: ScreenFrameSource>(
             match captured {
                 Ok((candidates, health)) => {
                     if let Some(slots) = candidates {
-                        for ev in adapter.accept_candidates(slots) {
+                        for ev in adapter.accept_reading(slots) {
                             if !queue.push_for_epoch(poll_seq, ev) {
                                 return;
                             }

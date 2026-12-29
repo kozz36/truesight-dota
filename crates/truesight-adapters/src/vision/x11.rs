@@ -1,3 +1,4 @@
+use super::CaptureRegion;
 #[cfg(target_os = "linux")]
 use super::x11_geom::{X11GeometryClient, XwininfoLookup, query_xwininfo_geometry};
 #[cfg(any(target_os = "linux", test))]
@@ -218,16 +219,16 @@ where
 ///
 /// `import` runs once per second on an 8%-height crop; OpenMP worker threads only spin-wait there
 /// and cost more CPU than the capture itself (#119), so both thread knobs are pinned to 1.
-pub fn build_x11_import_command(window_id: &str) -> std::process::Command {
+pub fn build_x11_import_command(window_id: &str, region: CaptureRegion) -> std::process::Command {
     let mut cmd = std::process::Command::new("import");
-    cmd.args(build_x11_import_args(window_id))
+    cmd.args(build_x11_import_args(window_id, region))
         .env("MAGICK_THREAD_LIMIT", "1")
         .env("OMP_NUM_THREADS", "1");
     cmd
 }
 
-/// Builds the ImageMagick `import` arguments for silent top-bar X11 capture.
-pub fn build_x11_import_args(window_id: &str) -> [&str; 8] {
+/// Builds the ImageMagick `import` arguments for a silent X11 capture of `region`.
+pub fn build_x11_import_args(window_id: &str, region: CaptureRegion) -> [String; 8] {
     [
         "-silent",
         "-window",
@@ -235,9 +236,10 @@ pub fn build_x11_import_args(window_id: &str) -> [&str; 8] {
         "-depth",
         "8",
         "-crop",
-        "100%x8%+0+0",
+        &format!("100%x{}%+0+0", region.percent()),
         "ppm:-",
     ]
+    .map(String::from)
 }
 
 /// Live Linux X11/XWayland top-bar frame source capturing the `"dota2"` window strip via `xprop` + `import`.
@@ -245,6 +247,7 @@ pub fn build_x11_import_args(window_id: &str) -> [&str; 8] {
 #[derive(Debug, Default)]
 pub struct X11TopBarFrameSource {
     cached_window: Option<String>,
+    region: CaptureRegion,
 }
 
 #[cfg(target_os = "linux")]
@@ -330,6 +333,10 @@ impl X11TopBarFrameSource {
 
 #[cfg(target_os = "linux")]
 impl ScreenFrameSource for X11TopBarFrameSource {
+    fn set_region(&mut self, region: CaptureRegion) {
+        self.region = region;
+    }
+
     fn capture_frame(&mut self) -> Result<Option<RgbFrame>, PortError> {
         let mut root_props = Self::query_root_visibility_props()?;
         let mut geom_client = None;
@@ -386,7 +393,7 @@ impl ScreenFrameSource for X11TopBarFrameSource {
             return Ok(None);
         };
 
-        let output = build_x11_import_command(wid)
+        let output = build_x11_import_command(wid, self.region)
             .output()
             .map_err(|e| PortError(format!("Failed to execute ImageMagick import: {e}")))?;
 
@@ -413,7 +420,11 @@ impl ScreenFrameSource for X11TopBarFrameSource {
             return Ok(None);
         }
         let mut frame = frame;
-        if let Some(geom) = query_geom(wid)
+        let geometry = query_geom(wid);
+        if self.region == CaptureRegion::Midway {
+            frame.source_height = geometry.map(|geom| geom.height as usize);
+        }
+        if let Some(geom) = geometry
             && let Some(strip_rect) =
                 super::compute_top_bar_capture_strip_rect(geom.x, geom.y, geom.width, geom.height)
         {

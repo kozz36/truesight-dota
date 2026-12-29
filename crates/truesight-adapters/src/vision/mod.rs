@@ -1,4 +1,5 @@
 mod capture;
+mod midway;
 #[cfg(test)]
 mod tests;
 mod windows;
@@ -14,7 +15,8 @@ pub use capture::{
 pub use windows::WindowsTopBarFrameSource;
 pub use windows::{
     evaluate_pid_lookup_output, is_dota2_windows_window, parse_tasklist_exe_for_pid,
-    resolve_windows_system32_exe, rgba_to_topbar_rgb_frame, verify_dota_candidate_with,
+    resolve_windows_system32_exe, rgba_to_rgb_strip, rgba_to_topbar_rgb_frame,
+    verify_dota_candidate_with,
 };
 pub use worker::{BoundedVisionWorker, ScreenFrameSource, VisionCaptureAdapter};
 #[cfg(test)]
@@ -716,6 +718,8 @@ pub enum VisionCaptureMode {
     DraftOnly = 1,
     /// Loading, lobby, post-game, or disconnected: skip frame capture.
     Suppressed = 2,
+    /// Midway of Madness event: its team bar and the player's own shop, never the 5v5 layouts.
+    Midway = 3,
 }
 
 impl VisionCaptureMode {
@@ -723,7 +727,28 @@ impl VisionCaptureMode {
         match code {
             1 => Self::DraftOnly,
             2 => Self::Suppressed,
+            3 => Self::Midway,
             _ => Self::Any,
+        }
+    }
+}
+
+/// Part of the game window a capture source delivers, always from its top edge.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum CaptureRegion {
+    /// Top 8%: the team bar.
+    #[default]
+    TopBar,
+    /// Top 23%: the team bar of the event and the item paths of the player's own shop.
+    Midway,
+}
+
+impl CaptureRegion {
+    /// Height of the strip as a percentage of the window height.
+    pub fn percent(self) -> usize {
+        match self {
+            Self::TopBar => 8,
+            Self::Midway => midway::EVENT_STRIP_PERCENT,
         }
     }
 }

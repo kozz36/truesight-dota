@@ -852,9 +852,10 @@ impl TrueSightGuiApp {
                 .set_ally_faction(self.session.draft.ally_faction.opposite());
         }
         if reset_draft {
-            match &mut self.session.midway {
-                Some(midway) => midway.clear(),
-                None => self.reset_draft_ui(),
+            if self.session.midway.is_some() {
+                self.session.clear_midway();
+            } else {
+                self.reset_draft_ui();
             }
         }
         if toggle_build_view {

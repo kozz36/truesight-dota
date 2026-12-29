@@ -65,12 +65,39 @@ pub fn build(hero: HeroId) -> Option<MidwayBuild> {
     )
 }
 
+/// Share of winners of `hero` (0-100) that owned `item` or something built from it; `None` when the
+/// hero is not in the event.
+pub fn shop_share(hero: HeroId, item: ItemId) -> Option<u8> {
+    let (_, shares) = data::SHOP.iter().find(|row| row.0 == hero.0)?;
+    let found = shares.binary_search_by_key(&item.0, |(id, _)| *id);
+    Some(found.map_or(0, |at| shares[at].1))
+}
+
 /// Name of an item that is missing from the regular shop catalog.
 pub fn event_item_name(item: ItemId) -> Option<&'static str> {
     data::EVENT_ITEMS
         .iter()
-        .find(|(id, _)| *id == item.0)
-        .map(|(_, name)| *name)
+        .find(|(id, ..)| *id == item.0)
+        .map(|(_, _, name)| *name)
+}
+
+/// Event item with the name the game reports, without its `item_` prefix.
+pub fn event_item_by_slug(slug: &str) -> Option<ItemId> {
+    let slug = slug.strip_prefix("item_").unwrap_or(slug);
+    data::EVENT_ITEMS
+        .iter()
+        .find(|(_, known, _)| *known == slug)
+        .map(|(id, ..)| ItemId(*id))
+}
+
+/// Whether `item` is a pair of boots that only exists in the event.
+pub fn is_event_boots(item: ItemId) -> bool {
+    // Mistwoods Striders, Crusader's Sabatons, Demolitionist's Boots, Treads of Ermacor, Force,
+    // Tranquil and Boots of Bearing.
+    matches!(
+        item.0,
+        12248 | 12262 | 12285 | 12326 | 12709 | 12852 | 12854
+    )
 }
 
 /// Icons of the abilities in [`MidwayBuild::skills`].

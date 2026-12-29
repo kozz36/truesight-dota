@@ -1,6 +1,7 @@
 use crate::AppSession;
+use crate::session::ShopOffer;
 use truesight_adapters::sync::LocalCacheManager;
-use truesight_core::domain::{HeroId, Side};
+use truesight_core::domain::{HeroId, ItemId, Side};
 use truesight_core::ports::DraftEvent;
 
 const LEGION: HeroId = HeroId(104);
@@ -123,4 +124,156 @@ fn the_event_view_replaces_the_item_build_of_a_running_match() {
     assert!(!session.is_post_draft_build_view());
     session.set_midway_view(false);
     assert!(session.is_post_draft_build_view());
+}
+
+const FORCE_STAFF: ItemId = ItemId(102);
+const ARCANE_BOOTS: ItemId = ItemId(180);
+const SOUL_BOOSTER: ItemId = ItemId(129);
+
+fn see(session: &mut AppSession, heroes: [Option<HeroId>; 4], picking: bool) {
+    session.apply_event(DraftEvent::MidwayTeamSeen { heroes, picking });
+}
+
+fn event_team(session: &AppSession) -> &[HeroId] {
+    session.midway.as_ref().unwrap().team()
+}
+
+#[test]
+fn hero_selection_follows_the_screen_and_keeps_what_the_user_added() {
+    let mut session = event_session();
+    see(&mut session, [Some(MARCI), None, None, None], true);
+    assert_eq!(event_team(&session), [MARCI]);
+    session.midway.as_mut().unwrap().add(AXE);
+    // The first player changes hero.
+    see(&mut session, [Some(LARGO), None, None, None], true);
+    assert_eq!(event_team(&session), [AXE, LARGO]);
+    // All four are readable now, so the screen decides.
+    let all = [Some(LARGO), Some(LEGION), Some(MARCI), Some(ORACLE)];
+    see(&mut session, all, true);
+    assert_eq!(event_team(&session), [LARGO, LEGION, MARCI, ORACLE]);
+}
+
+#[test]
+fn a_run_reading_keeps_manual_changes_until_the_team_is_another() {
+    let mut session = event_session();
+    let all = [Some(LEGION), Some(LARGO), Some(MARCI), Some(ORACLE)];
+    see(&mut session, all, false);
+    let midway = session.midway.as_mut().unwrap();
+    assert_eq!(
+        midway.focused(),
+        Some(LEGION),
+        "the bar starts with the user"
+    );
+    midway.remove(ORACLE);
+    midway.add(AXE);
+    // A dead hero is grey for a while and then readable again.
+    see(
+        &mut session,
+        [None, Some(LARGO), Some(MARCI), Some(ORACLE)],
+        false,
+    );
+    see(&mut session, all, false);
+    assert_eq!(event_team(&session), [LEGION, LARGO, MARCI, AXE]);
+
+    let next_run = [Some(AXE), Some(LARGO), Some(MARCI), Some(ORACLE)];
+    see(&mut session, next_run, false);
+    assert_eq!(event_team(&session), [AXE, LARGO, MARCI]);
+}
+
+#[test]
+fn a_new_hero_selection_drops_the_team_of_the_last_run() {
+    let mut session = event_session();
+    let all = [Some(LEGION), Some(LARGO), Some(MARCI), Some(ORACLE)];
+    see(&mut session, all, false);
+    see(&mut session, [None, Some(AXE), None, None], true);
+    assert_eq!(event_team(&session), [AXE]);
+}
+
+#[test]
+fn clearing_the_team_reads_the_screen_again() {
+    let mut session = event_session();
+    let all = [Some(LEGION), Some(LARGO), Some(MARCI), Some(ORACLE)];
+    see(&mut session, all, false);
+    session.clear_midway();
+    assert!(event_team(&session).is_empty());
+    assert!(session.vision_reset_pending);
+    see(&mut session, all, false);
+    assert_eq!(event_team(&session).len(), 4);
+}
+
+#[test]
+fn the_screen_does_not_touch_the_draft_nor_a_closed_event_view() {
+    let mut session = session();
+    let all = [Some(LEGION), Some(LARGO), Some(MARCI), Some(ORACLE)];
+    see(&mut session, all, false);
+    session.apply_event(DraftEvent::MidwayShopSeen {
+        offers: Some([Some(FORCE_STAFF); 3]),
+    });
+    assert!(session.midway.is_none());
+    assert!(session.draft.allies.iter().all(Option::is_none));
+}
+
+#[test]
+fn the_shop_names_the_path_most_winners_of_the_users_hero_took() {
+    let mut session = event_session();
+    let offers = [Some(FORCE_STAFF), Some(ARCANE_BOOTS), Some(SOUL_BOOSTER)];
+    let open = |offers| DraftEvent::MidwayShopSeen { offers };
+    session.apply_event(open(Some(offers)));
+    let shown = |session: &AppSession| session.midway.as_ref().unwrap().shop_offers();
+    assert_eq!(shown(&session), None, "the user's hero is unknown");
+
+    session.apply_event(local_hero("largo"));
+    // Looking at the build of a teammate does not change whose shop it is.
+    session.midway.as_mut().unwrap().add(AXE);
+    session.midway.as_mut().unwrap().focus(AXE);
+    let share = |item| truesight_adapters::midway::shop_share(LARGO, item).unwrap();
+    let expected = offers.map(|item| ShopOffer {
+        item,
+        share: share(item.unwrap()),
+        best: share(item.unwrap()) == offers.iter().map(|i| share(i.unwrap())).max().unwrap(),
+    });
+    assert_eq!(expected.iter().filter(|offer| offer.best).count(), 1);
+    assert_eq!(shown(&session), Some(expected));
+
+    // An unread icon could be the best one.
+    session.apply_event(open(Some([None, offers[1], offers[2]])));
+    let partial = shown(&session).unwrap();
+    assert_eq!(partial[0].item, None);
+    assert!(partial.iter().all(|offer| !offer.best));
+
+    session.apply_event(open(None));
+    assert_eq!(shown(&session), None);
+}
+
+#[test]
+fn progress_marks_owned_items_and_the_next_one() {
+    let ermacor = ItemId(12326);
+    let build = [ARCANE_BOOTS, ermacor, FORCE_STAFF, SOUL_BOOSTER];
+    let mut session = event_session();
+    session.apply_event(local_hero("largo"));
+    assert_eq!(
+        session.midway_progress(LARGO, &build),
+        (vec![false; 4], None)
+    );
+
+    let mut carry = |slugs: &[&str]| {
+        session.apply_event(DraftEvent::InventoryUpdated {
+            hero_slug: Some("largo".into()),
+            item_slugs: slugs.iter().map(|slug| (*slug).to_owned()).collect(),
+        });
+        session.midway_progress(LARGO, &build)
+    };
+    // Plain boots are not a finished pair.
+    assert_eq!(carry(&["boots"]), (vec![false; 4], Some(0)));
+    assert_eq!(
+        carry(&["treads_of_ermacor"]),
+        (vec![false, true, false, false], Some(2))
+    );
+    let done = carry(&["power_treads", "force_staff", "soul_booster"]);
+    assert_eq!(done, (vec![false, false, true, true], None));
+    assert_eq!(
+        session.midway_progress(AXE, &build).1,
+        None,
+        "not the user's hero"
+    );
 }

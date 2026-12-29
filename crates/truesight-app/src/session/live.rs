@@ -145,7 +145,10 @@ impl AppSession {
                 }
                 let new_items: Vec<ItemId> = item_slugs
                     .iter()
-                    .filter_map(|slug| self.item_repo.item_by_slug(slug).map(|e| e.id))
+                    .filter_map(|slug| {
+                        let shop = self.item_repo.item_by_slug(slug).map(|e| e.id);
+                        shop.or_else(|| truesight_adapters::midway::event_item_by_slug(slug))
+                    })
                     .collect();
                 let inventory_changed = normalized_inventory_signature(&new_items)
                     != normalized_inventory_signature(&self.owned_items);
@@ -154,6 +157,10 @@ impl AppSession {
                     self.build_view_hero = None;
                 }
             }
+            DraftEvent::MidwayTeamSeen { heroes, picking } => {
+                self.see_midway_team(heroes, picking);
+            }
+            DraftEvent::MidwayShopSeen { offers } => self.see_midway_shop(offers),
             DraftEvent::DraftReset => {
                 self.reset_draft();
             }
@@ -327,8 +334,8 @@ impl AppSession {
             // Suppressed prevents new vision picks before hero selection / post-game while preserving
             // prior draft picks until WAIT_FOR_PLAYERS_TO_LOAD or HERO_SELECTION starts a new match.
             let capture_mode = match self.last_rules_state.as_deref() {
-                // The event has another top bar, which the 5v5 layouts would misread.
-                _ if self.midway.is_some() => VisionCaptureMode::Suppressed,
+                // The event has its own top bar and shop, in every phase of a run.
+                _ if self.midway.is_some() => VisionCaptureMode::Midway,
                 Some(
                     "DOTA_GAMERULES_STATE_INIT"
                     | "DOTA_GAMERULES_STATE_WAIT_FOR_PLAYERS_TO_LOAD"
@@ -347,7 +354,11 @@ impl AppSession {
                 && capture_mode != VisionCaptureMode::Suppressed
             {
                 changed |= !events.is_empty();
-                self.apply_vision_events(events);
+                if capture_mode == VisionCaptureMode::Midway {
+                    events.into_iter().for_each(|event| self.apply_event(event));
+                } else {
+                    self.apply_vision_events(events);
+                }
             }
             if self.apply_runtime_health(worker.runtime_health()) {
                 changed = true;

@@ -141,8 +141,9 @@ pub(crate) const fn is_late_boots(item_id: ItemId) -> bool {
     matches!(item_id.0, 48 | 220 | 231 | 931 | 1953)
 }
 
+/// Whether `item_id` is an upgraded pair of boots of the regular shop.
 #[inline]
-pub(crate) const fn is_any_boots(item_id: ItemId) -> bool {
+pub const fn is_any_boots(item_id: ItemId) -> bool {
     is_early_boots(item_id) || is_late_boots(item_id)
 }
 
