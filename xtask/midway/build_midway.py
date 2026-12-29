@@ -9,7 +9,7 @@ items and skill points of a random sample of won runs. No account identifier is 
 `generate` needs a local Dota 2 install for the names and icons of the items that only exist in the
 event and of the recommended skills, and writes `src/midway/data.rs`, `assets/midway_item_atlas.bin` and
 `assets/midway_skill_atlas.bin` in `crates/truesight-adapters`.
-Requires Pillow and numpy.
+Requires Pillow, numpy and keyvalues3.
 """
 
 import argparse
@@ -31,7 +31,7 @@ SKILL_ICON = (40, 40)
 # Pseudo-games that shrink a pair towards what its two heroes explain on their own.
 PAIR_SHRINK = 200
 # Items whose texture has another name (`AbilityTextureName` in the event scripts).
-ICON_NAMES = {"dc_arcanists_armor": "force_field"}
+ICON_NAMES = {"dc_arcanists_armor": "force_field", "dc_khanda": "angels_demise"}
 ITEMS_PER_HERO = 8
 MIN_ITEM_SHARE = 0.08
 # The shop table keeps rarer items too: "almost nobody buys this" is also an answer.
@@ -219,6 +219,26 @@ def event_antiques(text):
     return antiques
 
 
+def hero_antiques(raw):
+    """`{hero name: [item slug]}`: antiques the shop can offer to each hero."""
+    import keyvalues3
+
+    blocks = 8 + struct.unpack("<I", raw[8:12])[0]
+    for index in range(struct.unpack("<I", raw[12:16])[0]):
+        at = blocks + 12 * index
+        if raw[at : at + 4] == b"DATA":
+            offset, size = struct.unpack("<2I", raw[at + 4 : at + 12])
+            data = raw[at + 4 + offset : at + 4 + offset + size]
+    pools = keyvalues3.read(io.BytesIO(data)).value
+    return {
+        str(pool["m_sHeroName"]).removeprefix("npc_dota_hero_"): [
+            str(item).removeprefix("item_") for item in pool["m_Antiques"]["m_vecItemNames"]
+        ]
+        for pool in pools.values()
+        if isinstance(pool, dict)
+    }
+
+
 def event_costs(text):
     """`{slug: cost}` of the items in the event's script; a crafted item costs its whole price."""
     costs, name = {}, None
@@ -306,7 +326,8 @@ def generate(args):
                 pending.extend(parts.get(one, ()))
         return found
 
-    shop = []
+    pools = hero_antiques(vpk.read("scripts/dark_carnival_game_mode_item_pool.vdata_c"))
+    shop, secrets = [], []
     builds, used = [], set()
     for hero in sorted(heroes):
         players, counts = winners[hero], collections.Counter()
@@ -327,11 +348,19 @@ def generate(args):
         )
         order, share = skill_order(players, slugs)
         used.update(item for item, _ in items)
+        # The hero owns its skills, so their names say which pool is its own.
+        pool = next(pools[name] for name in pools if slugs[order[0]].startswith(name))
+        craft = [ids[slug] for slug in pool if slug in ids and recipes.get(ids[slug], (0, []))[1]]
+        shares = {item: round(100 * counts[item] / len(players)) for item in craft}
+        secrets.append((hero, sorted(shares.items(), key=lambda c: (-c[1], c[0]))))
+        used.update(part for item in craft for part in recipes[item][1])
         skills = [(a, titles[slugs[a].lower()]) for a in order]
         builds.append((hero, len(players), items, skills, round(100 * share)))
 
     # The shop also offers event items that no sampled winner kept.
     used.update(item for item in crafted if slugs[item].lower() in titles)
+    # Some parts have no name in the game texts.
+    title = lambda slug: titles.get(slug.lower(), slug.removeprefix("item_").replace("_", " ").title())
     entries = []
     for item in sorted(used - catalog):
         slug = slugs[item].removeprefix("item_")
@@ -409,11 +438,18 @@ def generate(args):
         *(f"    ({h}, &[{', '.join(f'({i}, {pct})' for i, pct in items)}])," for h, items in shop),
         "];",
         "",
+        "/// `(hero id, [(antique id, % of winners that ended with it)])`: antiques the hero can build, most",
+        "/// common first.",
+        "#[rustfmt::skip]",
+        "pub(crate) const SECRETS: &[(u16, &[(u16, u8)])] = &[",
+        *(f"    ({h}, &[{', '.join(f'({i}, {pct})' for i, pct in items)}])," for h, items in secrets),
+        "];",
+        "",
         "/// `(item id, slug, name)` of the event items that are not in the shop catalog.",
         "#[rustfmt::skip]",
         "pub(crate) const EVENT_ITEMS: &[(u16, &str, &str)] = &[",
         *(
-            f"    ({i}, {quote(slugs[i].removeprefix('item_'))}, {quote(titles[slugs[i].lower()])}),"
+            f"    ({i}, {quote(slugs[i].removeprefix('item_'))}, {quote(title(slugs[i]))}),"
             for i in sorted(used - catalog)
         ),
         "];",

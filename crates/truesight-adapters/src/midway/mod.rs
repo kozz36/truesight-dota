@@ -105,6 +105,13 @@ pub fn is_antique(item: ItemId) -> bool {
     data::ANTIQUES.binary_search(&item.0).is_ok()
 }
 
+/// Antiques `hero` can build, with the share of winners (0-100) that ended with each, most common
+/// first. Empty when the hero is not in the event.
+pub fn antiques(hero: HeroId) -> &'static [(u16, u8)] {
+    let row = data::SECRETS.iter().find(|row| row.0 == hero.0);
+    row.map_or(&[], |(_, items)| items)
+}
+
 /// Name the game reports for a recommended skill.
 pub fn skill_slug(skill: u16) -> Option<&'static str> {
     let at = data::SKILLS.binary_search_by_key(&skill, |(id, _)| *id);
