@@ -100,6 +100,7 @@ impl TrueSightGuiApp {
         let mut clicked_variant: Option<(ItemId, ItemId)> = None;
         let mut clicked_build_ally: Option<HeroId> = None;
         let mut midway_action = None;
+        let mut midway_columns = Vec::new();
         let mut toggle_editing = false;
         let mut drag_handle = Rect::NOTHING;
         let mut drag_hit_rect = Rect::NOTHING;
@@ -359,7 +360,7 @@ impl TrueSightGuiApp {
                 ui.add_space(if tight { 1.0 } else { 4.0 });
 
                 if let Some(midway) = &self.session.midway {
-                    midway_action = self.render_midway_panel(ui, midway, textures);
+                    (midway_action, midway_columns) = self.midway_window(ui, midway, textures);
                 } else if !summary.is_post_draft {
                     let body_w = ui.available_width();
                     // Keep the resize corner handle clear where the margin does not already do it.
@@ -664,9 +665,10 @@ impl TrueSightGuiApp {
         let frame_rect = panel_rect.intersect(ui.ctx().content_rect());
         let opacity = crate::AppSession::sanitize_overlay_opacity(self.session.overlay_opacity);
         let build_view = summary.is_post_draft;
-        if let Some(surface) =
-            super::skin::overlay_surface(ui.ctx(), frame_rect, opacity, build_view)
-        {
+        let surface = self
+            .midway_window_frame(ui.ctx(), frame_rect, margin, &midway_columns)
+            .or_else(|| super::skin::overlay_surface(ui.ctx(), frame_rect, opacity, build_view));
+        if let Some(surface) = surface {
             ui.painter().set(bg_idx, surface);
         } else {
             let grain_id = super::surfaces::gem_grain_texture_id(ui.ctx());

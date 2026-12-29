@@ -41,9 +41,12 @@ pub use dota_link::DotaLink;
 pub use hotkey::{PassHotkey, PassHotkeyKey};
 #[allow(unused_imports)]
 pub use midway::{MidwayState, ShopOffer};
-pub use midway_layout::MidwayLayout;
-#[cfg(any(feature = "gui", test))]
-pub use midway_layout::MidwaySection;
+#[allow(unused_imports)]
+pub use midway_buy::AntiqueRecipe;
+#[allow(unused_imports)]
+pub use midway_layout::{
+    Dock, ItemsView, MidwayFrame, MidwayLayout, MidwayPanel, MidwaySection, Place, ZOOM_RANGE,
+};
 #[allow(unused_imports)]
 pub use overlay::{
     DEFAULT_OVERLAY_OPACITY, MAX_OVERLAY_OPACITY, MIN_OVERLAY_OPACITY, MonitorRect, OverlayGeometry,

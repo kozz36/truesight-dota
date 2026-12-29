@@ -436,7 +436,7 @@ impl AppSession {
                 overlay_theme: self.overlay_theme,
                 ambient_effects: self.ambient_effects,
                 click_rest_secs: self.click_rest_secs,
-                midway_layout: self.midway_layout,
+                midway_layout: self.midway_layout.clone(),
                 share_gsi: self.share_gsi,
                 update_channel: self.update_channel,
                 auto_update: self.auto_update,

@@ -79,7 +79,13 @@ impl RasterTexture {
 pub(super) struct OverlayRasterizer {
     textures: HashMap<TextureId, RasterTexture>,
     texture_epoch: u64,
-    last_frame_hash: Option<u64>,
+    frame: RasterFrame,
+}
+
+/// The last picture of a surface.
+#[derive(Default)]
+pub(super) struct RasterFrame {
+    hash: Option<u64>,
     buffer: Vec<u8>,
     width_px: u32,
     height_px: u32,
@@ -97,10 +103,7 @@ impl OverlayRasterizer {
         Self {
             textures: HashMap::new(),
             texture_epoch: 0,
-            last_frame_hash: None,
-            buffer: Vec::new(),
-            width_px: 0,
-            height_px: 0,
+            frame: RasterFrame::default(),
         }
     }
 
@@ -113,7 +116,13 @@ impl OverlayRasterizer {
     /// Invalidates the cached dirty-frame hash so the next frame always re-rasterizes.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub(super) fn invalidate(&mut self) {
-        self.last_frame_hash = None;
+        self.frame.hash = None;
+    }
+
+    /// Exchanges the picture with `other`, so two surfaces share the textures.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(super) fn swap_frame(&mut self, other: &mut RasterFrame) {
+        std::mem::swap(&mut self.frame, other);
     }
 
     /// Applies incremental `TexturesDelta` uploads, sub-rectangle patches, and evictions, clearing
@@ -189,9 +198,9 @@ impl OverlayRasterizer {
             self.texture_epoch,
             primitives,
         );
-        if self.last_frame_hash == Some(hash)
-            && self.width_px == width_px
-            && self.height_px == height_px
+        if self.frame.hash == Some(hash)
+            && self.frame.width_px == width_px
+            && self.frame.height_px == height_px
         {
             return None;
         }
@@ -199,11 +208,11 @@ impl OverlayRasterizer {
         let total_bytes = (width_px as usize)
             .saturating_mul(height_px as usize)
             .saturating_mul(4);
-        self.buffer.clear();
-        self.buffer.resize(total_bytes, 0);
-        self.width_px = width_px;
-        self.height_px = height_px;
-        self.last_frame_hash = Some(hash);
+        self.frame.buffer.clear();
+        self.frame.buffer.resize(total_bytes, 0);
+        self.frame.width_px = width_px;
+        self.frame.height_px = height_px;
+        self.frame.hash = Some(hash);
 
         let scale = pixels_per_point.max(0.5);
         for clipped in primitives {
@@ -241,7 +250,7 @@ impl OverlayRasterizer {
                         let y1 = rect_max_y.min(clip_max_y);
                         if x0 < x1 && y0 < y1 {
                             fill_rect_premultiplied(
-                                &mut self.buffer,
+                                &mut self.frame.buffer,
                                 width_px,
                                 x0,
                                 y0,
@@ -257,7 +266,7 @@ impl OverlayRasterizer {
                         && let Some(tquad) = try_extract_textured_quad(&mesh.vertices, quad, scale)
                     {
                         fill_textured_quad_premultiplied(
-                            &mut self.buffer,
+                            &mut self.frame.buffer,
                             width_px,
                             (clip_min_x, clip_min_y, clip_max_x, clip_max_y),
                             tquad,
@@ -282,7 +291,7 @@ impl OverlayRasterizer {
                 };
 
                 rasterize_triangle(
-                    &mut self.buffer,
+                    &mut self.frame.buffer,
                     width_px,
                     scale,
                     (clip_min_x, clip_min_y, clip_max_x, clip_max_y),
@@ -294,7 +303,7 @@ impl OverlayRasterizer {
             }
         }
 
-        Some(&self.buffer)
+        Some(&self.frame.buffer)
     }
 }
 

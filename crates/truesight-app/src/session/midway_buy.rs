@@ -15,9 +15,26 @@ const PLAIN_BOOTS: ItemId = ItemId(29);
 /// Items shown at once: the next one and the ones after it.
 const MAX_STEPS: usize = 4;
 
+/// Antiques shown at once with their parts.
+const MAX_RECIPES: usize = 3;
+
+/// An antique of the hero and what it is built from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AntiqueRecipe {
+    pub step: PurchaseStep,
+    /// Share of winners (0-100) that ended with it.
+    pub share: u8,
+}
+
 /// Level at which a recommended skill is finished: what every sampled winner reached.
 fn max_level(slug: &str) -> u8 {
     if slug.starts_with("invoker_") { 8 } else { 4 }
+}
+
+/// What the user carries that says which item they are working towards.
+fn telling(inventory: &[ItemId]) -> Vec<ItemId> {
+    let items = inventory.iter().copied();
+    items.filter(|item| *item != PLAIN_BOOTS).collect()
 }
 
 fn is_boots(item: ItemId) -> bool {
@@ -33,6 +50,14 @@ impl AppSession {
                 parts: entry.components.clone(),
             })
         })
+    }
+
+    /// Whether `inventory` already pays at least one `part` of the price of `item`.
+    fn is_started(&self, item: ItemId, inventory: &[ItemId], part: u32) -> bool {
+        let recipes = |item| self.event_recipe(item);
+        let whole = self.event_recipe(item).map_or(0, |recipe| recipe.cost);
+        purchase_step(&recipes, item, inventory)
+            .is_some_and(|step| whole > 0 && (whole - step.left.min(whole)) * part >= whole)
     }
 
     /// Items of `hero`, if they are the user's own and the game reports them.
@@ -65,18 +90,9 @@ impl AppSession {
     fn missing_in_order(&self, items: &[ItemId], inventory: &[ItemId]) -> Vec<PurchaseStep> {
         let mut has_boots = inventory.iter().any(|item| is_boots(*item));
         let recipes = |item| self.event_recipe(item);
-        let telling: Vec<ItemId> = inventory
-            .iter()
-            .copied()
-            .filter(|item| *item != PLAIN_BOOTS)
-            .collect();
+        let telling = telling(inventory);
         // One cheap part fits many items, so it does not start any.
-        let started = |step: &PurchaseStep| {
-            let without = purchase_step(&recipes, step.item, &[]);
-            let with = purchase_step(&recipes, step.item, &telling);
-            with.zip(without)
-                .is_some_and(|(with, without)| (without.left - with.left) * 3 >= without.left)
-        };
+        let started = |step: &PurchaseStep| self.is_started(step.item, &telling, 3);
         let mut steps: Vec<PurchaseStep> = items
             .iter()
             .filter(|item| !self.is_in_event_inventory(**item, inventory))
@@ -139,6 +155,39 @@ impl AppSession {
         let mut steps = self.purchase_order(&items, inventory);
         steps.truncate(MAX_STEPS);
         steps
+    }
+
+    /// Antiques of the hero on screen with their parts: the ones the user started, closest first,
+    /// then what most winners ended with. The ones already owned are left out.
+    pub fn midway_recipes(&self) -> Vec<AntiqueRecipe> {
+        let Some(hero) = self.midway.as_ref().and_then(|midway| midway.focused()) else {
+            return Vec::new();
+        };
+        let inventory = self.event_inventory(hero).unwrap_or(&[]);
+        let telling = telling(inventory);
+        let recipes = |item| self.event_recipe(item);
+        let mut found: Vec<AntiqueRecipe> = data::antiques(hero)
+            .iter()
+            .map(|&(item, share)| (ItemId(item), share))
+            .filter(|(item, _)| !self.is_in_event_inventory(*item, inventory))
+            .filter_map(|(item, share)| {
+                let step = purchase_step(&recipes, item, inventory)?;
+                Some(AntiqueRecipe { step, share })
+            })
+            .collect();
+        // A stable sort keeps the order of the winners among the ones that are not started.
+        found.sort_by_key(|recipe| {
+            let item = recipe.step.item;
+            let whole = self
+                .event_recipe(item)
+                .map_or(1, |recipe| recipe.cost.max(1));
+            match self.is_started(item, &telling, 5) {
+                true => recipe.step.left * 100 / whole,
+                false => u32::MAX,
+            }
+        });
+        found.truncate(MAX_RECIPES);
+        found
     }
 
     /// Gold the user can spend now, if the game reports it.

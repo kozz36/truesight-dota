@@ -17,7 +17,9 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 mod fonts;
+mod outline;
 pub(super) use fonts::{apply_overlay_style, display_font, install_fonts, text_font, title_text};
+pub(super) use outline::{LOOSE_FIT, overlay_outline};
 
 /// Theme-dependent colours. Data colours (`P_GEM`, `P_DIRE`, `P_NEUTRAL`, `P_CYAN`) are not here:
 /// they mean the same in every theme.
@@ -552,6 +554,14 @@ fn sober_surface(rect: Rect, fill: Color32) -> Shape {
     ])
 }
 
+fn overlay_backdrop() -> Color32 {
+    match pal().theme {
+        UiTheme::Sober => Color32::from_rgb(20, 23, 27),
+        UiTheme::Gem => Color32::from_rgb(5, 16, 11),
+        _ => pal().void,
+    }
+}
+
 /// Overlay backdrop and frame of the active theme. Only the backdrop follows `opacity`: the frame
 /// stays solid so the panel edge is always visible over the game.
 pub(super) fn overlay_surface(
@@ -562,13 +572,10 @@ pub(super) fn overlay_surface(
 ) -> Option<Shape> {
     let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
     let fill = |c: Color32| Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha);
+    let backdrop = overlay_backdrop();
     if pal().theme == UiTheme::Sober {
-        return Some(sober_surface(rect, fill(Color32::from_rgb(20, 23, 27))));
+        return Some(sober_surface(rect, fill(backdrop)));
     }
-    let backdrop = match pal().theme {
-        UiTheme::Gem => Color32::from_rgb(5, 16, 11),
-        _ => pal().void,
-    };
     let skin = skin(ctx)?;
     // The lens frame has bevelled corners: the backdrop must not show past them.
     let radius = CornerRadius::same(if pal().theme == UiTheme::Aether {
@@ -595,7 +602,7 @@ pub(super) fn overlay_surface(
 
 /// Size of the overlay frame relative to its full size: thinner in windows below the default size, so
 /// small overlays keep their room for data.
-fn overlay_frame_fit(window: Vec2, build_view: bool) -> f32 {
+pub(super) fn overlay_frame_fit(window: Vec2, build_view: bool) -> f32 {
     let full = if build_view {
         vec2(420.0, 168.0)
     } else {
@@ -608,14 +615,19 @@ fn overlay_frame_fit(window: Vec2, build_view: bool) -> f32 {
 /// Space the overlay content keeps from the edges of its window: more than the thickness of the
 /// frame, so nothing ever sits on it.
 pub(super) fn overlay_margin(window: Vec2, build_view: bool) -> egui::Margin {
+    egui::Margin::same(overlay_pad(overlay_frame_fit(window, build_view)) as i8)
+}
+
+/// [`overlay_margin`] for a frame of the size `fit`.
+pub(super) fn overlay_pad(fit: f32) -> f32 {
     let thickness = match pal().theme {
-        UiTheme::Sober => return egui::Margin::same(8),
+        UiTheme::Sober => return 8.0,
         // Their corner shards reach the window edge, which pushes the setting further in.
         UiTheme::Bloodstone => 23.0,
         UiTheme::Ethereal => 24.0,
         _ => 20.0,
     };
-    egui::Margin::same((thickness * overlay_frame_fit(window, build_view)).ceil() as i8)
+    (thickness * fit).ceil()
 }
 
 /// How lit a stone control is.

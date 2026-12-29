@@ -3,11 +3,10 @@
 
 use super::TrueSightGuiApp;
 use super::i18n as t;
-use super::midway_edit;
 use super::skin::pal;
 use super::surfaces::{OVERLAY_DIRE_TEXT, overlay_scrim_label, overlay_text_scrim, translucent};
 use super::theme::*;
-use crate::session::{MidwaySection, MidwayState, UiLanguage};
+use crate::session::{ItemsView, MidwaySection, MidwayState, UiLanguage};
 use eframe::egui::{
     self, Align, Color32, Id, Layout, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind,
     TextureHandle, Ui, pos2, vec2,
@@ -22,10 +21,15 @@ pub(super) enum MidwayAction {
     Add(HeroId),
     Focus(HeroId),
     Remove(HeroId),
-    /// Show or hide a section.
-    Toggle(MidwaySection),
-    /// Move a section one place up (`true`) or down.
-    Shift(MidwaySection, bool),
+}
+
+/// What the sections are drawn with.
+#[derive(Clone, Copy)]
+pub(super) struct View<'a> {
+    pub(super) midway: &'a MidwayState,
+    pub(super) textures: &'a GuiTextureCache,
+    /// Size relative to the natural one.
+    pub(super) k: f32,
 }
 
 /// Stable id of a recommended item.
@@ -41,6 +45,11 @@ pub(super) fn shop_id(path: usize) -> Id {
 /// Stable id of an item of the purchase section: the next one first.
 pub(super) fn purchase_id(place: usize) -> Id {
     Id::unique(("midway_purchase", place))
+}
+
+/// Stable id of a recipe of the hero's antiques: the first one is on top.
+pub(super) fn recipe_id(place: usize) -> Id {
+    Id::unique(("midway_recipe", place))
 }
 
 /// Stable id of a hero portrait of the team.
@@ -73,29 +82,40 @@ pub(super) fn skill_id(skill: u16) -> Id {
     Id::unique(("midway_skill", skill))
 }
 
+/// A row, or a column when the user turned the section.
+fn lined(ui: &mut Ui, turned: bool, add: impl FnOnce(&mut Ui)) {
+    if turned {
+        ui.vertical(add);
+    } else {
+        ui.horizontal(add);
+    }
+}
+
 /// Skill icons from the first to max to the last on one line; the name is in the tooltip. `levels`
 /// are the user's, with the position of the one to level next.
 fn midway_skills(
     ui: &mut Ui,
     build: &MidwayBuild,
     levels: Option<(Vec<u8>, Option<usize>)>,
-    textures: &GuiTextureCache,
+    view: View<'_>,
+    turned: bool,
     lang: UiLanguage,
 ) {
-    const SIDE: f32 = 25.0;
+    let (textures, k) = (view.textures, view.k);
+    let side = 25.0 * k;
     let title = t::MIDWAY_MAX_FIRST.get(lang);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.0;
+    lined(ui, turned, |ui| {
+        ui.spacing_mut().item_spacing = vec2(3.0, 3.0) * k;
         // A narrow overlay keeps the icons and moves the title to their tooltip.
-        if ui.available_width() >= 200.0 {
-            overlay_scrim_label(ui, title, 9.0, true, pal().text);
+        if !turned && ui.available_width() >= 200.0 * k {
+            overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
         }
         for (index, &(id, name)) in build.skills.iter().enumerate() {
-            if index > 0 {
-                overlay_scrim_label(ui, ">", 9.0, true, pal().text);
+            if index > 0 && !turned {
+                overlay_scrim_label(ui, ">", 9.0 * k, true, pal().text);
             }
             let texture = textures.event_skills.get(&id);
-            let size = vec2(SIDE, SIDE);
+            let size = vec2(side, side);
             let level = levels.as_ref().map(|(levels, _)| levels[index]);
             let next = levels.as_ref().and_then(|(_, next)| *next);
             let is_next = next == Some(index);
@@ -134,119 +154,67 @@ impl TrueSightGuiApp {
         }
     }
 
-    /// Fills the overlay below its header and returns what was clicked.
-    pub(super) fn render_midway_panel(
-        &self,
-        ui: &mut Ui,
-        midway: &MidwayState,
-        textures: &GuiTextureCache,
-    ) -> Option<MidwayAction> {
-        let layout = self.session.midway_layout;
-        if self.overlay_editing {
-            return midway_edit::render(ui, layout, self.session.ui_language);
-        }
-        let mut action = None;
-        let shown = layout.sections().iter().filter(|(_, shown)| *shown);
-        let mut column: Vec<MidwaySection> = shown.map(|(section, _)| *section).collect();
-        // The team spans the whole width while it is at the top.
-        if column.first() == Some(&MidwaySection::Team) {
-            column.remove(0);
-            self.midway_team_row(ui, midway, textures, &mut action);
-            ui.add_space(3.0);
-        }
-        // Suggestions are a column of their own, on the side of the items they were moved to.
-        let suggests =
-            column.contains(&MidwaySection::NextHeroes) && midway.team().len() < MIDWAY_TEAM_SIZE;
-        let leads =
-            layout.position(MidwaySection::NextHeroes) < layout.position(MidwaySection::Items);
-        column.retain(|section| *section != MidwaySection::NextHeroes);
-        let size = ui.available_size();
-        let list_w = match (suggests, column.is_empty()) {
-            (false, _) => 0.0,
-            (true, true) => size.x,
-            (true, false) => (size.x * 0.42).clamp(110.0, 190.0),
-        };
-        let build_w = if column.is_empty() {
-            0.0
-        } else {
-            size.x - if suggests { list_w + 8.0 } else { 0.0 }
-        };
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            for is_list in [leads, !leads] {
-                let width = if is_list { list_w } else { build_w };
-                if width <= 0.0 {
-                    continue;
-                }
-                let layout = Layout::top_down(Align::Min);
-                ui.allocate_ui_with_layout(vec2(width, size.y), layout, |ui| {
-                    if is_list {
-                        self.midway_next_heroes(ui, midway, textures, &mut action);
-                        return;
-                    }
-                    ScrollArea::vertical()
-                        .id_salt("midway_build")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.y = 3.0;
-                            for section in &column {
-                                self.midway_section(ui, *section, midway, textures, &mut action);
-                            }
-                        });
-                });
+    /// Whether `section` has something to say now.
+    pub(super) fn midway_has(&self, section: MidwaySection, midway: &MidwayState) -> bool {
+        let build = || midway.focused().and_then(data::build);
+        match section {
+            MidwaySection::Team | MidwaySection::Items => true,
+            MidwaySection::NextHeroes => midway.team().len() < MIDWAY_TEAM_SIZE,
+            MidwaySection::Shop => {
+                midway.player().is_some() && self.session.midway_shop_offers().is_some()
             }
-        });
-        action
+            MidwaySection::Purchases => !self.session.midway_purchases().is_empty(),
+            MidwaySection::Recipes => !self.session.midway_recipes().is_empty(),
+            MidwaySection::Skills => build().is_some(),
+        }
     }
 
-    fn midway_section(
+    pub(super) fn midway_section(
         &self,
         ui: &mut Ui,
         section: MidwaySection,
-        midway: &MidwayState,
-        textures: &GuiTextureCache,
+        view: View<'_>,
         action: &mut Option<MidwayAction>,
     ) {
         let lang = self.session.ui_language;
+        let (midway, k) = (view.midway, view.k);
+        let turned = self.session.midway_layout.is_turned(section);
         let build = midway
             .focused()
             .and_then(|hero| Some((hero, data::build(hero)?)));
         // During the run every row counts: the portrait already marks whose build this is.
         let compact = midway.team().len() == MIDWAY_TEAM_SIZE;
+        ui.spacing_mut().item_spacing.y = 3.0 * k;
         match (section, build) {
-            (MidwaySection::Team, _) => self.midway_team_row(ui, midway, textures, action),
-            (MidwaySection::Shop, _) => self.midway_shop(ui, midway, textures),
-            (MidwaySection::Purchases, _) => self.midway_purchases(ui, textures),
+            (MidwaySection::Team, _) => self.midway_team_row(ui, view, turned, action),
+            (MidwaySection::NextHeroes, _) => self.midway_next_heroes(ui, view, action),
+            (MidwaySection::Shop, _) => self.midway_shop(ui, view, turned),
+            (MidwaySection::Purchases, _) => self.midway_purchases(ui, view),
+            (MidwaySection::Recipes, _) => self.midway_recipes(ui, view),
             (MidwaySection::Items, Some((hero, build))) => {
                 if !compact {
-                    overlay_scrim_label(ui, self.hero_name(hero), 10.5, true, pal().accent);
+                    let name = self.hero_name(hero);
+                    overlay_scrim_label(ui, name, 10.5 * k, true, pal().accent);
                 }
-                self.midway_items(ui, hero, &build, textures, compact);
+                self.midway_items(ui, hero, &build, view, compact);
                 if !compact {
                     let sample = t::MIDWAY_SAMPLE.fill(lang, &[&build.winners]);
-                    overlay_scrim_label(ui, sample, 9.0, false, pal().muted);
+                    overlay_scrim_label(ui, sample, 9.0 * k, false, pal().muted);
                 }
             }
             (MidwaySection::Items, None) => {
                 let hint = t::MIDWAY_PICK_FIRST.get(lang);
-                overlay_scrim_label(ui, hint, 10.0, false, pal().text);
+                overlay_scrim_label(ui, hint, 10.0 * k, false, pal().text);
             }
             (MidwaySection::Skills, Some((_, build))) => {
                 let levels = self.session.midway_skill_levels(build.skills);
-                midway_skills(ui, &build, levels, textures, lang);
+                midway_skills(ui, &build, levels, view, turned, lang);
             }
-            (MidwaySection::Skills, None) | (MidwaySection::NextHeroes, _) => {}
+            (MidwaySection::Skills, None) => {}
         }
     }
 
     pub(super) fn apply_midway_action(&mut self, action: MidwayAction) {
-        let mut layout = self.session.midway_layout;
-        match action {
-            MidwayAction::Toggle(section) => layout.toggle(section),
-            MidwayAction::Shift(section, up) => layout.shift(section, up),
-            _ => {}
-        }
-        self.session.set_midway_layout(layout);
         let Some(midway) = &mut self.session.midway else {
             return;
         };
@@ -254,7 +222,6 @@ impl TrueSightGuiApp {
             MidwayAction::Add(hero) => midway.add(hero),
             MidwayAction::Focus(hero) => midway.focus(hero),
             MidwayAction::Remove(hero) => midway.remove(hero),
-            MidwayAction::Toggle(_) | MidwayAction::Shift(..) => {}
         }
     }
 
@@ -268,14 +235,21 @@ impl TrueSightGuiApp {
     fn midway_team_row(
         &self,
         ui: &mut Ui,
-        midway: &MidwayState,
-        textures: &GuiTextureCache,
+        view: View<'_>,
+        turned: bool,
         action: &mut Option<MidwayAction>,
     ) {
+        let View {
+            midway,
+            textures,
+            k,
+        } = view;
         let lang = self.session.ui_language;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            let width = ((ui.available_width() - 12.0) / 4.0).clamp(30.0, 58.0);
+        lined(ui, turned, |ui| {
+            ui.spacing_mut().item_spacing = vec2(4.0, 4.0) * k;
+            let across = if turned { 1.0 } else { 4.0 };
+            let room = ui.available_width() - 4.0 * k * (across - 1.0);
+            let width = (room / across).clamp(24.0 * k, 58.0 * k);
             let size = vec2(width, (width * 9.0 / 16.0).round());
             for slot in 0..MIDWAY_TEAM_SIZE {
                 let Some(&hero) = midway.team().get(slot) else {
@@ -320,35 +294,39 @@ impl TrueSightGuiApp {
         });
     }
 
-    fn midway_next_heroes(
-        &self,
-        ui: &mut Ui,
-        midway: &MidwayState,
-        textures: &GuiTextureCache,
-        action: &mut Option<MidwayAction>,
-    ) {
-        ui.spacing_mut().item_spacing.y = 2.0;
+    fn midway_next_heroes(&self, ui: &mut Ui, view: View<'_>, action: &mut Option<MidwayAction>) {
+        const ROWS: f32 = 6.0;
+        let View {
+            midway,
+            textures,
+            k,
+        } = view;
+        ui.spacing_mut().item_spacing.y = 2.0 * k;
         let title = t::MIDWAY_NEXT.get(self.session.ui_language);
-        overlay_scrim_label(ui, title, 9.0, true, pal().text);
+        overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
         ScrollArea::vertical()
             .id_salt("midway_next")
-            .auto_shrink([false, false])
+            .max_height(ROWS * 18.6 * k)
+            .auto_shrink([false, true])
             .show(ui, |ui| {
-                ui.spacing_mut().interact_size.y = 14.6;
+                ui.spacing_mut().interact_size.y = 14.6 * k;
                 for pick in midway.recommendations() {
                     let texture = textures.heroes.get(&pick.hero_id).map(|set| &set.color);
                     let row = ui.scope(|ui| {
                         overlay_text_scrim(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
-                                paint_portrait_16_9(ui, texture, vec2(26.0, 14.6), pal().line, 1.0);
+                                let size = vec2(26.0, 14.6) * k;
+                                paint_portrait_16_9(ui, texture, size, pal().line, 1.0);
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     let rate = format!("{:.1}%", pick.team_win_rate * 100.0);
                                     let color = rate_color(pick.team_win_rate, midway.average());
-                                    ui.label(RichText::new(rate).size(9.5).strong().color(color));
+                                    ui.label(
+                                        RichText::new(rate).size(9.5 * k).strong().color(color),
+                                    );
                                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                                         let name = RichText::new(self.hero_name(pick.hero_id));
-                                        let name = name.size(9.5).color(pal().text);
+                                        let name = name.size(9.5 * k).color(pal().text);
                                         ui.add(egui::Label::new(name).truncate().selectable(false));
                                     });
                                 });
@@ -384,7 +362,12 @@ impl TrueSightGuiApp {
     }
 
     /// The three paths of the open shop, with the winners' favorite highlighted.
-    fn midway_shop(&self, ui: &mut Ui, midway: &MidwayState, textures: &GuiTextureCache) {
+    fn midway_shop(&self, ui: &mut Ui, view: View<'_>, turned: bool) {
+        let View {
+            midway,
+            textures,
+            k,
+        } = view;
         let (Some(offers), Some(hero)) = (self.session.midway_shop_offers(), midway.player())
         else {
             return;
@@ -393,20 +376,20 @@ impl TrueSightGuiApp {
         let winners = data::build(hero).map_or(0, |build| build.winners);
         let title = t::MIDWAY_SHOP.get(lang);
         // The title shares the row of the icons when there is room, so nothing below moves out.
-        let beside = ui.available_width() >= 250.0;
+        let beside = !turned && ui.available_width() >= 250.0 * k;
         if !beside {
-            overlay_scrim_label(ui, title, 9.0, true, pal().text);
+            overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
         }
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
+        lined(ui, turned, |ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 4.0) * k;
             if beside {
-                overlay_scrim_label(ui, title, 9.0, true, pal().text);
+                overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
             }
             for (path, offer) in offers.into_iter().enumerate() {
                 let color = if offer.best { pal().accent } else { pal().line };
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    let size = vec2(44.0, 32.0);
+                    let size = vec2(44.0, 32.0) * k;
                     let (name, texture) = offer
                         .item
                         .map_or(("?", None), |item| self.midway_item(item, textures));
@@ -430,14 +413,15 @@ impl TrueSightGuiApp {
                     ui.interact(icon.rect, shop_id(path), Sense::hover())
                         .on_hover_text(hover);
                     let color = if offer.best { pal().accent } else { pal().text };
-                    overlay_scrim_label(ui, share, 9.5, offer.best, color);
+                    overlay_scrim_label(ui, share, 9.5 * k, offer.best, color);
                 });
             }
         });
     }
 
     /// The next item with its parts and missing gold, and the ones after it. Nothing to say, no row.
-    fn midway_purchases(&self, ui: &mut Ui, textures: &GuiTextureCache) {
+    fn midway_purchases(&self, ui: &mut Ui, view: View<'_>) {
+        let (textures, k) = (view.textures, view.k);
         let steps = self.session.midway_purchases();
         let Some((next, later)) = steps.split_first() else {
             return;
@@ -446,43 +430,34 @@ impl TrueSightGuiApp {
         let ready = (self.session.midway_gold()).is_some_and(|gold| gold >= next.left);
         let (name, texture) = self.midway_item(next.item, textures);
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.0;
+            ui.spacing_mut().item_spacing.x = 5.0 * k;
             let title = t::MIDWAY_BUY.get(lang);
-            overlay_scrim_label(ui, title, 9.0, true, pal().text);
+            overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
             let (text, color) = if ready {
                 (t::MIDWAY_BUY_READY.fill(lang, &[&next.left]), P_GEM)
             } else {
                 (t::MIDWAY_BUY_LEFT.fill(lang, &[&next.left]), pal().accent)
             };
-            overlay_scrim_label(ui, text, 9.0, ready, color);
+            overlay_scrim_label(ui, text, 9.0 * k, ready, color);
         });
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            let size = vec2(38.0, 28.0);
+            ui.spacing_mut().item_spacing.x = 3.0 * k;
+            let size = vec2(38.0, 28.0) * k;
             let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().accent, false);
             mark_next(ui, icon.rect);
             ui.interact(icon.rect, purchase_id(0), Sense::hover())
                 .on_hover_text(t::MIDWAY_BUY_HOVER.fill(lang, &[&name]));
-            let size = vec2(24.0, 17.0);
-            for (part, owned) in &next.parts {
-                let (name, texture) = self.midway_item(*part, textures);
-                let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().line, *owned);
-                let hover = if *owned {
-                    paint_check(ui, icon.rect);
-                    format!("{name}\n{}", t::MIDWAY_ITEM_OWNED.get(lang))
-                } else {
-                    t::MIDWAY_PART_MISSING.fill(lang, &[&name])
-                };
-                icon.on_hover_text(hover);
+            for part in &next.parts {
+                self.midway_part(ui, *part, view);
             }
             for (place, step) in later.iter().enumerate() {
                 // A narrow overlay shows fewer of them instead of cutting one.
-                if ui.available_width() < 46.0 {
+                if ui.available_width() < 46.0 * k {
                     break;
                 }
-                overlay_scrim_label(ui, ">", 9.0, true, pal().text);
+                overlay_scrim_label(ui, ">", 9.0 * k, true, pal().text);
                 let (name, texture) = self.midway_item(step.item, textures);
-                let size = vec2(30.0, 22.0);
+                let size = vec2(30.0, 22.0) * k;
                 let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().line, false);
                 let left = t::MIDWAY_BUY_LEFT.fill(lang, &[&step.left]);
                 ui.interact(icon.rect, purchase_id(place + 1), Sense::hover())
@@ -491,26 +466,79 @@ impl TrueSightGuiApp {
         });
     }
 
+    /// A part of an item, checked when the user carries it.
+    fn midway_part(&self, ui: &mut Ui, (part, owned): (ItemId, bool), view: View<'_>) {
+        let lang = self.session.ui_language;
+        let (name, texture) = self.midway_item(part, view.textures);
+        let size = vec2(24.0, 17.0) * view.k;
+        let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().line, owned);
+        let hover = if owned {
+            paint_check(ui, icon.rect);
+            format!("{name}\n{}", t::MIDWAY_ITEM_OWNED.get(lang))
+        } else {
+            t::MIDWAY_PART_MISSING.fill(lang, &[&name])
+        };
+        icon.on_hover_text(hover);
+    }
+
+    /// How to build the antiques of the hero, one per row, with how many winners ended with each.
+    fn midway_recipes(&self, ui: &mut Ui, view: View<'_>) {
+        let (lang, k) = (self.session.ui_language, view.k);
+        let recipes = self.session.midway_recipes();
+        if recipes.is_empty() {
+            return;
+        }
+        let title = t::MIDWAY_RECIPES.get(lang);
+        overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
+        for (place, recipe) in recipes.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0 * k;
+                let (name, texture) = self.midway_item(recipe.step.item, view.textures);
+                let size = vec2(30.0, 22.0) * k;
+                let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().line, false);
+                let hover: [&dyn std::fmt::Display; 3] = [&name, &recipe.share, &recipe.step.left];
+                ui.interact(icon.rect, recipe_id(place), Sense::hover())
+                    .on_hover_text(t::MIDWAY_RECIPE_HOVER.fill(lang, &hover));
+                for (index, part) in recipe.step.parts.iter().enumerate() {
+                    let sign = if index == 0 { "=" } else { "+" };
+                    ui.label(RichText::new(sign).size(9.0 * k).color(pal().muted));
+                    self.midway_part(ui, *part, view);
+                }
+                let share = match recipe.share {
+                    0 => "<1%".to_owned(),
+                    share => format!("{share}%"),
+                };
+                ui.label(RichText::new(share).size(8.5 * k).color(pal().text));
+            });
+        }
+    }
+
     fn midway_items(
         &self,
         ui: &mut Ui,
         hero: HeroId,
         build: &MidwayBuild,
-        textures: &GuiTextureCache,
+        view: View<'_>,
         compact: bool,
     ) {
-        const GAP: f32 = 4.0;
+        let (textures, k) = (view.textures, view.k);
+        let gap = 4.0 * k;
         let lang = self.session.ui_language;
         let ids: Vec<ItemId> = build.items.iter().map(|(id, _)| ItemId(*id)).collect();
         let (owned, next) = self.session.midway_progress(hero, &ids);
-        ui.spacing_mut().item_spacing.x = GAP;
-        let one_row = compact && ui.available_width() >= 8.0 * 26.0 + 7.0 * GAP;
-        let per_row = if one_row { 8 } else { 4 };
-        for start in (0..ids.len()).step_by(per_row) {
+        ui.spacing_mut().item_spacing.x = gap;
+        let (count, per_row) = match self.session.midway_layout.items {
+            ItemsView::TwoRows => (8, 4),
+            ItemsView::OneRow => (8, 8),
+            ItemsView::FirstFour => (4, 4),
+            ItemsView::Column => (8, 1),
+        };
+        let count = count.min(ids.len());
+        for start in (0..count).step_by(per_row) {
             ui.horizontal(|ui| {
-                let gaps = GAP * (per_row - 1) as f32;
-                let width = ((ui.available_width() - gaps) / per_row as f32).clamp(24.0, 40.0);
-                for at in start..(start + per_row).min(ids.len()) {
+                let room = ui.available_width() - gap * (per_row - 1) as f32;
+                let width = (room / per_row as f32).clamp(18.0 * k, 40.0 * k);
+                for at in start..(start + per_row).min(count) {
                     let share = build.items[at].1;
                     let (name, texture) = self.midway_item(ids[at], textures);
                     let is_next = next == Some(at);
@@ -534,7 +562,7 @@ impl TrueSightGuiApp {
                         }
                         ui.interact(icon.rect, item_id(ids[at]), Sense::hover())
                             .on_hover_text(hover);
-                        overlay_scrim_label(ui, format!("{share}%"), 8.5, is_next, {
+                        overlay_scrim_label(ui, format!("{share}%"), 8.5 * k, is_next, {
                             if is_next { pal().accent } else { pal().text }
                         });
                     });

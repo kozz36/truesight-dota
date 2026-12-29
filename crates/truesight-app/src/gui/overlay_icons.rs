@@ -89,17 +89,48 @@ pub(super) fn paint_eye_icon(painter: &egui::Painter, rect: Rect, color: Color32
     }
 }
 
-/// Triangle pointing up or down.
-pub(super) fn paint_move_icon(painter: &egui::Painter, rect: Rect, color: Color32, up: bool) {
+/// Two nested boxes: the frame of a piece.
+pub(super) fn paint_frame_icon(painter: &egui::Painter, rect: Rect, color: Color32) {
+    let outer = Rect::from_center_size(rect.center(), vec2(12.0, 10.0));
+    painter.rect_stroke(outer, 0.0, Stroke::new(1.6_f32, color), StrokeKind::Inside);
+    let inner = outer.shrink2(vec2(3.5, 3.0));
+    painter.rect_stroke(inner, 0.0, Stroke::new(1.0_f32, color), StrokeKind::Inside);
+}
+
+/// Arrow leaving a box (`out`) or going into it.
+pub(super) fn paint_piece_icon(painter: &egui::Painter, rect: Rect, color: Color32, out: bool) {
     let c = rect.center();
-    let tip = if up { -3.4 } else { 3.4 };
-    painter.add(Shape::convex_polygon(
+    let stroke = Stroke::new(1.3_f32, color);
+    let (left, right, top, bottom) = (c.x - 5.5, c.x + 2.5, c.y - 2.5, c.y + 5.5);
+    painter.line(
         vec![
-            pos2(c.x, c.y + tip),
-            pos2(c.x + 4.4, c.y - tip * 0.75),
-            pos2(c.x - 4.4, c.y - tip * 0.75),
+            pos2(c.x - 1.0, top),
+            pos2(left, top),
+            pos2(left, bottom),
+            pos2(right, bottom),
+            pos2(right, c.y + 1.0),
         ],
-        color,
-        Stroke::NONE,
-    ));
+        stroke,
+    );
+    let (near, far) = (c + vec2(-1.5, 1.5), c + vec2(5.0, -5.0));
+    let (tail, tip) = if out { (near, far) } else { (far, near) };
+    painter.line_segment([tail, tip], stroke);
+    let back = (tail - tip).normalized() * 4.6;
+    let ends = [vec2(back.x, 0.0), vec2(0.0, back.y)].map(|by| tip + by * 1.1);
+    painter.line(vec![ends[0], tip, ends[1]], stroke);
+}
+
+/// Row and column of dots: how the icons are laid out.
+pub(super) fn paint_turn_icon(painter: &egui::Painter, rect: Rect, color: Color32) {
+    let corner = rect.center() + vec2(-4.5, -4.5);
+    for step in 0..3 {
+        let along = 4.5 * step as f32;
+        for at in [vec2(along, 0.0), vec2(0.0, along)] {
+            painter.rect_filled(
+                Rect::from_center_size(corner + at, vec2(3.0, 3.0)),
+                0.0,
+                color,
+            );
+        }
+    }
 }

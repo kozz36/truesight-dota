@@ -119,10 +119,10 @@ pub(in crate::gui) const MIDWAY_SHOP_UNKNOWN: Phrase = p(
 
 // Arranging the sections
 pub(in crate::gui) const EDIT_OVERLAY: Phrase = p(
-    "Edit the overlay: move or hide sections",
-    "Editar el overlay: mover u ocultar secciones",
-    "Настроить оверлей: переместить или скрыть разделы",
-    "Editar o overlay: mover ou ocultar seções",
+    "Edit the overlay: move, separate or hide sections",
+    "Editar el overlay: mover, separar u ocultar secciones",
+    "Настроить оверлей: переместить, отделить или скрыть разделы",
+    "Editar o overlay: mover, separar ou ocultar seções",
 );
 pub(in crate::gui) const EDIT_DONE: Phrase = p(
     "Finish editing",
@@ -130,10 +130,6 @@ pub(in crate::gui) const EDIT_DONE: Phrase = p(
     "Закончить настройку",
     "Concluir edição",
 );
-pub(in crate::gui) const EDIT_MOVE_UP: Phrase =
-    p("Move up", "Subir", "Переместить выше", "Mover para cima");
-pub(in crate::gui) const EDIT_MOVE_DOWN: Phrase =
-    p("Move down", "Bajar", "Переместить ниже", "Mover para baixo");
 pub(in crate::gui) const EDIT_SHOW: Phrase = p("Show", "Mostrar", "Показать", "Mostrar");
 pub(in crate::gui) const EDIT_HIDE: Phrase = p("Hide", "Ocultar", "Скрыть", "Ocultar");
 pub(in crate::gui) const SECTION_TEAM: Phrase = p("Team", "Equipo", "Команда", "Equipe");
@@ -154,3 +150,84 @@ pub(in crate::gui) const SECTION_PURCHASES: Phrase = p(
 pub(in crate::gui) const SECTION_ITEMS: Phrase = p("Items", "Objetos", "Предметы", "Itens");
 pub(in crate::gui) const SECTION_SKILLS: Phrase =
     p("Skills", "Habilidades", "Умения", "Habilidades");
+pub(in crate::gui) const SECTION_RECIPES: Phrase = p(
+    "Hero antiques",
+    "Objetos secretos del héroe",
+    "Секретные предметы героя",
+    "Itens secretos do herói",
+);
+pub(in crate::gui) const MIDWAY_RECIPES: Phrase = p(
+    "HOW TO BUILD ANTIQUES",
+    "CÓMO SE ARMAN LOS SECRETOS",
+    "СБОРКА СЕКРЕТНЫХ",
+    "COMO MONTAR OS SECRETOS",
+);
+pub(in crate::gui) const MIDWAY_RECIPE_HOVER: Phrase = p(
+    "{}: {}% of the winners ended with it. Missing gold: {}",
+    "{}: el {}% de los ganadores terminó con él. Oro que falta: {}",
+    "{}: был в конце у {}% победителей. Не хватает золота: {}",
+    "{}: {}% dos vencedores terminaram com ele. Ouro que falta: {}",
+);
+pub(in crate::gui) const EDIT_EMPTY: Phrase = p(
+    "Nothing to show right now",
+    "Nada que mostrar ahora",
+    "Сейчас показывать нечего",
+    "Nada para mostrar agora",
+);
+pub(in crate::gui) const EDIT_TURN: Phrase = p(
+    "Change how the icons are laid out",
+    "Cambiar la disposición de los iconos",
+    "Изменить расположение значков",
+    "Mudar a disposição dos ícones",
+);
+pub(in crate::gui) const EDIT_TAKE_OUT: Phrase = p("Separate", "Separar", "Отделить", "Separar");
+pub(in crate::gui) const EDIT_JOIN: Phrase = p(
+    "Join the main panel",
+    "Unir al panel principal",
+    "Присоединить к основной панели",
+    "Unir ao painel principal",
+);
+pub(in crate::gui) const EDIT_MOVE_TOGETHER: Phrase = p(
+    "Move together",
+    "Mover juntas",
+    "Переместить вместе",
+    "Mover juntas",
+);
+pub(in crate::gui) const EDIT_FRAME: Phrase = p(
+    "Frame of this piece: {}. Click to change it",
+    "Marco de esta pieza: {}. Clic para cambiarlo",
+    "Рамка этой части: {}. Нажмите, чтобы изменить",
+    "Moldura desta peça: {}. Clique para mudar",
+);
+pub(in crate::gui) const EDIT_FRAMES: Phrase = p(
+    "Frame of all:",
+    "Marco de todas:",
+    "Рамка для всех:",
+    "Moldura de todas:",
+);
+pub(in crate::gui) const FRAME_FULL: Phrase = p("Normal", "Normal", "Обычная", "Normal");
+pub(in crate::gui) const FRAME_THIN: Phrase = p("Thin", "Fino", "Тонкая", "Fina");
+pub(in crate::gui) const FRAME_BARE: Phrase = p("None", "Sin marco", "Без рамки", "Sem moldura");
+pub(in crate::gui) const EDIT_UNDO: Phrase = p("Undo", "Deshacer", "Отменить", "Desfazer");
+pub(in crate::gui) const EDIT_JOIN_ALL: Phrase =
+    p("Join all", "Juntar todo", "Собрать всё", "Juntar tudo");
+pub(in crate::gui) const EDIT_SPLIT_ALL: Phrase = p(
+    "Separate all",
+    "Separar todo",
+    "Разделить всё",
+    "Separar tudo",
+);
+pub(in crate::gui) const EDIT_RESET: Phrase = p("Reset", "Restablecer", "Сбросить", "Restaurar");
+pub(in crate::gui) const EDIT_READY: Phrase = p("Done", "Listo", "Готово", "Pronto");
+pub(in crate::gui) const EDIT_ZONE_TEAM: Phrase = p(
+    "The app reads the team here",
+    "La app lee aquí el equipo",
+    "Здесь приложение видит команду",
+    "O app lê a equipe aqui",
+);
+pub(in crate::gui) const EDIT_ZONE_SHOP: Phrase = p(
+    "The app reads the shop here",
+    "La app lee aquí la tienda",
+    "Здесь приложение видит магазин",
+    "O app lê a loja aqui",
+);

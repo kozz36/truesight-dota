@@ -183,12 +183,12 @@ impl LayerShellHandler for WaylandLayerState {
         {
             active.width = NonZeroU32::new(configure.new_size.0)
                 .map_or(active.width, NonZeroU32::get)
-                .max(active.min_w)
-                .min(MAX_OVERLAY_W);
+                .min(MAX_OVERLAY_W)
+                .max(active.min_w);
             active.height = NonZeroU32::new(configure.new_size.1)
                 .map_or(active.height, NonZeroU32::get)
-                .max(active.min_h)
-                .min(MAX_OVERLAY_H);
+                .min(MAX_OVERLAY_H)
+                .max(active.min_h);
             active.configured = true;
             if let InteractionMode::Resizing { ref mut pacer, .. } = active.interaction {
                 pacer.on_configured((active.width, active.height));

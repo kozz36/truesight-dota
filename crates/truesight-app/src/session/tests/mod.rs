@@ -8,6 +8,7 @@ mod item_refresh;
 mod match_bar;
 mod match_lifecycle;
 mod midway;
+mod midway_layout;
 mod overlay_geometry;
 mod settings;
 mod sharing;

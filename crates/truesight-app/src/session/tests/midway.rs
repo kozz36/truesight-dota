@@ -1,5 +1,5 @@
 use crate::AppSession;
-use crate::session::{MidwayLayout, MidwaySection, ShopOffer, UiConfig, load_ui_config_from_dir};
+use crate::session::ShopOffer;
 use truesight_adapters::sync::LocalCacheManager;
 use truesight_core::domain::{HeroId, ItemId, Side};
 use truesight_core::midway::{MidwayRun, PurchaseStep};
@@ -13,7 +13,7 @@ const AXE: HeroId = HeroId(2);
 /// Not in the event.
 const ANTI_MAGE: HeroId = HeroId(1);
 
-fn session() -> AppSession {
+pub(super) fn session() -> AppSession {
     let cache = std::env::temp_dir().join("truesight_midway_cache");
     AppSession::with_cache_and_config(LocalCacheManager::with_optional_account(cache, None), None)
         .expect("session")
@@ -281,48 +281,6 @@ fn progress_marks_owned_items_and_the_next_one() {
     );
 }
 
-#[test]
-fn the_arrangement_of_the_overlay_survives_a_restart() {
-    let dir = std::env::temp_dir().join(format!("truesight_layout_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut session = session();
-    session.enable_config_persistence_for_path(dir.join("config.toml"));
-    let mut layout = session.midway_layout;
-    layout.shift(MidwaySection::Skills, true);
-    layout.shift(MidwaySection::Team, true);
-    layout.toggle(MidwaySection::Shop);
-    session.set_midway_layout(layout);
-    let read = load_ui_config_from_dir(&dir).midway_layout;
-    let expected = [
-        (MidwaySection::Team, true),
-        (MidwaySection::NextHeroes, true),
-        (MidwaySection::Shop, false),
-        (MidwaySection::Purchases, true),
-        (MidwaySection::Skills, true),
-        (MidwaySection::Items, true),
-    ];
-    assert_eq!(read.sections(), expected);
-    // Repeated, unknown and missing names cannot lose a section.
-    std::fs::write(
-        dir.join("ui_config.toml"),
-        "midway_layout = \"-items,items,?,shop\"",
-    )
-    .unwrap();
-    let read = load_ui_config_from_dir(&dir).midway_layout;
-    let order = [
-        (MidwaySection::Purchases, true),
-        (MidwaySection::Items, false),
-        (MidwaySection::Shop, true),
-        (MidwaySection::Team, true),
-        (MidwaySection::NextHeroes, true),
-        (MidwaySection::Skills, true),
-    ];
-    assert_eq!(read.sections(), order);
-    assert_eq!(UiConfig::default().midway_layout, MidwayLayout::default());
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 fn run(gold: u32, skills: &[(&str, u8)]) -> DraftEvent {
     let skills = skills
         .iter()
@@ -480,4 +438,45 @@ fn an_antique_waits_until_it_is_started() {
     };
     assert_eq!(order(Vec::new())[0], ItemId(items[1].0));
     assert_eq!(order(recipe.parts)[0], antique);
+}
+
+#[test]
+fn recipes_start_with_what_is_started_and_leave_out_what_is_owned() {
+    let lina = HeroId(25);
+    let mut session = event_session();
+    session.apply_event(local_hero("lina"));
+    let mut recipes = |slugs: &[&str]| {
+        session.apply_event(DraftEvent::InventoryUpdated {
+            hero_slug: Some("lina".into()),
+            item_slugs: slugs.iter().map(|slug| (*slug).to_owned()).collect(),
+        });
+        session.midway_recipes()
+    };
+    let items = |found: &[crate::session::AntiqueRecipe]| -> Vec<u16> {
+        found.iter().map(|recipe| recipe.step.item.0).collect()
+    };
+    let known = truesight_adapters::midway::antiques(lina);
+    let common: Vec<u16> = known.iter().take(3).map(|(item, _)| *item).collect();
+    let none = recipes(&[]);
+    assert_eq!(items(&none), common, "most common first");
+    assert_eq!(none[0].share, known[0].1);
+    assert!(none[0].step.parts.iter().all(|(_, owned)| !owned));
+
+    // Crystalys is a good part of Khanda, which few winners built.
+    let khanda = 12724;
+    assert!(!common.contains(&khanda));
+    let started = recipes(&["lesser_crit"]);
+    assert_eq!(items(&started), [khanda, common[0], common[1]]);
+    assert_eq!(
+        started[0]
+            .step
+            .parts
+            .iter()
+            .filter(|(_, owned)| *owned)
+            .count(),
+        1
+    );
+    // Plain boots start every pair, so they say nothing.
+    assert_eq!(items(&recipes(&["boots"])), common);
+    assert!(!items(&recipes(&["treads_of_ermacor"])).contains(&12326));
 }

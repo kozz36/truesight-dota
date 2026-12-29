@@ -8,8 +8,11 @@ mod hotkey;
 mod hotkey_portal;
 mod i18n;
 mod matrix_card;
-mod midway_edit;
+mod midway_canvas;
+mod midway_host;
 mod midway_panel;
+mod midway_pieces;
+mod midway_shape;
 mod onboarding;
 mod oracle_card;
 mod overlay;
@@ -19,6 +22,7 @@ mod overlay_icons;
 #[cfg(any(target_os = "linux", test))]
 mod overlay_raster;
 mod overlay_sync;
+mod overlay_window;
 mod share_consent;
 mod skin;
 mod suggested_table;
@@ -109,6 +113,7 @@ pub struct TrueSightGuiApp {
     overlay_resize_grip: Vec2,
     /// The user is arranging the sections of the event overlay.
     pub(super) overlay_editing: bool,
+    midway_editor: midway_canvas::MidwayEditor,
     pub(super) overlay_viewport_sync: overlay_sync::OverlayViewportSyncState,
     pub(super) last_overlay_is_post_draft: Option<bool>,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -121,6 +126,8 @@ pub struct TrueSightGuiApp {
     overlay_rasterizer: overlay_raster::OverlayRasterizer,
     #[cfg(target_os = "linux")]
     wayland_layer: Option<wayland_layer::WaylandLayerHandle>,
+    #[cfg(target_os = "linux")]
+    midway_layer: Option<midway_host::CanvasLayer>,
     #[cfg(target_os = "linux")]
     wayland_layer_visible: bool,
     #[cfg(target_os = "linux")]
@@ -220,6 +227,7 @@ impl TrueSightGuiApp {
             overlay_resize_grip: Vec2::ZERO,
             overlay_resized_by_app: cfg!(target_os = "windows"),
             overlay_editing: false,
+            midway_editor: Default::default(),
             overlay_viewport_sync: overlay_sync::OverlayViewportSyncState::default(),
             last_overlay_is_post_draft: None,
             overlay_backend: overlay_backend::OverlayBackendKind::EframeViewport,
@@ -229,6 +237,8 @@ impl TrueSightGuiApp {
             overlay_rasterizer: overlay_raster::OverlayRasterizer::new(),
             #[cfg(target_os = "linux")]
             wayland_layer: None,
+            #[cfg(target_os = "linux")]
+            midway_layer: None,
             #[cfg(target_os = "linux")]
             wayland_layer_visible: false,
             #[cfg(target_os = "linux")]
@@ -667,27 +677,7 @@ impl TrueSightGuiApp {
             rects.account_window = acct_resp.map(|r| r.response.rect);
         }
 
-        #[cfg(target_os = "linux")]
-        let handled_wayland_layer =
-            if self.overlay_backend == overlay_backend::OverlayBackendKind::WaylandLayerShell {
-                self.step_wayland_layer_overlay(ctx);
-                true
-            } else {
-                false
-            };
-        #[cfg(not(target_os = "linux"))]
-        let handled_wayland_layer = false;
-
-        if !handled_wayland_layer && self.session.is_overlay_visible() {
-            self.render_viewport_overlay(ctx, f8_root, pass_toggled_this_frame);
-        } else if !handled_wayland_layer {
-            self.overlay_applied_click_through = None;
-            self.overlay_passthrough_repaint_frames = 0;
-            self.overlay_drag_armed = None;
-            self.overlay_resize_armed = None;
-            self.overlay_viewport_sync.reset();
-            self.last_overlay_is_post_draft = None;
-        }
+        self.step_overlay_windows(ctx, f8_root, pass_toggled_this_frame);
 
         rects
     }

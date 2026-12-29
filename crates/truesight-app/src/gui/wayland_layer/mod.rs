@@ -36,6 +36,14 @@ const BTN_MIDDLE: u32 = 0x112;
 const MAX_OVERLAY_W: u32 = 840;
 const MAX_OVERLAY_H: u32 = 720;
 
+/// Size a surface gets. Its minimum wins over the largest overlay: the editor covers the screen.
+fn allowed_size(size: (u32, u32), min: (u32, u32)) -> (u32, u32) {
+    (
+        size.0.min(MAX_OVERLAY_W).max(min.0),
+        size.1.min(MAX_OVERLAY_H).max(min.1),
+    )
+}
+
 struct ProbeState;
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for ProbeState {
@@ -190,8 +198,7 @@ pub(super) fn surface_geometry_after_set(
     output_origin: (i32, i32),
     output_size: Option<(i32, i32)>,
 ) -> (i32, i32, u32, u32, u32, u32, bool) {
-    let w = req.width.max(req.min_w).min(MAX_OVERLAY_W);
-    let h = req.height.max(req.min_h).min(MAX_OVERLAY_H);
+    let (w, h) = allowed_size((req.width, req.height), (req.min_w, req.min_h));
     let raw_mx = req.x.saturating_sub(output_origin.0).max(0);
     let raw_my = req.y.saturating_sub(output_origin.1).max(0);
     let (mx, my) = compute_drag_margin_step((raw_mx, raw_my), (0.0, 0.0), (w, h), output_size);
@@ -555,8 +562,7 @@ impl WaylandLayerState {
     }
 
     fn apply_set_geometry(&mut self, req: PendingSetGeometry) {
-        let w = req.width.max(req.min_w).min(MAX_OVERLAY_W);
-        let h = req.height.max(req.min_h).min(MAX_OVERLAY_H);
+        let (w, h) = allowed_size((req.width, req.height), (req.min_w, req.min_h));
         let target = self.resolve_target_output(req.x, req.y, w, h);
         let current_output_id = self.active_surface.as_ref().and_then(|a| a.output_id);
         if let Some(target_id) = target.id
@@ -612,8 +618,7 @@ impl WaylandLayerState {
                 self.drag_anchor = None;
                 self.active_surface = None;
                 let target = self.resolve_target_output(x, y, width, height);
-                let init_w = width.max(min_w).min(MAX_OVERLAY_W);
-                let init_h = height.max(min_h).min(MAX_OVERLAY_H);
+                let (init_w, init_h) = allowed_size((width, height), (min_w, min_h));
                 let raw_margin_x = x.saturating_sub(target.origin.0).max(0);
                 let raw_margin_y = y.saturating_sub(target.origin.1).max(0);
                 let margin = compute_drag_margin_step(
