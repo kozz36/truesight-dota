@@ -70,6 +70,25 @@ pub(in crate::gui) const UPDATE_AUTO_HOVER: Phrase = p(
     "Ищет новые версии на GitHub при запуске и каждые 6 часов и ставит их, пока Dota 2 закрыта. Они включаются при следующем запуске.",
     "Busca versões novas no GitHub ao abrir e a cada 6 horas e as instala com o Dota 2 fechado. Elas valem a partir do próximo início.",
 );
+pub(in crate::gui) const UPDATE_ANNOUNCE: Phrase = p(
+    "Tell me about new versions",
+    "Avisar de versiones nuevas",
+    "Сообщать о новых версиях",
+    "Avisar sobre versões novas",
+);
+pub(in crate::gui) const UPDATE_ANNOUNCE_HOVER: Phrase = p(
+    "Asks GitHub at start and every 6 hours whether there is a new version, and shows a notice. Nothing is installed without your click.",
+    "Consulta en GitHub al abrir y cada 6 horas si hay una versión nueva, y muestra un aviso. No instala nada sin tu clic.",
+    "При запуске и каждые 6 часов спрашивает GitHub о новой версии и показывает сообщение. Без вашего нажатия ничего не ставится.",
+    "Consulta o GitHub ao abrir e a cada 6 horas para saber se há versão nova e mostra um aviso. Nada é instalado sem o seu clique.",
+);
+pub(in crate::gui) const UPDATE_NEW: Phrase = p(
+    "There is a new version of the app.",
+    "Hay una versión nueva de la app.",
+    "Вышла новая версия приложения.",
+    "Há uma versão nova do app.",
+);
+pub(in crate::gui) const UPDATE_LATER: Phrase = p("Later", "Más tarde", "Позже", "Mais tarde");
 pub(in crate::gui) const UPDATE_NETWORK: Phrase = p(
     "GitHub could not be reached. Try again later.",
     "No se pudo conectar con GitHub. Prueba más tarde.",

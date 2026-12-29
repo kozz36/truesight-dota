@@ -86,6 +86,8 @@ pub struct UiConfig {
     /// See [`AppSession::update_channel`].
     pub update_channel: Option<UpdateChannel>,
     pub auto_update: bool,
+    /// See [`AppSession::announce_updates`].
+    pub announce_updates: bool,
 }
 
 impl Default for UiConfig {
@@ -110,6 +112,7 @@ impl Default for UiConfig {
             share_gsi: None,
             update_channel: None,
             auto_update: false,
+            announce_updates: true,
         }
     }
 }
@@ -216,6 +219,7 @@ pub fn load_ui_config_from_dir(config_dir: &Path) -> UiConfig {
             "share_gsi" => cfg.share_gsi = val.parse().ok(),
             "update_channel" => cfg.update_channel = UpdateChannel::parse(val),
             "auto_update" => cfg.auto_update = val == "true",
+            "announce_updates" => cfg.announce_updates = val != "false",
             "pass_hotkey" => {
                 if let Some(hk) = PassHotkey::parse(val) {
                     cfg.pass_hotkey = hk;
@@ -323,6 +327,8 @@ pub fn save_ui_config_to_dir(config_dir: &Path, cfg: &UiConfig) -> Result<(), St
         body.push_str(&format!("update_channel = \"{channel}\"\n"));
     }
     body.push_str(&format!("auto_update = {}\n", cfg.auto_update));
+    let announce = cfg.announce_updates;
+    body.push_str(&format!("announce_updates = {announce}\n"));
     if let Some(token) = cfg.stratz_api_token.as_deref().filter(|t| !t.is_empty()) {
         let escaped = token.replace('"', "");
         body.push_str(&format!("stratz_api_token = \"{escaped}\"\n"));
@@ -400,6 +406,7 @@ impl AppSession {
             self.share_gsi = ui_cfg.share_gsi;
             self.update_channel = ui_cfg.update_channel;
             self.auto_update = ui_cfg.auto_update;
+            self.announce_updates = ui_cfg.announce_updates;
             if is_stratz_exp_expired(resolved_exp, now) {
                 self.cache_mgr.stratz_api_token = None;
                 self.cache_mgr.stratz_token_exp = None;
@@ -433,6 +440,7 @@ impl AppSession {
                 share_gsi: self.share_gsi,
                 update_channel: self.update_channel,
                 auto_update: self.auto_update,
+                announce_updates: self.announce_updates,
             };
             if let Err(err) = save_ui_config_to_dir(dir, &cfg) {
                 self.last_sync_notice = Some(format!(

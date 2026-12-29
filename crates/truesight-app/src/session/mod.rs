@@ -166,6 +166,8 @@ pub struct AppSession {
     pub update_channel: Option<UpdateChannel>,
     /// Install new versions without asking, while Dota 2 is closed.
     pub auto_update: bool,
+    /// Look for new versions and show a notice, without installing them.
+    pub announce_updates: bool,
 }
 
 impl Drop for AppSession {
@@ -298,6 +300,7 @@ impl AppSession {
             share_gsi: ui_cfg.share_gsi,
             update_channel: ui_cfg.update_channel,
             auto_update: ui_cfg.auto_update,
+            announce_updates: ui_cfg.announce_updates,
         })
     }
 }

@@ -43,6 +43,7 @@ fn wait(updates: &mut Updates) -> UpdateStatus {
 fn options(folder: &OptionsFolder, updates: Updates) -> (TrueSightGuiApp, egui::Context) {
     let mut app = folder.app();
     app.session.set_share_gsi(false);
+    app.session.set_announce_updates(false);
     app.options_open = true;
     app.updates = updates;
     (app, egui::Context::default())
@@ -158,7 +159,7 @@ fn automatic_updates_check_every_six_hours_and_install_once() {
     let (mut updates, calls) = fake("0.0.1", Ok(()));
     let start = Instant::now();
     for (hours, checks) in [(0, 1), (5, 1), (6, 2), (7, 2), (12, 3)] {
-        updates.advance(UpdateChannel::Official, start + hour * hours);
+        updates.advance(UpdateChannel::Official, start + hour * hours, true);
         if updates.is_busy() {
             wait(&mut updates);
         }
@@ -167,12 +168,12 @@ fn automatic_updates_check_every_six_hours_and_install_once() {
 
     let (mut updates, calls) = fake(NEWER, Ok(()));
     let test = UpdateChannel::Test;
-    updates.advance(test, start);
+    updates.advance(test, start, true);
     wait(&mut updates);
-    updates.advance(test, start);
+    updates.advance(test, start, true);
     let version = Version::parse(NEWER).unwrap();
     assert_eq!(wait(&mut updates), UpdateStatus::Installed(version));
-    updates.advance(test, start + hour * 24);
+    updates.advance(test, start + hour * 24, true);
     assert!(!updates.is_busy(), "the next step is a restart");
     assert_eq!(calls.lock().unwrap().len(), 2);
 }
@@ -181,19 +182,19 @@ fn automatic_updates_check_every_six_hours_and_install_once() {
 fn a_failed_automatic_update_waits_for_the_next_check() {
     let (mut updates, calls) = fake(NEWER, Err(UpdateError::Broken));
     let start = Instant::now();
-    updates.advance(UpdateChannel::Test, start);
+    updates.advance(UpdateChannel::Test, start, true);
     wait(&mut updates);
-    updates.advance(UpdateChannel::Test, start);
+    updates.advance(UpdateChannel::Test, start, true);
     wait(&mut updates);
-    updates.advance(UpdateChannel::Test, start + Duration::from_secs(60));
+    updates.advance(UpdateChannel::Test, start + Duration::from_secs(60), true);
     assert!(!updates.is_busy());
     assert_eq!(calls.lock().unwrap().len(), 2);
     // Later checks find the same version, which is not downloaded again on its own.
     let later = start + Duration::from_secs(7 * 3600);
-    updates.advance(UpdateChannel::Test, later);
+    updates.advance(UpdateChannel::Test, later, true);
     let version = Version::parse(NEWER).unwrap();
     assert_eq!(wait(&mut updates), UpdateStatus::Available(version));
-    updates.advance(UpdateChannel::Test, later);
+    updates.advance(UpdateChannel::Test, later, true);
     assert!(!updates.is_busy());
     updates.install(version);
     wait(&mut updates);
@@ -217,4 +218,95 @@ fn nothing_automatic_happens_unless_dota_is_known_to_be_closed() {
     frame(&mut app, &ctx, Vec::new());
     assert!(!app.updates.is_busy());
     assert!(calls.lock().unwrap().is_empty());
+}
+
+/// An app that starts with the default options, as anyone has them.
+fn started(folder: &OptionsFolder, updates: Updates) -> (TrueSightGuiApp, egui::Context) {
+    let mut app = folder.app();
+    app.session.set_share_gsi(false);
+    app.updates = updates;
+    let ctx = egui::Context::default();
+    frame(&mut app, &ctx, Vec::new());
+    settle(&mut app, &ctx);
+    (app, ctx)
+}
+
+const OFFER: &str = "Update to 99.0.0-rc.3";
+
+#[test]
+fn a_new_version_is_offered_in_the_main_window_and_followed_to_the_restart() {
+    let folder = OptionsFolder::new("update_notice");
+    let (updates, calls) = fake(NEWER, Ok(()));
+    let (mut app, ctx) = started(&folder, updates);
+    assert!(find(&mut app, &ctx, "There is a new version").is_some());
+    assert_eq!(calls.lock().unwrap().len(), 1, "it only looked");
+    press(&mut app, &ctx, OFFER);
+    settle(&mut app, &ctx);
+    assert_eq!(calls.lock().unwrap().last().unwrap(), "install 99.0.0-rc.3");
+    assert!(find(&mut app, &ctx, "Restart now").is_some());
+    press(&mut app, &ctx, "Later");
+    assert!(find(&mut app, &ctx, "Restart now").is_none());
+}
+
+#[test]
+fn a_version_put_off_is_not_offered_again_until_the_next_start() {
+    let folder = OptionsFolder::new("update_later");
+    let (mut app, ctx) = started(&folder, fake(NEWER, Ok(())).0);
+    press(&mut app, &ctx, "Later");
+    app.updates.check(UpdateChannel::Test);
+    settle(&mut app, &ctx);
+    assert!(find(&mut app, &ctx, OFFER).is_none());
+    app.options_open = true;
+    assert!(
+        find(&mut app, &ctx, OFFER).is_some(),
+        "still in the options"
+    );
+    let (mut app, ctx) = started(&folder, fake(NEWER, Ok(())).0);
+    assert!(find(&mut app, &ctx, OFFER).is_some());
+}
+
+#[test]
+fn a_problem_in_the_notice_is_explained_there() {
+    let folder = OptionsFolder::new("update_notice_error");
+    let (mut app, ctx) = started(&folder, fake(NEWER, Err(UpdateError::Folder)).0);
+    press(&mut app, &ctx, OFFER);
+    settle(&mut app, &ctx);
+    assert!(find(&mut app, &ctx, "by hand").is_some());
+}
+
+#[test]
+fn the_notice_waits_for_other_windows_and_says_nothing_without_news() {
+    let folder = OptionsFolder::new("update_notice_turn");
+    let (mut app, ctx) = started(&folder, fake(NEWER, Ok(())).0);
+    app.onboarding_open = true;
+    assert!(find(&mut app, &ctx, OFFER).is_none());
+    app.onboarding_open = false;
+    assert!(find(&mut app, &ctx, OFFER).is_some());
+    let (mut app, ctx) = started(&folder, fake("0.0.1", Ok(())).0);
+    assert!(find(&mut app, &ctx, "Later").is_none());
+}
+
+#[test]
+fn the_notice_can_be_turned_off_and_then_nothing_is_asked() {
+    let folder = OptionsFolder::new("update_notice_off");
+    assert!(folder.config().announce_updates);
+    let (mut app, ctx) = options(&folder, Updates::default());
+    app.session.set_announce_updates(true);
+    press(&mut app, &ctx, "Tell me about new versions");
+    assert!(!folder.config().announce_updates);
+    let (updates, calls) = fake(NEWER, Ok(()));
+    let (mut app, ctx) = started(&folder, updates);
+    assert!(calls.lock().unwrap().is_empty());
+    assert!(find(&mut app, &ctx, OFFER).is_none());
+}
+
+#[test]
+fn a_check_never_installs_while_dota_may_be_running() {
+    let (mut updates, calls) = fake(NEWER, Ok(()));
+    let now = Instant::now();
+    updates.advance(UpdateChannel::Test, now, false);
+    wait(&mut updates);
+    updates.advance(UpdateChannel::Test, now, false);
+    assert!(!updates.is_busy());
+    assert_eq!(*calls.lock().unwrap(), ["check test"]);
 }

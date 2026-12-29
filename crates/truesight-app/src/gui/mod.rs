@@ -142,6 +142,7 @@ pub struct TrueSightGuiApp {
     pub(super) hotkey_recording: bool,
     dota_watcher: Option<dota_watch::DotaProcessWatcher>,
     updates: Updates,
+    update_notice: updates::UpdateNotice,
     dota_link: DotaLink,
     dota_link_open: bool,
     dota_link_noticed: bool,
@@ -246,6 +247,7 @@ impl TrueSightGuiApp {
             hotkey_recording: false,
             dota_watcher: None,
             updates: Updates::default(),
+            update_notice: Default::default(),
             dota_link: DotaLink::default(),
             dota_link_open: false,
             dota_link_noticed: false,
@@ -544,6 +546,7 @@ impl TrueSightGuiApp {
         rects.options_lang_buttons = opts_lang_btns;
         let (guide_win, guide_lang_btns) = self.render_onboarding_window(ctx);
         self.render_share_question(ctx);
+        self.render_update_notice(ctx);
         rects.onboarding_window = guide_win;
         rects.onboarding_lang_buttons = guide_lang_btns;
 

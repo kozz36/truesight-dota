@@ -164,9 +164,11 @@ impl Updates {
         true
     }
 
-    /// Does the next automatic step. Callers must not call this while a match may be running.
-    pub fn advance(&mut self, channel: UpdateChannel, now: Instant) {
-        if let UpdateStatus::Available(version) = self.status
+    /// Does the next automatic step: a check, or an installation if `may_install`. Callers must not
+    /// allow installations while a match may be running; a check is one small request.
+    pub fn advance(&mut self, channel: UpdateChannel, now: Instant, may_install: bool) {
+        if may_install
+            && let UpdateStatus::Available(version) = self.status
             && self.failed != Some(version)
         {
             self.install(version);
@@ -190,6 +192,11 @@ impl super::AppSession {
 
     pub fn set_auto_update(&mut self, on: bool) {
         self.auto_update = on;
+        let _ = self.persist_ui_config();
+    }
+
+    pub fn set_announce_updates(&mut self, on: bool) {
+        self.announce_updates = on;
         let _ = self.persist_ui_config();
     }
 }
