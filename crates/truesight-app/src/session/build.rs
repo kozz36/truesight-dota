@@ -48,6 +48,12 @@ impl AppSession {
         self.match_bar_seen && self.last_rules_state.is_none()
     }
 
+    /// `true` once Dota 2 has sent the state of a match.
+    #[cfg(feature = "gui")]
+    pub fn has_gsi_data(&self) -> bool {
+        self.last_rules_state.is_some()
+    }
+
     /// `true` while a match is running and GSI still reports it at `now`. Quitting Dota 2 or leaving to its
     /// menu sends no final state, so a match nobody reports for 90 seconds counts as over.
     pub fn is_match_live(&self, now: Instant) -> bool {

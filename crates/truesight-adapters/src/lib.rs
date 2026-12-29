@@ -1,4 +1,5 @@
 pub mod dota_process;
+pub mod dota_setup;
 pub mod gsi;
 pub mod hero_alt_atlas;
 mod item_catalog_data;

@@ -148,7 +148,7 @@ static EN: UiStrings = UiStrings {
     guide_steps: [
         (
             "1/7 · Connect Dota 2 (GSI)",
-            "Copy gamestate_integration_truesight.cfg into Dota 2's game/dota/cfg/gamestate_integration folder (on Windows, run install-gsi.ps1), add -gamestateintegration to Dota 2's Steam launch options, and play in Borderless Window or Windowed mode. TrueSight only listens on 127.0.0.1:4001 on your own PC.",
+            "So that TrueSight sees your match, Dota 2 needs a data file and the -gamestateintegration launch option. Finish the steps marked in red, restart Dota 2 and play in Borderless Window or Windowed mode. The data never leaves 127.0.0.1:4001 on your own PC unless you accept to share test data.",
         ),
         (
             "2/7 · Live Draft & Auto-Capture",
@@ -295,7 +295,7 @@ static ES: UiStrings = UiStrings {
     guide_steps: [
         (
             "1/7 · Conectar Dota 2 (GSI)",
-            "Copia gamestate_integration_truesight.cfg en la carpeta game/dota/cfg/gamestate_integration de Dota 2 (en Windows, ejecuta install-gsi.ps1), añade -gamestateintegration a las opciones de lanzamiento de Dota 2 en Steam y juega en Ventana sin bordes o en Ventana. TrueSight solo escucha en 127.0.0.1:4001 de tu propio PC.",
+            "Para que TrueSight vea tu partida, Dota 2 necesita un archivo de datos y la opción de lanzamiento -gamestateintegration. Completa los pasos marcados en rojo, reinicia Dota 2 y juega en Ventana sin bordes o en Ventana. Los datos no salen de 127.0.0.1:4001 de tu propio PC, salvo que aceptes compartir datos de prueba.",
         ),
         (
             "2/7 · Draft en Vivo y Captura Automática",
@@ -442,7 +442,7 @@ static RU: UiStrings = UiStrings {
     guide_steps: [
         (
             "1/7 · Подключение Dota 2 (GSI)",
-            "Скопируйте gamestate_integration_truesight.cfg в папку game/dota/cfg/gamestate_integration Dota 2 (в Windows запустите install-gsi.ps1), добавьте -gamestateintegration в параметры запуска Dota 2 в Steam и играйте в режиме «Окно без рамки» или «В окне». TrueSight слушает только 127.0.0.1:4001 на вашем ПК.",
+            "Чтобы TrueSight видел ваш матч, Dota 2 нужны файл данных и параметр запуска -gamestateintegration. Выполните шаги, отмеченные красным, перезапустите Dota 2 и играйте в режиме «Окно без рамки» или «В окне». Данные не покидают 127.0.0.1:4001 на вашем ПК, если вы не согласились делиться тестовыми данными.",
         ),
         (
             "2/7 · Драфт и автозахват",
@@ -589,7 +589,7 @@ static PT_BR: UiStrings = UiStrings {
     guide_steps: [
         (
             "1/7 · Conectar o Dota 2 (GSI)",
-            "Copie gamestate_integration_truesight.cfg para a pasta game/dota/cfg/gamestate_integration do Dota 2 (no Windows, execute install-gsi.ps1), adicione -gamestateintegration às opções de inicialização do Dota 2 na Steam e jogue em Janela sem bordas ou em Janela. O TrueSight só escuta em 127.0.0.1:4001 no seu próprio PC.",
+            "Para que o TrueSight veja sua partida, o Dota 2 precisa de um arquivo de dados e da opção de inicialização -gamestateintegration. Conclua os passos marcados em vermelho, reinicie o Dota 2 e jogue em Janela sem bordas ou em Janela. Os dados não saem de 127.0.0.1:4001 no seu próprio PC, a menos que você aceite compartilhar dados de teste.",
         ),
         (
             "2/7 · Draft ao Vivo e Captura Automática",

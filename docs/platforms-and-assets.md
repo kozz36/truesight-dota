@@ -34,11 +34,12 @@ This document defines the tested OS support matrix, per-platform runtime depende
 
 TrueSight Dota listens on loopback `http://127.0.0.1:4001/` (`TRUESIGHT_GSI_ADDR` override, bounded 64 KiB JSON body limit). Every release archive includes [`packaging/gamestate_integration_truesight.cfg`](../packaging/gamestate_integration_truesight.cfg).
 
+- **From the app (Windows and Linux)**: the quick guide and Options → *Connection with Dota 2* check the installed file, the launch option saved by Steam and whether data arrives. *Install file* / *Update file* copies this version's file into the Dota 2 folder, which is looked for in every Steam library (native, Flatpak and Snap Steam on Linux) or taken from the path you paste. The app never writes Steam's own files, so the launch option is added by hand. Steam saves it when it closes, so a recent change can still show as missing.
 - **Windows automatic helper**: Run `install-gsi.ps1` (bundled inside both `truesight-dota-windows-x86_64.msi` and `truesight-dota-windows-x86_64.zip`). It queries `HKCU\Software\Valve\Steam\SteamPath` plus `libraryfolders.vdf` and copies `gamestate_integration_truesight.cfg` into `<SteamLibrary>\steamapps\common\dota 2 beta\game\dota\cfg\gamestate_integration\`.
 - **Linux manual placement**: Copy `gamestate_integration_truesight.cfg` to `~/.local/share/Steam/steamapps/common/dota 2 beta/game/dota/cfg/gamestate_integration/gamestate_integration_truesight.cfg` (or `~/.steam/steam/...`).
 - **Steam launch option**: In Steam -> Dota 2 -> *Properties* -> *General* -> *Launch Options*, add `-gamestateintegration`.
 - **Upgrading from `<= v0.3.2`**: `"items" "1"` is enabled in `gamestate_integration_truesight.cfg` for local-player item build tracking. Existing users upgrading from `<= v0.3.2` should re-install `gamestate_integration_truesight.cfg` (run `install-gsi.ps1` on Windows or copy the updated file on Linux).
-- **Updates inside the app** replace the program and, if they are beside it, this file and `install-gsi.ps1`. They do not touch the copy in the Dota 2 folder: install it again when the release notes ask for it.
+- **Updates inside the app** replace the program and, if they are beside it, this file and `install-gsi.ps1`. They do not touch the copy in the Dota 2 folder: the app says at the start when that copy is not the one of the running version, and *Update file* replaces it.
 - **Upgrading from `<= v0.8.0-rc.1`**: the file also asks for `abilities`, `events` and `neutralitems`. Only the optional test data uses them, so installing it again matters if you agreed to send that data.
 
 ---

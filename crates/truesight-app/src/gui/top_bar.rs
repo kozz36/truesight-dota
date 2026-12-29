@@ -191,7 +191,17 @@ impl TrueSightGuiApp {
             ),
             vec2(6.0, 6.0),
         );
-        painter.rect_filled(dot_rect, 0.0, if active { pal().void } else { dot_col });
+        painter.rect_filled(
+            dot_rect,
+            0.0,
+            if active {
+                pal().void
+            } else if self.is_dota_link_broken() {
+                P_DIRE
+            } else {
+                dot_col
+            },
+        );
 
         let gear_center = pos2(
             rect.max.x - if compact { 11.5 } else { 12.5 },
@@ -493,12 +503,12 @@ impl TrueSightGuiApp {
 
                     self.render_appearance_section(ui);
 
-                    ui.label(
-                        RichText::new(tr.live_capture_section)
-                            .size(9.5)
-                            .strong()
-                            .color(pal().muted),
-                    );
+                    ui.horizontal(|ui| {
+                        super::appearance::section_label(ui, tr.live_capture_section);
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            self.render_dota_link_button(ui);
+                        });
+                    });
                     egui::Frame::NONE
                         .fill(pal().plate)
                         .stroke(Stroke::new(1.0_f32, pal().line))
@@ -511,11 +521,8 @@ impl TrueSightGuiApp {
                                 let missing = self.session.is_gsi_missing();
                                 let dot = if missing { P_DIRE } else { P_GEM };
                                 ui.painter().rect_filled(dot_r, 0.0, dot);
-                                let state = if missing {
-                                    super::i18n::GSI_MISSING.get(lang).into()
-                                } else {
-                                    super::i18n::localize(lang, &self.session.last_gsi_state)
-                                };
+                                let state =
+                                    super::i18n::localize(lang, &self.session.last_gsi_state);
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(format!("GSI · {state}"))
@@ -552,6 +559,8 @@ impl TrueSightGuiApp {
                                 .wrap(),
                             );
                         });
+
+                    self.render_dota_link_section(ui);
 
                     ui.label(
                         RichText::new(tr.db_steam_section)

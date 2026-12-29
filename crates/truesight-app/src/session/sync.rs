@@ -169,6 +169,12 @@ impl AppSession {
         }
     }
 
+    /// `true` while a sync runs or its result has not been shown yet.
+    #[cfg(feature = "gui")]
+    pub fn is_syncing(&self) -> bool {
+        self.sync_rx.is_some() || self.last_sync_notice.is_some()
+    }
+
     pub fn start_background_sync(&mut self, force: bool) -> bool {
         let runner = Arc::clone(&self.sync_runner);
         self.start_background_sync_with(force, move |mgr, force| runner(mgr, force))

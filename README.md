@@ -40,7 +40,7 @@ Download the latest release from [**Releases**](https://github.com/kozz36/truesi
 
 1. Run `truesight-dota-windows-x86_64.msi` (no admin rights needed), or unzip `truesight-dota-windows-x86_64.zip`.
    The builds are not code-signed, so SmartScreen may warn on first run: choose *More info → Run anyway*.
-2. Run `install-gsi.ps1` (included in the installer folder and the zip) to connect TrueSight to Dota 2.
+2. Open TrueSight: the first step of the quick guide shows what is missing to connect it to Dota 2 and installs the data file with one click. (`install-gsi.ps1`, in the installer folder and the zip, does the same by hand.)
 3. Start **TrueSight Dota** from the Start Menu.
 
 ### Linux (x86_64)
@@ -75,7 +75,7 @@ The in-app **Quick Guide** (the `i` button in the top bar) walks through the sam
 
 ## Troubleshooting
 
-- **The overlay stays on picks during a match, or shows no items**: Dota 2 is not sending game data. Options shows it in red next to "GSI". Run `install-gsi.ps1` (on Linux, copy the GSI file), add the `-gamestateintegration` launch option and restart Dota 2.
+- **The overlay stays on picks during a match, or shows no items**: Dota 2 is not sending game data. Options shows it in red next to "GSI". Open Options → **Connection with Dota 2** to see which step is missing, and restart Dota 2.
 - **Picks are not detected**: check the GSI file location and the `-gamestateintegration` launch option, then restart Dota 2. Exclusive fullscreen can block screen capture; use Borderless Window.
 - **The overlay hides behind Dota 2 on Linux Wayland**: see the Wayland notes in [`docs/platforms-and-assets.md`](docs/platforms-and-assets.md).
 - **Stats look out of date**: press **SYNC DB** in Options to refresh from OpenDota.

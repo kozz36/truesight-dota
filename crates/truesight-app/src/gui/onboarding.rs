@@ -436,6 +436,14 @@ impl TrueSightGuiApp {
                             .wrap(),
                     );
 
+                    if self.onboarding_step == 0 {
+                        ui.add_space(4.0);
+                        // Short windows scroll the steps; the buttons below always stay visible.
+                        egui::ScrollArea::vertical()
+                            .max_height((screen.height() - 260.0).max(80.0))
+                            .show(ui, |ui| self.render_dota_link_steps(ui));
+                    }
+
                     if self.onboarding_step == super::i18n::STRATZ_GUIDE_STEP {
                         ui.add_space(6.0);
                         let now = LocalCacheManager::now_unix();

@@ -75,6 +75,7 @@ pub struct UiConfig {
     pub ui_language: UiLanguage,
     pub pass_hotkey: PassHotkey,
     pub ui_theme: UiTheme,
+    pub dota_folder: Option<String>,
     pub overlay_theme: OverlayTheme,
     pub ambient_effects: bool,
     /// Least seconds between two click flares.
@@ -101,6 +102,7 @@ impl Default for UiConfig {
             ui_language: UiLanguage::default(),
             pass_hotkey: PassHotkey::default(),
             ui_theme: UiTheme::default(),
+            dota_folder: None,
             overlay_theme: OverlayTheme::default(),
             ambient_effects: true,
             click_rest_secs: DEFAULT_CLICK_REST_SECS,
@@ -141,6 +143,10 @@ pub fn load_ui_config_from_dir(config_dir: &Path) -> UiConfig {
             }
             "stratz_token_exp" => {
                 cfg.stratz_token_exp = val.parse::<u64>().ok();
+            }
+            "dota_folder" => {
+                let folder = val.trim_matches('"');
+                cfg.dota_folder = (!folder.is_empty()).then(|| folder.to_owned());
             }
             "overlay_mode" => cfg.overlay_mode = val == "true",
             "auto_overlay_with_dota" => cfg.auto_overlay_with_dota = val == "true",
@@ -306,6 +312,9 @@ pub fn save_ui_config_to_dir(config_dir: &Path, cfg: &UiConfig) -> Result<(), St
         "midway_layout = \"{}\"\n",
         cfg.midway_layout.to_config()
     ));
+    if let Some(folder) = &cfg.dota_folder {
+        body.push_str(&format!("dota_folder = \"{folder}\"\n"));
+    }
     if let Some(share) = cfg.share_gsi {
         body.push_str(&format!("share_gsi = {share}\n"));
     }
@@ -383,6 +392,7 @@ impl AppSession {
             self.ui_language = ui_cfg.ui_language;
             self.pass_hotkey = ui_cfg.pass_hotkey;
             self.ui_theme = ui_cfg.ui_theme;
+            self.dota_folder = ui_cfg.dota_folder;
             self.overlay_theme = ui_cfg.overlay_theme;
             self.ambient_effects = ui_cfg.ambient_effects;
             self.click_rest_secs = ui_cfg.click_rest_secs;
@@ -415,6 +425,7 @@ impl AppSession {
                 ui_language: self.ui_language,
                 pass_hotkey: self.pass_hotkey,
                 ui_theme: self.ui_theme,
+                dota_folder: self.dota_folder.clone(),
                 overlay_theme: self.overlay_theme,
                 ambient_effects: self.ambient_effects,
                 click_rest_secs: self.click_rest_secs,

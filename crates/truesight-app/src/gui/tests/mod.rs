@@ -1,7 +1,7 @@
 mod appearance;
 mod build_bar;
+mod dota_link;
 mod effects;
-mod gsi_notice;
 mod hotkey;
 mod i18n;
 mod item_upgrades;

@@ -8,6 +8,8 @@ mod appearance;
 mod build;
 mod config;
 mod derived;
+#[cfg(feature = "gui")]
+mod dota_link;
 mod draft;
 mod hotkey;
 mod live;
@@ -32,6 +34,8 @@ pub use appearance::{OverlayTheme, UiTheme};
 pub use config::{UiConfig, UiLanguage, load_ui_config_from_dir, save_ui_config_to_dir};
 #[allow(unused_imports)]
 pub use derived::{DerivedComputeCounts, Tracked};
+#[cfg(feature = "gui")]
+pub use dota_link::DotaLink;
 #[allow(unused_imports)]
 pub use hotkey::{PassHotkey, PassHotkeyKey};
 #[allow(unused_imports)]
@@ -123,6 +127,8 @@ pub struct AppSession {
     vision_slots: [[Option<HeroId>; TEAM_SIZE]; 2],
     vision_owned: Vec<(Side, HeroId)>,
     pub onboarding_dismissed: bool,
+    /// Where the user says Dota 2 is, if it was not found.
+    pub dota_folder: Option<String>,
     pub stratz_api_token: Option<String>,
     pub stratz_token_exp: Option<u64>,
     pub pending_stratz_steam32_link: Option<u64>,
@@ -259,6 +265,7 @@ impl AppSession {
             vision_slots: [[None; TEAM_SIZE]; 2],
             vision_owned: Vec::new(),
             onboarding_dismissed: ui_cfg.onboarding_dismissed,
+            dota_folder: ui_cfg.dota_folder.clone(),
             stratz_api_token: ui_cfg.stratz_api_token,
             stratz_token_exp: resolved_exp,
             pending_stratz_steam32_link: None,

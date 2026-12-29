@@ -1,5 +1,6 @@
 mod appearance;
 mod build_bar;
+mod dota_link;
 mod dota_watch;
 mod effects;
 mod hotkey;
@@ -38,7 +39,7 @@ pub use theme::{Tone, fmt_pct, fmt_val, tone_for_user};
 pub use viewmodel::{compute_comp_diagnostic, compute_slot_breakdown, enemy_counter_col_avg};
 
 use crate::AppSession;
-use crate::session::{UiTheme, Updates};
+use crate::session::{DotaLink, UiTheme, Updates};
 use eframe::egui::{self, Align, Align2, Layout, Margin, Rect, RichText, Vec2, vec2};
 use skin::pal;
 use theme::{GuiTextureCache, hud_modal_frame};
@@ -136,6 +137,12 @@ pub struct TrueSightGuiApp {
     pub(super) hotkey_recording: bool,
     dota_watcher: Option<dota_watch::DotaProcessWatcher>,
     updates: Updates,
+    dota_link: DotaLink,
+    dota_link_open: bool,
+    dota_link_noticed: bool,
+    dota_folder_input: String,
+    /// Another program listens where Dota 2 sends its data.
+    gsi_port_taken: bool,
 }
 
 impl Drop for TrueSightGuiApp {
@@ -167,6 +174,7 @@ impl TrueSightGuiApp {
                 .into()
         };
         let onboarding_dismissed = session.onboarding_dismissed;
+        let dota_folder_input = session.dota_folder.clone().unwrap_or_default();
         Self {
             session,
             gsi_listener,
@@ -231,6 +239,11 @@ impl TrueSightGuiApp {
             hotkey_recording: false,
             dota_watcher: None,
             updates: Updates::default(),
+            dota_link: DotaLink::default(),
+            dota_link_open: false,
+            dota_link_noticed: false,
+            dota_folder_input,
+            gsi_port_taken: false,
         }
     }
 
@@ -423,6 +436,7 @@ impl TrueSightGuiApp {
         }
         self.sync_dota_watcher();
         self.poll_updates(ctx);
+        self.poll_dota_link(ctx);
         self.poll_stratz_clipboard_watcher();
         self.poll_stratz_clipboard_paste();
         if self
@@ -850,6 +864,9 @@ pub fn run_gui(
         Box::new(move |cc| {
             let mut app = TrueSightGuiApp::new(session, gsi_listener, vision_worker);
             app.updates = updates;
+            app.gsi_port_taken = app.gsi_listener.is_none();
+            app.dota_link = DotaLink::for_this_computer();
+            app.check_dota_link();
             let detected_backend = overlay_backend::detect_overlay_backend();
             #[cfg(target_os = "linux")]
             if detected_backend == overlay_backend::OverlayBackendKind::WaylandLayerShell {
