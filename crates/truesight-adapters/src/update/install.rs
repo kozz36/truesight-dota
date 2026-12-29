@@ -24,13 +24,18 @@ const COMPANIONS: [&str; 3] = [
     "install-gsi.ps1",
 ];
 
+/// Start of the name of a staging folder.
+const STAGING: &str = ".truesight-update-";
+/// Longer than any installation takes, so a second copy of the app never deletes one in progress.
+const ABANDONED: Duration = Duration::from_secs(30 * 60);
+
 /// A folder next to the program that disappears with its contents. Being on the same disk, its
 /// files can be moved into place in one step.
 struct Staging(PathBuf);
 
 impl Staging {
     fn new(folder: &Path) -> Result<Self, UpdateError> {
-        let path = folder.join(format!(".truesight-update-{}", std::process::id()));
+        let path = folder.join(format!("{STAGING}{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir(&path).map_err(|_| UpdateError::Folder)?;
         Ok(Self(path))
@@ -89,19 +94,34 @@ pub(super) fn install_archive(
     }
 
     let folder = program.parent().ok_or(UpdateError::Folder)?;
+    replace_all(&planned_moves(unpacked, folder, program))
+}
+
+/// Whether `path` is the file `name` for this system; Windows ignores the case of names.
+fn is_file_named(path: &Path, name: &str) -> bool {
+    let own = path.file_name().unwrap_or_default();
+    own == name || (cfg!(windows) && own.eq_ignore_ascii_case(name))
+}
+
+/// Which unpacked file replaces which installed one, each installed file once.
+pub(super) fn planned_moves(
+    unpacked: &Path,
+    folder: &Path,
+    program: &Path,
+) -> Vec<(PathBuf, PathBuf)> {
     // On Windows the running program can be either of the two; elsewhere it may have been renamed.
     let own_name = COMPANIONS
         .into_iter()
-        .find(|name| program.ends_with(name))
+        .find(|name| is_file_named(program, name))
         .unwrap_or(PROGRAM);
     let mut moves = vec![(unpacked.join(own_name), program.to_path_buf())];
     for name in COMPANIONS.into_iter().chain([PROGRAM]) {
         let (new, old) = (unpacked.join(name), folder.join(name));
-        if old != program && old.is_file() && new.is_file() {
+        if !is_file_named(program, name) && old.is_file() && new.is_file() {
             moves.push((new, old));
         }
     }
-    replace_all(&moves)
+    moves
 }
 
 fn checksum(bytes: &[u8]) -> String {
@@ -133,39 +153,65 @@ fn replaced_name(file: &Path) -> PathBuf {
     name.into()
 }
 
+/// Keeps a second name for `old` and puts `new` in its place.
+fn replace(new: &Path, old: &Path) -> std::io::Result<()> {
+    let aside = replaced_name(old);
+    let _ = fs::remove_file(&aside);
+    // With a link the program is never missing, not even if the app is closed right now. Windows
+    // cannot write over a running program, so there it has to be moved away first.
+    if cfg!(windows) || fs::hard_link(old, &aside).is_err() {
+        fs::rename(old, &aside)?;
+    }
+    fs::rename(new, old).inspect_err(|_| {
+        let _ = fs::rename(&aside, old);
+        // Renaming a link over the same file does nothing and leaves both names.
+        let _ = fs::remove_file(&aside);
+    })
+}
+
 /// Moves every new file over its old one, or leaves all the old ones.
 pub(super) fn replace_all(moves: &[(PathBuf, PathBuf)]) -> Result<(), UpdateError> {
-    let mut done: Vec<&PathBuf> = Vec::new();
-    for (new, old) in moves {
-        let aside = replaced_name(old);
-        let _ = fs::remove_file(&aside);
-        let moved = fs::rename(old, &aside).and_then(|()| {
-            fs::rename(new, old).inspect_err(|_| {
-                let _ = fs::rename(&aside, old);
-            })
-        });
-        if moved.is_err() {
-            for old in done {
-                let _ = fs::remove_file(old);
+    // Checked first, so nothing starts that cannot be finished.
+    let ready = moves.iter().enumerate().all(|(at, (new, old))| {
+        let repeated = moves[..at].iter().any(|(_, other)| other == old);
+        new.is_file() && old.is_file() && !repeated
+    });
+    if !ready {
+        return Err(UpdateError::Folder);
+    }
+    for (at, (new, old)) in moves.iter().enumerate() {
+        if replace(new, old).is_err() {
+            for (_, old) in &moves[..at] {
+                // Nobody runs the new file yet, so it can be written over everywhere.
                 let _ = fs::rename(replaced_name(old), old);
             }
             return Err(UpdateError::Folder);
         }
-        done.push(old);
     }
-    done.into_iter().for_each(|old| {
+    for (_, old) in moves {
         let _ = fs::remove_file(replaced_name(old));
-    });
+    }
     Ok(())
 }
 
-/// Deletes what an update could not delete while the old version was still running.
+/// Deletes what an update could not delete while the old version was still running, and what is
+/// left of one that was cut off when the app closed.
 pub fn discard_replaced_files(program: &Path) {
     let Some(folder) = program.parent() else {
         return;
     };
     let names = COMPANIONS.into_iter().chain([PROGRAM]);
     for file in names.map(|name| folder.join(name)).chain([program.into()]) {
-        let _ = fs::remove_file(replaced_name(&file));
+        if file.is_file() {
+            let _ = fs::remove_file(replaced_name(&file));
+        }
+    }
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let is_staging = entry.file_name().to_string_lossy().starts_with(STAGING);
+        let age = entry.metadata().and_then(|data| data.modified());
+        let is_abandoned = age.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > ABANDONED));
+        if is_staging && is_abandoned {
+            let _ = fs::remove_dir_all(entry.path());
+        }
     }
 }

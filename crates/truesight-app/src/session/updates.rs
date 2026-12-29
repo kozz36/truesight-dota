@@ -33,6 +33,8 @@ pub struct Updates {
     status: UpdateStatus,
     job: Option<Receiver<UpdateStatus>>,
     next_check: Option<Instant>,
+    /// Version that did not install; only a click tries it again.
+    failed: Option<Version>,
     /// Missing in tests, where nothing may reach the network or this program.
     work: Option<(Arc<Check>, Arc<Install>)>,
     program: PathBuf,
@@ -153,6 +155,10 @@ impl Updates {
             Some(Err(TryRecvError::Disconnected)) => UpdateStatus::Failed(UpdateError::Network),
             Some(Err(TryRecvError::Empty)) | None => return false,
         };
+        if let (UpdateStatus::Installing(version), UpdateStatus::Failed(_)) = (self.status, result)
+        {
+            self.failed = Some(version);
+        }
         self.status = result;
         self.job = None;
         true
@@ -160,7 +166,9 @@ impl Updates {
 
     /// Does the next automatic step. Callers must not call this while a match may be running.
     pub fn advance(&mut self, channel: UpdateChannel, now: Instant) {
-        if let UpdateStatus::Available(version) = self.status {
+        if let UpdateStatus::Available(version) = self.status
+            && self.failed != Some(version)
+        {
             self.install(version);
         } else if !self.is_busy() && self.next_check.is_none_or(|at| now >= at) {
             self.next_check = Some(now + CHECK_EVERY);

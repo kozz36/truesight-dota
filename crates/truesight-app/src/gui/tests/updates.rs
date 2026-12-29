@@ -188,6 +188,23 @@ fn a_failed_automatic_update_waits_for_the_next_check() {
     updates.advance(UpdateChannel::Test, start + Duration::from_secs(60));
     assert!(!updates.is_busy());
     assert_eq!(calls.lock().unwrap().len(), 2);
+    // Later checks find the same version, which is not downloaded again on its own.
+    let later = start + Duration::from_secs(7 * 3600);
+    updates.advance(UpdateChannel::Test, later);
+    let version = Version::parse(NEWER).unwrap();
+    assert_eq!(wait(&mut updates), UpdateStatus::Available(version));
+    updates.advance(UpdateChannel::Test, later);
+    assert!(!updates.is_busy());
+    updates.install(version);
+    wait(&mut updates);
+    let calls = calls.lock().unwrap();
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|call| call.starts_with("install"))
+            .count(),
+        2
+    );
 }
 
 #[test]

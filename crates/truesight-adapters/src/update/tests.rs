@@ -148,6 +148,54 @@ fn files_are_replaced_together_or_not_at_all() {
     assert_eq!(folder.names(), ["a", "b"], "nothing is left behind");
 }
 
+#[test]
+fn a_file_listed_twice_is_refused_before_anything_moves() {
+    let folder = Folder::new("twice");
+    let old = folder.write("app", "old");
+    let new = folder.write("new", "new");
+    let twice = [(new.clone(), old.clone()), (new, old.clone())];
+    assert_eq!(install::replace_all(&twice), Err(UpdateError::Folder));
+    assert_eq!(read(&old), "old");
+    assert_eq!(folder.names(), ["app", "new"]);
+}
+
+#[test]
+fn leftovers_are_deleted_at_the_next_start_but_not_an_installation_in_progress() {
+    let folder = Folder::new("leftovers");
+    let program = folder.write("app", "new");
+    folder.write("app.old", "old");
+    folder.write("other.old", "not ours");
+    let (stale, fresh) = (".truesight-update-1", ".truesight-update-2");
+    for name in [stale, fresh] {
+        fs::create_dir(folder.0.join(name)).unwrap();
+    }
+    folder.write(".truesight-update-1/archive", "part");
+    // A folder can only be given another time on systems that open it like a file.
+    if cfg!(unix) {
+        let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        let handle = fs::File::open(folder.0.join(stale)).unwrap();
+        handle.set_modified(hour_ago).unwrap();
+        discard_replaced_files(&program);
+        assert_eq!(folder.names(), [fresh, "app", "other.old"]);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn the_case_of_the_program_name_does_not_matter_on_windows() {
+    let (folder, unpacked) = (Folder::new("case"), Folder::new("case_new"));
+    for name in ["truesight-dota.exe", "truesight-dota-gui.exe"] {
+        folder.write(name, "old");
+        unpacked.write(name, "new");
+    }
+    let program = folder.0.join("TrueSight-Dota.EXE");
+    let moves = install::planned_moves(&unpacked.0, &folder.0, &program);
+    assert_eq!(moves.len(), 2);
+    install::replace_all(&moves).unwrap();
+    assert_eq!(read(&folder.0.join("truesight-dota.exe")), "new");
+    assert_eq!(read(&folder.0.join("truesight-dota-gui.exe")), "new");
+}
+
 #[cfg(unix)]
 mod archive {
     use super::*;
