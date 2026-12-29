@@ -6,7 +6,8 @@ export const KEEP_SECONDS = 30 * 24 * 60 * 60;
 const MAX_MESSAGES = 200;
 
 // The app removes identities before sending. This refuses data from an app that failed to.
-const IDENTITY = /"[^"]*(?:steam_?id|account_?id|player_?name|persona)[^"]*"\s*:|(?<!\d)7656119\d{10}(?!\d)/i;
+const IDENTITY_KEY = /steam_?id|account_?id|player_?name|persona/i;
+const STEAM_ID = /(?<!\d)7656119\d{10}(?!\d)/;
 
 const reply = (status) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -56,18 +57,22 @@ export default {
     const text = await readBounded(request);
     if (text === null) return reply(413);
     let clean;
+    let identified = false;
     let run;
     try {
       const batch = JSON.parse(text);
       if (!isBatch(batch)) return reply(400);
       // Checked on the parsed data, so escapes cannot hide anything.
-      clean = JSON.stringify(batch);
+      clean = JSON.stringify(batch, (key, value) => {
+        identified ||= IDENTITY_KEY.test(key);
+        return value;
+      });
       run = batch.run;
     } catch {
       // Not JSON, or nested too deeply to write it again.
       return reply(400);
     }
-    if (IDENTITY.test(clean)) return reply(422);
+    if (identified || STEAM_ID.test(clean)) return reply(422);
 
     const day = new Date().toISOString().slice(0, 10);
     try {

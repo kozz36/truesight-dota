@@ -52,6 +52,7 @@ test("identities are refused", async () => {
     { player_steamid: "39734273" },
     { owner_account_id: 5 },
     { player_name: "x" },
+    { 'a "quoted" steamid': 1 },
     { deep: [{ x: "76561198000000001" }] },
     { deep: { note: "by 76561198000000001!" } },
   ];
@@ -82,6 +83,16 @@ test("anything that is not a batch is refused", async () => {
     const { status, stored } = await send(body);
     assert.equal(status, 400, JSON.stringify(body));
     assert.equal(stored.length, 0);
+  }
+});
+
+test("long repetitive texts are checked quickly", async () => {
+  for (const part of ["persona", '\\"', "7656119", '"steamid']) {
+    const text = part.repeat(Math.floor(120000 / part.length));
+    const start = performance.now();
+    const { status } = await send(batch({ messages: [{ text }] }));
+    assert.equal(status, 204, part);
+    assert.ok(performance.now() - start < 500, part);
   }
 });
 
