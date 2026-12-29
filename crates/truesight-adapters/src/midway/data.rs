@@ -722,6 +722,10 @@ pub(crate) const RECIPES: &[(u16, u32, &[u16])] = &[
     (13501, 4200, &[]),
 ];
 
+/// Antiques, by item id: the shop offers them a tenth as often as other items.
+#[rustfmt::skip]
+pub(crate) const ANTIQUES: &[u16] = &[940, 12289, 12290, 12291, 12292, 12293, 12294, 12295, 12296, 12299, 12301, 12303, 12305, 12307, 12309, 12311, 12312, 12313, 12314, 12315, 12316, 12317, 12318, 12319, 12320, 12322, 12323, 12326, 12328, 12330, 12331, 12332, 12335, 12338, 12340, 12342, 12344, 12346, 12348, 12350, 12352, 12354, 12356, 12657, 12709, 12724, 12761, 13244, 13404, 13450, 13452, 13454, 13456, 13502, 13503];
+
 /// `(ability id, name the game reports)` of the recommended skills, by ability id.
 #[rustfmt::skip]
 pub(crate) const SKILLS: &[(u16, &str)] = &[

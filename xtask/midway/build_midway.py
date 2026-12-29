@@ -208,6 +208,17 @@ def event_recipes(text):
     return recipes
 
 
+def event_antiques(text):
+    """Slugs of the items the script marks as antiques, which the shop seldom offers."""
+    antiques, name = set(), None
+    for line in text.splitlines():
+        if found := re.match(r'\t"item_(\w+)"', line):
+            name = found[1]
+        elif re.search(r'"IsAntique"\s+"1"', line) and name:
+            antiques.add(name)
+    return antiques
+
+
 def event_costs(text):
     """`{slug: cost}` of the items in the event's script; a crafted item costs its whole price."""
     costs, name = {}, None
@@ -269,6 +280,7 @@ def generate(args):
     script = game / "dota_addons/dark_carnival/scripts/npc/npc_items_custom.txt"
     script = decode_text(script.read_bytes())
     costs = event_costs(script)
+    antiques = sorted(ids[slug] for slug in event_antiques(script) if slug in ids)
     recipes = {
         ids[result]: (costs[result], [ids[c] for c in components if c in ids])
         for result, components in event_recipes(script).items()
@@ -411,6 +423,10 @@ def generate(args):
         "pub(crate) const RECIPES: &[(u16, u32, &[u16])] = &[",
         *(f"    ({i}, {cost}, &{found})," for i, (cost, found) in sorted(recipes.items())),
         "];",
+        "",
+        "/// Antiques, by item id: the shop offers them a tenth as often as other items.",
+        "#[rustfmt::skip]",
+        f"pub(crate) const ANTIQUES: &[u16] = &{antiques};",
         "",
         "/// `(ability id, name the game reports)` of the recommended skills, by ability id.",
         "#[rustfmt::skip]",

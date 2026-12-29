@@ -459,3 +459,25 @@ fn skills_show_the_levels_of_the_user_and_the_one_to_level() {
     assert_eq!(with([4, 1, 0]), Some((vec![4, 1, 0], Some(1))));
     assert_eq!(with([4, 4, 4]), Some((vec![4, 4, 4], None)));
 }
+
+#[test]
+fn an_antique_waits_until_it_is_started() {
+    // Most winners with Void Spirit own an antique, but the shop seldom offers it.
+    let void_spirit = HeroId(126);
+    let mut session = event_session();
+    session.apply_event(local_hero("void_spirit"));
+    let items = truesight_adapters::midway::build(void_spirit)
+        .unwrap()
+        .items;
+    let antique = ItemId(items[0].0);
+    assert!(truesight_adapters::midway::is_antique(antique));
+    let recipe = truesight_adapters::midway::event_recipe(antique).unwrap();
+    let mut order = |owned: Vec<ItemId>| -> Vec<ItemId> {
+        session.owned_items_owner = Some(void_spirit);
+        session.owned_items = owned;
+        let steps = session.midway_purchases();
+        steps.into_iter().map(|step| step.item).collect()
+    };
+    assert_eq!(order(Vec::new())[0], ItemId(items[1].0));
+    assert_eq!(order(recipe.parts)[0], antique);
+}

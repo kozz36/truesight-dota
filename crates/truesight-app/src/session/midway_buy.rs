@@ -59,7 +59,8 @@ impl AppSession {
         midway.shop_offers(|item| self.is_in_event_inventory(item, inventory))
     }
 
-    /// The missing ones of `items` in the order to get them: started first, then as given. One pair
+    /// The missing ones of `items` in the order to get them: started first, then as given, with the
+    /// antiques at the end because the shop seldom offers them. One pair
     /// of boots is enough, unless it is a part of the other one.
     fn missing_in_order(&self, items: &[ItemId], inventory: &[ItemId]) -> Vec<PurchaseStep> {
         let mut has_boots = inventory.iter().any(|item| is_boots(*item));
@@ -81,7 +82,7 @@ impl AppSession {
             .filter(|item| !self.is_in_event_inventory(**item, inventory))
             .filter_map(|item| purchase_step(&recipes, *item, inventory))
             .collect();
-        steps.sort_by_key(|step| !started(step));
+        steps.sort_by_key(|step| (!started(step), data::is_antique(step.item)));
         steps.retain(|step| {
             let upgrades_boots = step
                 .parts

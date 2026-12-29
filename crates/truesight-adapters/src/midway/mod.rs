@@ -100,6 +100,11 @@ pub fn event_recipe(item: ItemId) -> Option<Recipe> {
     })
 }
 
+/// Whether the shop of the event seldom offers `item`.
+pub fn is_antique(item: ItemId) -> bool {
+    data::ANTIQUES.binary_search(&item.0).is_ok()
+}
+
 /// Name the game reports for a recommended skill.
 pub fn skill_slug(skill: u16) -> Option<&'static str> {
     let at = data::SKILLS.binary_search_by_key(&skill, |(id, _)| *id);

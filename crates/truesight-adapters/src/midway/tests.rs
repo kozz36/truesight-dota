@@ -127,4 +127,6 @@ fn every_recommended_item_has_a_price_and_every_skill_its_name_in_the_game() {
     let ballista = event_item_by_slug("dc_ballista").unwrap();
     let recipe = event_recipe(ballista).unwrap();
     assert_eq!((recipe.cost, recipe.parts.len()), (6_500, 2));
+    assert!(is_antique(ballista) && !is_antique(ItemId(141)));
+    assert!(data::ANTIQUES.is_sorted());
 }
