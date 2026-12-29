@@ -393,6 +393,10 @@ impl MidwayLayout {
 
     /// Puts back what a list of panels lost or repeated: every section once, no empty column.
     fn repaired(mut self) -> Self {
+        for listed in [&mut self.hidden, &mut self.turned] {
+            let all = MidwaySection::ALL.into_iter();
+            *listed = all.filter(|section| listed.contains(section)).collect();
+        }
         let mut seen: Vec<MidwaySection> = Vec::new();
         for column in self.panels.iter_mut().flat_map(|panel| &mut panel.columns) {
             column.retain(|section| {

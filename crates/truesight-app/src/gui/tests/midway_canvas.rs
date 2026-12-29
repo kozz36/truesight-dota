@@ -427,3 +427,26 @@ fn the_editor_and_the_pieces_paint_with_the_software_rasterizer() {
     shot("playing", STAGE.size, &pixels);
     assert_eq!(pixels[3], 0, "the game shows");
 }
+
+#[test]
+fn loose_pieces_are_told_again_to_let_clicks_through_after_editing() {
+    let (mut app, ctx) = (event_app(&[LEGION]), egui::Context::default());
+    app.session.overlay_mode = true;
+    app.overlay_editing = false;
+    app.session
+        .midway_layout
+        .take_out(MidwaySection::Items, (500.0, 500.0));
+    let run = |app: &mut TrueSightGuiApp| {
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            let ctx = ui.ctx().clone();
+            app.step_midway_viewports(&ctx);
+        });
+        output.textures_delta.clear();
+    };
+    (0..5).for_each(|_| run(&mut app));
+    assert_eq!(app.midway_editor.loose_frames, 3);
+    // The editor replaces that window, so the next one is new.
+    app.overlay_editing = true;
+    run(&mut app);
+    assert_eq!(app.midway_editor.loose_frames, 0);
+}

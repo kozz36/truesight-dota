@@ -142,3 +142,13 @@ fn a_damaged_arrangement_still_has_every_section_once() {
         assert_eq!(MidwayLayout::parse(&layout.to_config()), layout, "{raw}");
     }
 }
+
+#[test]
+fn a_name_repeated_in_a_damaged_arrangement_is_undone_with_one_click() {
+    let raw = "2;hidden shop,shop;turned team,team;full 0 0 1 team";
+    let mut layout = MidwayLayout::parse(raw);
+    layout.toggle(MidwaySection::Shop);
+    layout.turn(MidwaySection::Team);
+    assert!(layout.is_shown(MidwaySection::Shop));
+    assert!(!layout.is_turned(MidwaySection::Team));
+}

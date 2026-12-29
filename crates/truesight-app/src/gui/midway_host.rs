@@ -25,6 +25,8 @@ impl TrueSightGuiApp {
     /// open, which replaces the overlay window.
     pub(super) fn step_midway_viewports(&mut self, ctx: &egui::Context) -> bool {
         if self.midway_editing() {
+            // The window of the pieces closes meanwhile; the next one needs its commands again.
+            self.midway_editor.loose_frames = 0;
             let stage = self.midway_viewport_stage(ctx);
             let id = egui::ViewportId::from_hash_of("truesight_midway_editor");
             let builder = window(Rect::from_min_size(stage.origin, stage.size))
