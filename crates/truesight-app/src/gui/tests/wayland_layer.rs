@@ -619,3 +619,13 @@ fn wayland_presenter_last_output_destroyed_emits_empty_monitors_and_waits_for_re
         "auto-overlay must immediately recover onto remaining output after Closed"
     );
 }
+
+#[test]
+fn full_monitor_surface_ignores_panel_exclusive_zones() {
+    use crate::gui::wayland_layer::surface_exclusive_zone;
+
+    assert_eq!(surface_exclusive_zone(2560, 1440, Some((2560, 1440))), -1);
+    assert_eq!(surface_exclusive_zone(386, 278, Some((2560, 1440))), 0);
+    assert_eq!(surface_exclusive_zone(2560, 1440, None), 0);
+    assert_eq!(surface_exclusive_zone(2560, 1440, Some((0, 0))), 0);
+}

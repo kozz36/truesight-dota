@@ -86,6 +86,10 @@ impl MidwayEditor {
     pub(super) fn piece_size(&self, panel: usize) -> Vec2 {
         self.sizes.get(panel).copied().unwrap_or(Vec2::ZERO)
     }
+
+    pub(super) fn is_dragging(&self) -> bool {
+        self.drag.is_some()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -308,7 +312,9 @@ impl TrueSightGuiApp {
             if tagged(&bar, &eye, "eye", section) {
                 *clicked = Some(Click::Eye(section));
             }
-            if section == MidwaySection::Items || (section.can_turn() && panel > 0) {
+            if matches!(section, MidwaySection::Items | MidwaySection::Recipes)
+                || (section.can_turn() && panel > 0)
+            {
                 let hover = t::EDIT_TURN.get(lang);
                 let turn =
                     overlay_icon_button(&mut bar, size, P_CYAN, false, hover, paint_turn_icon);
@@ -359,9 +365,16 @@ impl TrueSightGuiApp {
         let Some(drag) = self.midway_editor.drag else {
             return;
         };
-        let (down, pointer) =
-            ui.input(|input| (input.pointer.primary_down(), input.pointer.latest_pos()));
-        ui.ctx().request_repaint();
+        let (down, pointer, moved) = ui.input(|input| {
+            (
+                input.pointer.primary_down(),
+                input.pointer.latest_pos(),
+                input.pointer.delta() != Vec2::ZERO,
+            )
+        });
+        if !down || moved {
+            ui.ctx().request_repaint();
+        }
         let area = |panel: usize| areas.iter().find(|area| area.panel == panel);
         let Some(at) = pointer else {
             self.midway_editor.drag = None;

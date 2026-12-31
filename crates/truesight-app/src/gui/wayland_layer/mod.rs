@@ -44,6 +44,19 @@ fn allowed_size(size: (u32, u32), min: (u32, u32)) -> (u32, u32) {
     )
 }
 
+/// Full-monitor surfaces (the overlay editor) ignore desktop panels so coordinates stay aligned
+/// with the game monitor; compact overlays respect panel exclusive zones.
+pub(super) fn surface_exclusive_zone(
+    width: u32,
+    height: u32,
+    output_size: Option<(i32, i32)>,
+) -> i32 {
+    match output_size {
+        Some((ow, oh)) if ow > 0 && oh > 0 && width >= ow as u32 && height >= oh as u32 => -1,
+        _ => 0,
+    }
+}
+
 struct ProbeState;
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for ProbeState {
@@ -310,8 +323,9 @@ impl WaylandLayerState {
         wl_surface.set_buffer_scale(frame.scale.max(1));
         wl_surface.damage_buffer(0, 0, frame.width_px as i32, frame.height_px as i32);
         if buffer.attach_to(wl_surface).is_ok() {
+            let keep = active.width <= MAX_OVERLAY_W && active.height <= MAX_OVERLAY_H;
             active.layer.commit();
-            self.last_frame = Some(frame);
+            self.last_frame = keep.then_some(frame);
             true
         } else {
             false
@@ -368,7 +382,7 @@ impl WaylandLayerState {
             wl_output,
         );
         layer.set_anchor(Anchor::TOP | Anchor::LEFT);
-        layer.set_exclusive_zone(0);
+        layer.set_exclusive_zone(surface_exclusive_zone(width, height, size));
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.set_size(width, height);
         layer.set_margin(margin.1, 0, 0, margin.0);
@@ -779,7 +793,7 @@ fn run_presenter_thread(
             return;
         }
     };
-    let (globals, event_queue) = match registry_queue_init(&conn) {
+    let (globals, mut event_queue) = match registry_queue_init(&conn) {
         Ok(pair) => pair,
         Err(e) => {
             let _ = ready_tx.send(Err(format!("Wayland registry init failed: {e}")));
@@ -845,6 +859,12 @@ fn run_presenter_thread(
         pending_set_geometry: DeferredGeometryQueue::default(),
         active_surface: None,
     };
+
+    // Populate wl_output / xdg_output logical geometry and wl_seat pointer capabilities
+    // before the first LayerCommand::Show arrives (on multi-monitor setups a new layer
+    // connection otherwise resolves output=None, origin=(0, 0) and shifts the surface).
+    let _ = event_queue.roundtrip(&mut state);
+    let _ = event_queue.roundtrip(&mut state);
 
     let handle = event_loop.handle();
     if WaylandSource::new(conn, event_queue)

@@ -122,6 +122,10 @@ mod layer {
     use super::super::wayland_layer::WaylandLayerHandle;
     use super::{DEFAULT_SCREEN, on_stage};
     use eframe::egui::{self, ClippedPrimitive, Event, Pos2, Rect, Ui, UiBuilder, epaint, vec2};
+    use std::time::{Duration, Instant};
+
+    /// Minimum interval between full-monitor editor frames during a drag.
+    const DRAG_FRAME_INTERVAL: Duration = Duration::from_millis(16);
 
     /// Where the loose pieces are drawn, far from the overlay window: both are parts of one frame.
     const ASIDE: Pos2 = Pos2::new(16_384.0, 0.0);
@@ -137,6 +141,7 @@ mod layer {
         scale: Option<i32>,
         cursor: egui::CursorIcon,
         frame: RasterFrame,
+        last_present: Option<Instant>,
     }
 
     impl CanvasLayer {
@@ -160,6 +165,7 @@ mod layer {
                 scale: None,
                 cursor: egui::CursorIcon::Default,
                 frame: RasterFrame::default(),
+                last_present: None,
             })
         }
 
@@ -183,6 +189,12 @@ mod layer {
         /// What the pointer did, or `None` when the compositor closed the surface.
         fn poll(&mut self) -> Option<Vec<Event>> {
             let mut events = Vec::new();
+            let mut latest_move: Option<Pos2> = None;
+            let flush_move = |events: &mut Vec<Event>, latest_move: &mut Option<Pos2>| {
+                if let Some(pos) = latest_move.take() {
+                    events.push(Event::PointerMoved(pos));
+                }
+            };
             for event in self.handle.poll_events() {
                 match event {
                     LayerEvent::Configured { scale, .. } => {
@@ -190,24 +202,31 @@ mod layer {
                         self.frame = RasterFrame::default();
                     }
                     LayerEvent::PointerMoved { x, y } => {
-                        events.push(Event::PointerMoved(Pos2::new(x, y)));
+                        latest_move = Some(Pos2::new(x, y));
                     }
-                    LayerEvent::PointerLeft => events.push(Event::PointerGone),
+                    LayerEvent::PointerLeft => {
+                        flush_move(&mut events, &mut latest_move);
+                        events.push(Event::PointerGone);
+                    }
                     LayerEvent::PointerButton {
                         x,
                         y,
                         button,
                         pressed,
-                    } => events.push(Event::PointerButton {
-                        pos: Pos2::new(x, y),
-                        button,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    }),
+                    } => {
+                        flush_move(&mut events, &mut latest_move);
+                        events.push(Event::PointerButton {
+                            pos: Pos2::new(x, y),
+                            button,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        });
+                    }
                     LayerEvent::Closed => return None,
                     _ => {}
                 }
             }
+            flush_move(&mut events, &mut latest_move);
             Some(events)
         }
     }
@@ -278,13 +297,27 @@ mod layer {
                 layer.cursor = cursor;
                 layer.handle.send(LayerCommand::SetCursor(cursor));
             }
-            let prims = ctx.tessellate(output.shapes, output.pixels_per_point);
-            self.present(&mut layer, &prims);
+            let pace_wait = self
+                .midway_editor
+                .is_dragging()
+                .then(|| {
+                    layer
+                        .last_present
+                        .and_then(|at| DRAG_FRAME_INTERVAL.checked_sub(at.elapsed()))
+                })
+                .flatten();
+            if let Some(wait) = pace_wait {
+                main_ctx.request_repaint_after(wait);
+            } else {
+                let prims = ctx.tessellate(output.shapes, output.pixels_per_point);
+                self.present(&mut layer, &prims);
+            }
             self.midway_layer = Some(layer);
             let viewport = output.viewport_output.get(&ctx.viewport_id());
             if !self.overlay_editing {
                 main_ctx.request_repaint();
-            } else if let Some(delay) = viewport.map(|viewport| viewport.repaint_delay)
+            } else if pace_wait.is_none()
+                && let Some(delay) = viewport.map(|viewport| viewport.repaint_delay)
                 && delay <= std::time::Duration::from_millis(80)
             {
                 main_ctx.request_repaint_after(delay);
@@ -305,6 +338,7 @@ mod layer {
                 prims,
             );
             if let Some(picture) = picture {
+                layer.last_present = Some(Instant::now());
                 layer.handle.send(LayerCommand::PresentFrame {
                     width_px,
                     height_px,

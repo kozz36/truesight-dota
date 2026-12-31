@@ -215,6 +215,7 @@ impl OverlayRasterizer {
         self.frame.hash = Some(hash);
 
         let scale = pixels_per_point.max(0.5);
+        let mut buffer_clean = true;
         for clipped in primitives {
             let Primitive::Mesh(mesh) = &clipped.primitive else {
                 continue;
@@ -257,7 +258,11 @@ impl OverlayRasterizer {
                                 x1,
                                 y1,
                                 fill,
+                                buffer_clean,
                             );
+                            if fill[3] != 0 {
+                                buffer_clean = false;
+                            }
                         }
                         idx_pos += 6;
                         continue;
@@ -272,6 +277,7 @@ impl OverlayRasterizer {
                             tquad,
                             t,
                         );
+                        buffer_clean = false;
                         idx_pos += 6;
                         continue;
                     }
@@ -300,6 +306,7 @@ impl OverlayRasterizer {
                     v2,
                     tex,
                 );
+                buffer_clean = false;
             }
         }
 
@@ -630,6 +637,7 @@ fn blend_argb8888_pixel(dst: &mut [u8], src_rgba: [u8; 4]) {
     dst[3] = sa.saturating_add(((dst[3] as u16 * inv_a + 127) / 255) as u8);
 }
 
+#[expect(clippy::too_many_arguments)]
 fn fill_rect_premultiplied(
     buffer: &mut [u8],
     stride_px: u32,
@@ -638,6 +646,7 @@ fn fill_rect_premultiplied(
     x1: i32,
     y1: i32,
     src_rgba: [u8; 4],
+    overwrite: bool,
 ) {
     if src_rgba[3] == 0 {
         return;
@@ -646,7 +655,7 @@ fn fill_rect_premultiplied(
     for y in y0..y1 {
         let row_start = (y as usize * stride_px as usize + x0 as usize) * 4;
         let count = (x1 - x0) as usize;
-        if src_rgba[3] == 255 {
+        if overwrite || src_rgba[3] == 255 {
             for px in buffer[row_start..row_start + count * 4]
                 .as_chunks_mut::<4>()
                 .0
