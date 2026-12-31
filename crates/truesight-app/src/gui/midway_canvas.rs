@@ -87,6 +87,7 @@ impl MidwayEditor {
         self.sizes.get(panel).copied().unwrap_or(Vec2::ZERO)
     }
 
+    #[cfg(target_os = "linux")]
     pub(super) fn is_dragging(&self) -> bool {
         self.drag.is_some()
     }
