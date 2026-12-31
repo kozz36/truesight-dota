@@ -3886,7 +3886,7 @@ dependencies = [
 
 [[package]]
 name = "truesight-adapters"
-version = "0.8.0-rc.6"
+version = "0.8.0-rc.7"
 dependencies = [
  "sha2",
  "truesight-core",
@@ -3895,7 +3895,7 @@ dependencies = [
 
 [[package]]
 name = "truesight-app"
-version = "0.8.0-rc.6"
+version = "0.8.0-rc.7"
 dependencies = [
  "eframe",
  "global-hotkey",
@@ -3909,7 +3909,7 @@ dependencies = [
 
 [[package]]
 name = "truesight-core"
-version = "0.8.0-rc.6"
+version = "0.8.0-rc.7"
 
 [[package]]
 name = "ttf-parser"
@@ -4874,7 +4874,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.8.0-rc.6"
+version = "0.8.0-rc.7"
 dependencies = [
  "serde_json",
  "truesight-adapters",
