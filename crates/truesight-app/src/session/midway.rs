@@ -225,12 +225,24 @@ impl AppSession {
             if playing && self.midway.is_none() {
                 self.set_midway_view(true);
                 self.midway_opened_by_run = true;
+                if self.auto_overlay_with_dota {
+                    self.auto_overlay_dismissed = false;
+                }
             } else if !playing && self.midway_opened_by_run {
                 self.set_midway_view(false);
             }
         }
         if let (Some(midway), Some(run)) = (&mut self.midway, run) {
-            midway.run = run;
+            midway.run.gold = run.gold;
+            // Death and Sideshow minigames temporarily replace hero slots with `dark_carnival_*`
+            // abilities; keep the last real hero skill levels instead of wiping them.
+            let temporary = run
+                .skills
+                .iter()
+                .any(|(name, _)| name.starts_with("dark_carnival_"));
+            if midway.run.skills.is_empty() || (!run.skills.is_empty() && !temporary) {
+                midway.run.skills = run.skills;
+            }
         }
     }
 

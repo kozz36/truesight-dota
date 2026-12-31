@@ -480,3 +480,114 @@ fn recipes_start_with_what_is_started_and_leave_out_what_is_owned() {
     assert_eq!(items(&recipes(&["boots"])), common);
     assert!(!items(&recipes(&["treads_of_ermacor"])).contains(&12326));
 }
+
+#[test]
+fn entering_a_run_reopens_a_dismissed_auto_overlay() {
+    let mut session = session();
+    session.set_auto_overlay_with_dota(true);
+    session.set_dota_process_running(true);
+    assert!(session.is_overlay_visible());
+
+    session.dismiss_overlay();
+    assert!(!session.is_overlay_visible());
+
+    session.apply_event(run(300, &[]));
+    assert!(session.midway.is_some());
+    assert!(session.is_overlay_visible());
+
+    let mut manual_only = self::session();
+    manual_only.set_auto_overlay_with_dota(false);
+    manual_only.set_dota_process_running(true);
+    assert!(!manual_only.is_overlay_visible());
+    manual_only.apply_event(run(300, &[]));
+    assert!(manual_only.midway.is_some());
+    assert!(!manual_only.is_overlay_visible());
+}
+
+#[test]
+fn recipes_view_controls_count_relevance_and_all() {
+    let lina = HeroId(25);
+    let mut session = event_session();
+    session.apply_event(local_hero("lina"));
+    let total = truesight_adapters::midway::antiques(lina).len();
+    assert!(total > 6);
+
+    assert_eq!(session.midway_recipes().len(), 3);
+
+    session
+        .midway_layout
+        .turn(crate::session::MidwaySection::Recipes);
+    assert_eq!(session.midway_recipes().len(), 6);
+
+    session
+        .midway_layout
+        .turn(crate::session::MidwaySection::Recipes);
+    let relevant = session.midway_recipes();
+    assert!(relevant.len() >= 3 && relevant.len() < total);
+    assert!(relevant.iter().all(|r| r.share >= 10) || relevant.len() == 3);
+
+    session
+        .midway_layout
+        .turn(crate::session::MidwaySection::Recipes);
+    assert_eq!(session.midway_recipes().len(), total);
+}
+
+#[test]
+fn temporary_event_abilities_preserve_hero_skill_levels() {
+    let lina = HeroId(25);
+    let mut session = event_session();
+    session.apply_event(local_hero("lina"));
+    let build = truesight_adapters::midway::build(lina).unwrap();
+    let initial_skills: Vec<(&str, u8)> = build
+        .skills
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, (id, _))| {
+            let slug = truesight_adapters::midway::skill_slug(*id)?;
+            Some((slug, u8::from(idx == 0) * 2))
+        })
+        .collect();
+
+    session.apply_event(run(500, &initial_skills));
+    let initial = session.midway_skill_levels(build.skills);
+    assert_eq!(initial.as_ref().map(|(lvls, _)| lvls[0]), Some(2));
+
+    session.apply_event(run(600, &[("dark_carnival_respawn", 1)]));
+    assert_eq!(session.midway_skill_levels(build.skills), initial);
+
+    session.apply_event(run(700, &[("dark_carnival_rolling_globe_mad_dash", 1)]));
+    assert_eq!(session.midway_skill_levels(build.skills), initial);
+    assert_eq!(session.midway_gold(), Some(700));
+}
+
+#[test]
+fn idle_overlay_collapses_in_menu_and_expands_on_match_or_event() {
+    let mut session = self::session();
+    assert!(!session.is_overlay_idle(), "offline preview stays open");
+
+    session.set_dota_process_running(true);
+    assert!(session.is_overlay_idle(), "Dota 2 menu starts collapsed");
+
+    session.apply_event(DraftEvent::GameRulesStateChanged {
+        state_name: "DOTA_GAMERULES_STATE_HERO_SELECTION".into(),
+        game_time_secs: -40,
+    });
+    assert!(!session.is_overlay_idle());
+
+    session.apply_event(DraftEvent::GameRulesStateChanged {
+        state_name: "DOTA_GAMERULES_STATE_POST_GAME".into(),
+        game_time_secs: 2400,
+    });
+    assert!(session.is_overlay_idle());
+
+    session.apply_event(run(300, &[]));
+    assert!(session.midway.is_some());
+    assert!(!session.is_overlay_idle());
+
+    session.apply_event(OTHER_MATCH);
+    assert!(session.midway.is_none());
+    assert!(session.is_overlay_idle());
+
+    session.set_dota_process_running(false);
+    assert!(!session.is_overlay_idle());
+}

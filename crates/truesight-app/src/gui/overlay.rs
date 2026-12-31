@@ -89,6 +89,7 @@ impl TrueSightGuiApp {
         };
         let tr = super::i18n::strings(self.session.ui_language);
         let summary = compute_overlay_summary(&self.session);
+        let idle = self.session.is_overlay_idle();
         let interactive = !self.session.overlay_geometry.click_through;
         let mut clicked_role: Option<Role> = None;
         let mut toggle_build_view = false;
@@ -114,6 +115,7 @@ impl TrueSightGuiApp {
 
         let margin = super::skin::overlay_margin(ui.available_size(), summary.is_post_draft);
         let bg_idx = ui.painter().add(egui::Shape::Noop);
+        let mut header_height = 18.0_f32;
         let panel_resp = egui::Frame::NONE
             .fill(Color32::TRANSPARENT)
             .stroke(Stroke::NONE)
@@ -131,7 +133,7 @@ impl TrueSightGuiApp {
                 let narrow = ui.available_width() < 276.0;
 
                 // Top mini-bar: hold-drag grip + title + WIN% on left; crisp vector icon controls on right
-                ui.horizontal(|ui| {
+                let head_resp = ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
 
                     let (grip_rect, grip_resp) =
@@ -268,17 +270,19 @@ impl TrueSightGuiApp {
                             toggle_click_through = true;
                         }
 
-                        let reset_resp = overlay_icon_button(
-                            ui,
-                            icon_sz,
-                            pal().accent,
-                            false,
-                            tr.reset_hover,
-                            paint_reset_icon,
-                        );
-                        reset_button = reset_resp.rect;
-                        if reset_resp.clicked() {
-                            reset_draft = true;
+                        if !idle {
+                            let reset_resp = overlay_icon_button(
+                                ui,
+                                icon_sz,
+                                pal().accent,
+                                false,
+                                tr.reset_hover,
+                                paint_reset_icon,
+                            );
+                            reset_button = reset_resp.rect;
+                            if reset_resp.clicked() {
+                                reset_draft = true;
+                            }
                         }
 
                         if self.session.midway.is_some() && interactive {
@@ -307,7 +311,7 @@ impl TrueSightGuiApp {
                             tr.build_view_hover
                         };
                         // The event has neither a post-draft build view nor factions.
-                        let is_draft = self.session.midway.is_none();
+                        let is_draft = self.session.midway.is_none() && !idle;
                         if is_draft
                             && overlay_icon_button(
                                 ui,
@@ -356,307 +360,329 @@ impl TrueSightGuiApp {
                         }
                     });
                 });
+                header_height = head_resp.response.rect.height();
 
-                ui.add_space(if tight { 1.0 } else { 4.0 });
+                if !idle {
+                    ui.add_space(if tight { 1.0 } else { 4.0 });
 
-                if let Some(midway) = &self.session.midway {
-                    (midway_action, midway_columns) = self.midway_window(ui, midway, textures);
-                } else if !summary.is_post_draft {
-                    let body_w = ui.available_width();
-                    // Keep the resize corner handle clear where the margin does not already do it.
-                    let handle_strip = (22.0 - margin.bottomf()).max(0.0);
-                    let body_h = (ui.available_height() - handle_strip).max(52.0);
-                    let matrix_col_w = (body_w * 0.44).clamp(84.0, 260.0);
-                    let picks_col_w = (body_w - matrix_col_w - 8.0).max(96.0);
-                    let grid_gap = 2.0_f32;
-                    let cell_side = ((matrix_col_w - 5.0 * grid_gap) / 6.0)
-                        .min(((body_h - 18.0 - 5.0 * grid_gap) / 6.0).max(10.0))
-                        .clamp(10.0, 38.0);
-                    let matrix_content_w = 6.0 * cell_side + 5.0 * grid_gap;
-                    let cell_sz = vec2(cell_side, cell_side);
-                    let cell_font = (cell_side * 0.27).clamp(6.8, 10.5);
-                    let pill_h = 16.0_f32;
-                    let max_picks = ((body_h - pill_h - 4.0 - 14.0) / 18.6)
-                        .floor()
-                        .clamp(2.0, 8.0) as usize;
+                    if let Some(midway) = &self.session.midway {
+                        (midway_action, midway_columns) = self.midway_window(ui, midway, textures);
+                    } else if !summary.is_post_draft {
+                        let body_w = ui.available_width();
+                        // Keep the resize corner handle clear where the margin does not already do it.
+                        let handle_strip = (22.0 - margin.bottomf()).max(0.0);
+                        let body_h = (ui.available_height() - handle_strip).max(52.0);
+                        let matrix_col_w = (body_w * 0.44).clamp(84.0, 260.0);
+                        let picks_col_w = (body_w - matrix_col_w - 8.0).max(96.0);
+                        let grid_gap = 2.0_f32;
+                        let cell_side = ((matrix_col_w - 5.0 * grid_gap) / 6.0)
+                            .min(((body_h - 18.0 - 5.0 * grid_gap) / 6.0).max(10.0))
+                            .clamp(10.0, 38.0);
+                        let matrix_content_w = 6.0 * cell_side + 5.0 * grid_gap;
+                        let cell_sz = vec2(cell_side, cell_side);
+                        let cell_font = (cell_side * 0.27).clamp(6.8, 10.5);
+                        let pill_h = 16.0_f32;
+                        let max_picks = ((body_h - pill_h - 4.0 - 14.0) / 18.6)
+                            .floor()
+                            .clamp(2.0, 8.0) as usize;
 
-                    // Draft phase: role selector and Top Suggestions (left) + 5x5 Intensity Matrix, which
-                    // uses the whole height next to them (centered right)
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
+                        // Draft phase: role selector and Top Suggestions (left) + 5x5 Intensity Matrix, which
+                        // uses the whole height next to them (centered right)
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
 
-                        let picks_resp = ui.allocate_ui_with_layout(
-                            vec2(picks_col_w, body_h),
-                            Layout::top_down(Align::Min),
-                            |ui| {
-                                ui.spacing_mut().item_spacing.y = 2.0;
-                                // Rows are as tall as their portrait, so whole rows fit.
-                                ui.spacing_mut().interact_size.y = 14.6;
-                                // Role selector P1..P5, never wider than its column.
-                                let pill_w = ((picks_col_w - 8.0) / 5.0).min(28.0);
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 2.0;
-                                    ui.spacing_mut().button_padding = vec2(1.0, 0.0);
-                                    for (idx, role) in Role::ALL.into_iter().enumerate() {
-                                        let on = summary.target_role == role;
-                                        let label = RichText::new(format!("P{}", idx + 1))
-                                            .size(9.0)
-                                            .strong();
-                                        let size = vec2(pill_w, pill_h);
-                                        if stone_button(ui, label, on, true, size).clicked() {
-                                            clicked_role = Some(role);
+                            let picks_resp = ui.allocate_ui_with_layout(
+                                vec2(picks_col_w, body_h),
+                                Layout::top_down(Align::Min),
+                                |ui| {
+                                    ui.spacing_mut().item_spacing.y = 2.0;
+                                    // Rows are as tall as their portrait, so whole rows fit.
+                                    ui.spacing_mut().interact_size.y = 14.6;
+                                    // Role selector P1..P5, never wider than its column.
+                                    let pill_w = ((picks_col_w - 8.0) / 5.0).min(28.0);
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 2.0;
+                                        ui.spacing_mut().button_padding = vec2(1.0, 0.0);
+                                        for (idx, role) in Role::ALL.into_iter().enumerate() {
+                                            let on = summary.target_role == role;
+                                            let label = RichText::new(format!("P{}", idx + 1))
+                                                .size(9.0)
+                                                .strong();
+                                            let size = vec2(pill_w, pill_h);
+                                            if stone_button(ui, label, on, true, size).clicked() {
+                                                clicked_role = Some(role);
+                                            }
                                         }
-                                    }
-                                });
-                                ui.add_space(2.0);
-                                super::surfaces::overlay_scrim_label(
-                                    ui,
-                                    t::TOP_PICKS.fill(
-                                        self.session.ui_language,
-                                        &[&summary.target_role.label().to_ascii_uppercase()],
-                                    ),
-                                    9.0,
-                                    true,
-                                    pal().text,
-                                );
-                                if summary.top_suggestions.is_empty() {
+                                    });
+                                    ui.add_space(2.0);
                                     super::surfaces::overlay_scrim_label(
                                         ui,
-                                        tr.overlay_no_suggestions,
-                                        9.5,
-                                        false,
+                                        t::TOP_PICKS.fill(
+                                            self.session.ui_language,
+                                            &[&summary.target_role.label().to_ascii_uppercase()],
+                                        ),
+                                        9.0,
+                                        true,
                                         pal().text,
                                     );
-                                } else {
-                                    for (idx, (hid, name, win_pct)) in
-                                        summary.top_suggestions.iter().take(max_picks).enumerate()
-                                    {
-                                        let col = if *win_pct >= 50.0 {
-                                            P_GEM
-                                        } else {
-                                            super::surfaces::OVERLAY_DIRE_TEXT
-                                        };
-                                        let htex = textures.heroes.get(hid).map(|s| &s.color);
-                                        super::surfaces::overlay_text_scrim(ui, |ui| {
-                                            ui.horizontal(|ui| {
-                                                ui.spacing_mut().item_spacing.x = 4.0;
-                                                paint_portrait_16_9(
-                                                    ui,
-                                                    htex,
-                                                    vec2(26.0, 14.6),
-                                                    P_GEM_DEEP,
-                                                    1.0,
-                                                );
-                                                ui.add(
-                                                    egui::Label::new(
-                                                        RichText::new(format!(
-                                                            "{}. {name}",
-                                                            idx + 1
-                                                        ))
-                                                        .size(9.5)
-                                                        .color(pal().bright),
-                                                    )
-                                                    .truncate(),
-                                                );
-                                                ui.label(
-                                                    RichText::new(format!("{win_pct:.1}%"))
-                                                        .size(9.5)
-                                                        .strong()
-                                                        .color(col),
-                                                );
-                                            });
-                                        });
-                                    }
-                                }
-                            },
-                        );
-                        picks_col_rect = picks_resp.response.rect;
-                        let matrix_area_w = (body_w - picks_col_rect.width() - 8.0).max(0.0);
-                        let matrix_lead = centered_leading_space(matrix_area_w, matrix_content_w);
-
-                        ui.allocate_ui_with_layout(
-                            vec2(matrix_area_w, body_h),
-                            Layout::top_down(Align::Min),
-                            |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 0.0;
-                                    if matrix_lead > 0.0 {
-                                        ui.add_space(matrix_lead);
-                                    }
-                                    let mat_resp = ui.vertical(|ui| {
+                                    if summary.top_suggestions.is_empty() {
                                         super::surfaces::overlay_scrim_label(
                                             ui,
-                                            tr.overlay_cnt_label,
-                                            9.0,
-                                            true,
+                                            tr.overlay_no_suggestions,
+                                            9.5,
+                                            false,
                                             pal().text,
                                         );
-                                        ui.spacing_mut().item_spacing = vec2(grid_gap, grid_gap);
-                                        // Rows are as tall as their cells, so the grid always fits.
-                                        ui.spacing_mut().interact_size.y = cell_side;
-
-                                        // Column Header Row: Blank corner + 5 Enemy Hero Portraits
-                                        ui.horizontal(|ui| {
-                                            ui.spacing_mut().item_spacing.x = grid_gap;
-                                            ui.allocate_exact_size(cell_sz, Sense::hover());
-                                            for (col, enemy) in self
-                                                .session
-                                                .draft
-                                                .enemies
-                                                .iter()
-                                                .enumerate()
-                                                .take(TEAM_SIZE)
-                                            {
-                                                let (r, _) =
-                                                    ui.allocate_exact_size(cell_sz, Sense::hover());
-                                                if let Some(ep) = enemy {
-                                                    if let Some(t) = textures
-                                                        .heroes
-                                                        .get(&ep.hero_id)
-                                                        .map(|s| &s.color)
-                                                    {
-                                                        ui.painter().image(
-                                                            t.id(),
-                                                            r,
-                                                            uv_aspect_crop(cell_sz),
-                                                            Color32::WHITE,
-                                                        );
-                                                    } else {
-                                                        ui.painter().rect_filled(
-                                                            r,
-                                                            0.0,
-                                                            pal().plate,
-                                                        );
-                                                    }
-                                                } else {
-                                                    let lbl = format!("E{}", col + 1);
-                                                    paint_empty_matrix_slot(
-                                                        ui.painter(),
-                                                        r,
-                                                        36,
-                                                        120,
-                                                        Some(&lbl),
-                                                        (cell_side * 0.32).max(6.5),
+                                    } else {
+                                        for (idx, (hid, name, win_pct)) in summary
+                                            .top_suggestions
+                                            .iter()
+                                            .take(max_picks)
+                                            .enumerate()
+                                        {
+                                            let col = if *win_pct >= 50.0 {
+                                                P_GEM
+                                            } else {
+                                                super::surfaces::OVERLAY_DIRE_TEXT
+                                            };
+                                            let htex = textures.heroes.get(hid).map(|s| &s.color);
+                                            super::surfaces::overlay_text_scrim(ui, |ui| {
+                                                ui.horizontal(|ui| {
+                                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                                    paint_portrait_16_9(
+                                                        ui,
+                                                        htex,
+                                                        vec2(26.0, 14.6),
+                                                        P_GEM_DEEP,
+                                                        1.0,
                                                     );
-                                                }
-                                                ui.painter().line_segment(
-                                                    [pos2(r.min.x, r.max.y), r.max],
-                                                    Stroke::new(1.5_f32, P_DIRE),
-                                                );
-                                            }
-                                        });
+                                                    ui.add(
+                                                        egui::Label::new(
+                                                            RichText::new(format!(
+                                                                "{}. {name}",
+                                                                idx + 1
+                                                            ))
+                                                            .size(9.5)
+                                                            .color(pal().bright),
+                                                        )
+                                                        .truncate(),
+                                                    );
+                                                    ui.label(
+                                                        RichText::new(format!("{win_pct:.1}%"))
+                                                            .size(9.5)
+                                                            .strong()
+                                                            .color(col),
+                                                    );
+                                                });
+                                            });
+                                        }
+                                    }
+                                },
+                            );
+                            picks_col_rect = picks_resp.response.rect;
+                            let matrix_area_w = (body_w - picks_col_rect.width() - 8.0).max(0.0);
+                            let matrix_lead =
+                                centered_leading_space(matrix_area_w, matrix_content_w);
 
-                                        // 5 Ally Rows: Ally Portrait + Tinted Enemy Matchup Intensity Cells
-                                        for row in 0..TEAM_SIZE {
+                            ui.allocate_ui_with_layout(
+                                vec2(matrix_area_w, body_h),
+                                Layout::top_down(Align::Min),
+                                |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 0.0;
+                                        if matrix_lead > 0.0 {
+                                            ui.add_space(matrix_lead);
+                                        }
+                                        let mat_resp = ui.vertical(|ui| {
+                                            super::surfaces::overlay_scrim_label(
+                                                ui,
+                                                tr.overlay_cnt_label,
+                                                9.0,
+                                                true,
+                                                pal().text,
+                                            );
+                                            ui.spacing_mut().item_spacing =
+                                                vec2(grid_gap, grid_gap);
+                                            // Rows are as tall as their cells, so the grid always fits.
+                                            ui.spacing_mut().interact_size.y = cell_side;
+
+                                            // Column Header Row: Blank corner + 5 Enemy Hero Portraits
                                             ui.horizontal(|ui| {
                                                 ui.spacing_mut().item_spacing.x = grid_gap;
-                                                let (rh, _) =
-                                                    ui.allocate_exact_size(cell_sz, Sense::hover());
-                                                if let Some(ap) = self.session.draft.allies[row] {
-                                                    if let Some(t) = textures
-                                                        .heroes
-                                                        .get(&ap.hero_id)
-                                                        .map(|s| &s.color)
-                                                    {
-                                                        ui.painter().image(
-                                                            t.id(),
-                                                            rh,
-                                                            uv_aspect_crop(cell_sz),
-                                                            Color32::WHITE,
-                                                        );
+                                                ui.allocate_exact_size(cell_sz, Sense::hover());
+                                                for (col, enemy) in self
+                                                    .session
+                                                    .draft
+                                                    .enemies
+                                                    .iter()
+                                                    .enumerate()
+                                                    .take(TEAM_SIZE)
+                                                {
+                                                    let (r, _) = ui.allocate_exact_size(
+                                                        cell_sz,
+                                                        Sense::hover(),
+                                                    );
+                                                    if let Some(ep) = enemy {
+                                                        if let Some(t) = textures
+                                                            .heroes
+                                                            .get(&ep.hero_id)
+                                                            .map(|s| &s.color)
+                                                        {
+                                                            ui.painter().image(
+                                                                t.id(),
+                                                                r,
+                                                                uv_aspect_crop(cell_sz),
+                                                                Color32::WHITE,
+                                                            );
+                                                        } else {
+                                                            ui.painter().rect_filled(
+                                                                r,
+                                                                0.0,
+                                                                pal().plate,
+                                                            );
+                                                        }
                                                     } else {
-                                                        ui.painter().rect_filled(
-                                                            rh,
-                                                            0.0,
-                                                            pal().plate,
+                                                        let lbl = format!("E{}", col + 1);
+                                                        paint_empty_matrix_slot(
+                                                            ui.painter(),
+                                                            r,
+                                                            36,
+                                                            120,
+                                                            Some(&lbl),
+                                                            (cell_side * 0.32).max(6.5),
                                                         );
                                                     }
-                                                } else {
-                                                    let lbl = format!("A{}", row + 1);
-                                                    paint_empty_matrix_slot(
-                                                        ui.painter(),
-                                                        rh,
-                                                        36,
-                                                        120,
-                                                        Some(&lbl),
-                                                        (cell_side * 0.32).max(6.5),
+                                                    ui.painter().line_segment(
+                                                        [pos2(r.min.x, r.max.y), r.max],
+                                                        Stroke::new(1.5_f32, P_DIRE),
                                                     );
                                                 }
-                                                ui.painter().line_segment(
-                                                    [pos2(rh.max.x, rh.min.y), rh.max],
-                                                    Stroke::new(1.5_f32, P_GEM),
-                                                );
+                                            });
 
-                                                for col in 0..TEAM_SIZE {
-                                                    if let Some(delta) =
-                                                        summary.counter_grid[row][col]
+                                            // 5 Ally Rows: Ally Portrait + Tinted Enemy Matchup Intensity Cells
+                                            for row in 0..TEAM_SIZE {
+                                                ui.horizontal(|ui| {
+                                                    ui.spacing_mut().item_spacing.x = grid_gap;
+                                                    let (rh, _) = ui.allocate_exact_size(
+                                                        cell_sz,
+                                                        Sense::hover(),
+                                                    );
+                                                    if let Some(ap) = self.session.draft.allies[row]
                                                     {
-                                                        let enemy_toned =
-                                                            self.session.draft.enemies[col]
+                                                        if let Some(t) = textures
+                                                            .heroes
+                                                            .get(&ap.hero_id)
+                                                            .map(|s| &s.color)
+                                                        {
+                                                            ui.painter().image(
+                                                                t.id(),
+                                                                rh,
+                                                                uv_aspect_crop(cell_sz),
+                                                                Color32::WHITE,
+                                                            );
+                                                        } else {
+                                                            ui.painter().rect_filled(
+                                                                rh,
+                                                                0.0,
+                                                                pal().plate,
+                                                            );
+                                                        }
+                                                    } else {
+                                                        let lbl = format!("A{}", row + 1);
+                                                        paint_empty_matrix_slot(
+                                                            ui.painter(),
+                                                            rh,
+                                                            36,
+                                                            120,
+                                                            Some(&lbl),
+                                                            (cell_side * 0.32).max(6.5),
+                                                        );
+                                                    }
+                                                    ui.painter().line_segment(
+                                                        [pos2(rh.max.x, rh.min.y), rh.max],
+                                                        Stroke::new(1.5_f32, P_GEM),
+                                                    );
+
+                                                    for col in 0..TEAM_SIZE {
+                                                        if let Some(delta) =
+                                                            summary.counter_grid[row][col]
+                                                        {
+                                                            let enemy_toned = self
+                                                                .session
+                                                                .draft
+                                                                .enemies[col]
                                                                 .and_then(|p| {
                                                                     textures.heroes.get(&p.hero_id)
                                                                 })
                                                                 .map(|s| &s.toned);
-                                                        let cell_resp = paint_tinted_cell(
-                                                            ui,
-                                                            cell_sz,
-                                                            enemy_toned,
-                                                            delta * 100.0,
-                                                            cell_font,
-                                                            1.0,
-                                                        );
-                                                        let a_name = self.session.draft.allies[row]
-                                                            .and_then(|p| {
-                                                                self.session.matrix.hero(p.hero_id)
-                                                            })
-                                                            .map(|h| h.display_name.as_str())
-                                                            .unwrap_or(
-                                                                t::ALLY
-                                                                    .get(self.session.ui_language),
+                                                            let cell_resp = paint_tinted_cell(
+                                                                ui,
+                                                                cell_sz,
+                                                                enemy_toned,
+                                                                delta * 100.0,
+                                                                cell_font,
+                                                                1.0,
                                                             );
-                                                        let e_name = self.session.draft.enemies
-                                                            [col]
-                                                            .and_then(|p| {
-                                                                self.session.matrix.hero(p.hero_id)
-                                                            })
-                                                            .map(|h| h.display_name.as_str())
-                                                            .unwrap_or(
-                                                                t::ENEMY
-                                                                    .get(self.session.ui_language),
+                                                            let a_name = self.session.draft.allies
+                                                                [row]
+                                                                .and_then(|p| {
+                                                                    self.session
+                                                                        .matrix
+                                                                        .hero(p.hero_id)
+                                                                })
+                                                                .map(|h| h.display_name.as_str())
+                                                                .unwrap_or(
+                                                                    t::ALLY.get(
+                                                                        self.session.ui_language,
+                                                                    ),
+                                                                );
+                                                            let e_name = self.session.draft.enemies
+                                                                [col]
+                                                                .and_then(|p| {
+                                                                    self.session
+                                                                        .matrix
+                                                                        .hero(p.hero_id)
+                                                                })
+                                                                .map(|h| h.display_name.as_str())
+                                                                .unwrap_or(
+                                                                    t::ENEMY.get(
+                                                                        self.session.ui_language,
+                                                                    ),
+                                                                );
+                                                            cell_resp.on_hover_text(format!(
+                                                                "{a_name} vs {e_name}: {}",
+                                                                fmt_pct(delta * 100.0)
+                                                            ));
+                                                        } else {
+                                                            let (er, _) = ui.allocate_exact_size(
+                                                                cell_sz,
+                                                                Sense::hover(),
                                                             );
-                                                        cell_resp.on_hover_text(format!(
-                                                            "{a_name} vs {e_name}: {}",
-                                                            fmt_pct(delta * 100.0)
-                                                        ));
-                                                    } else {
-                                                        let (er, _) = ui.allocate_exact_size(
-                                                            cell_sz,
-                                                            Sense::hover(),
-                                                        );
-                                                        paint_empty_matrix_slot(
-                                                            ui.painter(),
-                                                            er,
-                                                            44,
-                                                            115,
-                                                            None,
-                                                            0.0,
-                                                        );
+                                                            paint_empty_matrix_slot(
+                                                                ui.painter(),
+                                                                er,
+                                                                44,
+                                                                115,
+                                                                None,
+                                                                0.0,
+                                                            );
+                                                        }
                                                     }
-                                                }
-                                            });
-                                        }
+                                                });
+                                            }
+                                        });
+                                        matrix_rect = mat_resp.response.rect;
                                     });
-                                    matrix_rect = mat_resp.response.rect;
-                                });
-                            },
-                        );
-                    });
-                } else {
-                    let b_out = self.render_overlay_build_panel(ui, &summary, textures);
-                    clicked_variant = b_out.clicked_variant;
-                    clicked_build_ally = b_out.clicked_ally_hero;
-                    build_ally_buttons = b_out.ally_role_buttons;
-                    build_phases_rect = b_out.phases_rect;
+                                },
+                            );
+                        });
+                    } else {
+                        let b_out = self.render_overlay_build_panel(ui, &summary, textures);
+                        clicked_variant = b_out.clicked_variant;
+                        clicked_build_ally = b_out.clicked_ally_hero;
+                        build_ally_buttons = b_out.ally_role_buttons;
+                        build_phases_rect = b_out.phases_rect;
+                    }
                 }
             });
 
@@ -665,9 +691,12 @@ impl TrueSightGuiApp {
         let frame_rect = panel_rect.intersect(ui.ctx().content_rect());
         let opacity = crate::AppSession::sanitize_overlay_opacity(self.session.overlay_opacity);
         let build_view = summary.is_post_draft;
-        let surface = self
-            .midway_window_frame(ui.ctx(), frame_rect, margin, &midway_columns)
-            .or_else(|| super::skin::overlay_surface(ui.ctx(), frame_rect, opacity, build_view));
+        let surface = if idle {
+            Some(self.idle_window_frame(ui.ctx(), frame_rect, margin, header_height))
+        } else {
+            self.midway_window_frame(ui.ctx(), frame_rect, margin, &midway_columns)
+                .or_else(|| super::skin::overlay_surface(ui.ctx(), frame_rect, opacity, build_view))
+        };
         if let Some(surface) = surface {
             ui.painter().set(bg_idx, surface);
         } else {
@@ -691,53 +720,59 @@ impl TrueSightGuiApp {
         } else {
             visible_rect
         };
-        let resize_handle = Rect::from_min_max(
-            egui::pos2(
-                (handle_anchor.right() - 16.0).max(handle_anchor.left()),
-                (handle_anchor.bottom() - 16.0).max(handle_anchor.top()),
-            ),
-            egui::pos2(handle_anchor.right() - 2.0, handle_anchor.bottom() - 2.0),
-        );
+        let resize_handle = if idle {
+            Rect::NOTHING
+        } else {
+            Rect::from_min_max(
+                egui::pos2(
+                    (handle_anchor.right() - 16.0).max(handle_anchor.left()),
+                    (handle_anchor.bottom() - 16.0).max(handle_anchor.top()),
+                ),
+                egui::pos2(handle_anchor.right() - 2.0, handle_anchor.bottom() - 2.0),
+            )
+        };
 
         let mut drag_started = false;
         let mut resize_started = false;
 
         if interactive {
-            let resize_resp = ui
-                .interact(
-                    resize_handle,
-                    ui.scope_id().with("truesight_overlay_resize_grip"),
-                    Sense::hover(),
-                )
-                .on_hover_cursor(egui::CursorIcon::ResizeSouthEast)
-                .on_hover_text(tr.overlay_resize_hover);
-            let resize_active = self.overlay_resize_armed.is_some();
-            let line_col = if resize_active || resize_resp.hovered() {
-                pal().accent
-            } else {
-                pal().muted
-            };
-            let fg_painter = ui.ctx().layer_painter(egui::LayerId::new(
-                egui::Order::Foreground,
-                ui.scope_id().with("truesight_overlay_resize_grip_layer"),
-            ));
-            fg_painter.add(egui::Shape::convex_polygon(
-                vec![
-                    egui::pos2(resize_handle.right(), resize_handle.top()),
-                    resize_handle.max,
-                    egui::pos2(resize_handle.left(), resize_handle.bottom()),
-                ],
-                pal().void.gamma_multiply(0.92),
-                Stroke::NONE,
-            ));
-            for offset in [3.5_f32, 7.0, 10.5] {
-                fg_painter.line_segment(
-                    [
-                        egui::pos2(resize_handle.right() - offset, resize_handle.bottom()),
-                        egui::pos2(resize_handle.right(), resize_handle.bottom() - offset),
+            if !idle {
+                let resize_resp = ui
+                    .interact(
+                        resize_handle,
+                        ui.scope_id().with("truesight_overlay_resize_grip"),
+                        Sense::hover(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::ResizeSouthEast)
+                    .on_hover_text(tr.overlay_resize_hover);
+                let resize_active = self.overlay_resize_armed.is_some();
+                let line_col = if resize_active || resize_resp.hovered() {
+                    pal().accent
+                } else {
+                    pal().muted
+                };
+                let fg_painter = ui.ctx().layer_painter(egui::LayerId::new(
+                    egui::Order::Foreground,
+                    ui.scope_id().with("truesight_overlay_resize_grip_layer"),
+                ));
+                fg_painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        egui::pos2(resize_handle.right(), resize_handle.top()),
+                        resize_handle.max,
+                        egui::pos2(resize_handle.left(), resize_handle.bottom()),
                     ],
-                    Stroke::new(1.2_f32, line_col),
-                );
+                    pal().void.gamma_multiply(0.92),
+                    Stroke::NONE,
+                ));
+                for offset in [3.5_f32, 7.0, 10.5] {
+                    fg_painter.line_segment(
+                        [
+                            egui::pos2(resize_handle.right() - offset, resize_handle.bottom()),
+                            egui::pos2(resize_handle.right(), resize_handle.bottom() - offset),
+                        ],
+                        Stroke::new(1.2_f32, line_col),
+                    );
+                }
             }
 
             // Hold-only state machine for WM drag & resize with explicit Wayland pointer reset

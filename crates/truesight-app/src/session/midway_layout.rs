@@ -120,6 +120,38 @@ impl ItemsView {
     }
 }
 
+/// How many secret antique recipes to show in the Recipes section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RecipesView {
+    #[default]
+    Top3,
+    Top6,
+    Relevant,
+    All,
+}
+
+impl RecipesView {
+    const ALL: [Self; 4] = [Self::Top3, Self::Top6, Self::Relevant, Self::All];
+
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Top3 => Self::Top6,
+            Self::Top6 => Self::Relevant,
+            Self::Relevant => Self::All,
+            Self::All => Self::Top3,
+        }
+    }
+
+    const fn as_config_str(self) -> &'static str {
+        match self {
+            Self::Top3 => "3",
+            Self::Top6 => "6",
+            Self::Relevant => "relevant",
+            Self::All => "all",
+        }
+    }
+}
+
 /// Smallest and largest size of a loose piece, relative to its natural size.
 pub const ZOOM_RANGE: (f32, f32) = (0.7, 1.6);
 
@@ -234,6 +266,7 @@ pub struct MidwayLayout {
     hidden: Vec<MidwaySection>,
     turned: Vec<MidwaySection>,
     pub items: ItemsView,
+    pub recipes: RecipesView,
 }
 
 impl Default for MidwayLayout {
@@ -243,6 +276,7 @@ impl Default for MidwayLayout {
             hidden: Vec::new(),
             turned: Vec::new(),
             items: ItemsView::default(),
+            recipes: RecipesView::default(),
         }
     }
 }
@@ -283,6 +317,8 @@ impl MidwayLayout {
     pub fn turn(&mut self, section: MidwaySection) {
         if section == MidwaySection::Items {
             self.items = self.items.next();
+        } else if section == MidwaySection::Recipes {
+            self.recipes = self.recipes.next();
         } else if section.can_turn() {
             flip(&mut self.turned, section);
         }
@@ -432,11 +468,12 @@ impl MidwayLayout {
         self
     }
 
-    /// `2;items two;hidden shop;turned team;full 0 0 1.00 team/shop;thin 120 300 1.25 items`.
+    /// `2;items two;recipes 3;hidden shop;turned team;full 0 0 1.00 team/shop;thin 120 300 1.25 items`.
     pub(super) fn to_config(&self) -> String {
         let mut parts = vec![
             "2".to_owned(),
             format!("items {}", self.items.as_config_str()),
+            format!("recipes {}", self.recipes.as_config_str()),
             format!("hidden {}", names(self.hidden.iter().copied())),
             format!("turned {}", names(self.turned.iter().copied())),
         ];
@@ -462,6 +499,11 @@ impl MidwayLayout {
                     let mut views = ItemsView::ALL.into_iter();
                     let view = views.find(|view| view.as_config_str() == value.trim());
                     layout.items = view.unwrap_or_default();
+                }
+                "recipes" => {
+                    let mut views = RecipesView::ALL.into_iter();
+                    let view = views.find(|view| view.as_config_str() == value.trim());
+                    layout.recipes = view.unwrap_or_default();
                 }
                 "hidden" => layout.hidden = parse_names(value).collect(),
                 "turned" => {

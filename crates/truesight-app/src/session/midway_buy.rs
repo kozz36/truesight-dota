@@ -3,7 +3,7 @@
 //! The shop offers three random paths, and the purchase logs of winners follow no common order, so
 //! there is no fixed sequence: the player finishes what is started, then what winners own most.
 
-use super::{AppSession, ShopOffer};
+use super::{AppSession, RecipesView, ShopOffer};
 use truesight_adapters::midway as data;
 use truesight_core::domain::{HeroId, ItemId};
 use truesight_core::math::{is_any_boots, is_item_owned_or_upgraded};
@@ -186,7 +186,25 @@ impl AppSession {
                 false => u32::MAX,
             }
         });
-        found.truncate(MAX_RECIPES);
+        match self.midway_layout.recipes {
+            RecipesView::Top3 => found.truncate(MAX_RECIPES),
+            RecipesView::Top6 => found.truncate(6),
+            RecipesView::Relevant => {
+                let relevant: Vec<AntiqueRecipe> = found
+                    .iter()
+                    .filter(|recipe| {
+                        self.is_started(recipe.step.item, &telling, 5) || recipe.share >= 10
+                    })
+                    .cloned()
+                    .collect();
+                if relevant.len() >= MAX_RECIPES {
+                    found = relevant;
+                } else {
+                    found.truncate(MAX_RECIPES);
+                }
+            }
+            RecipesView::All => {}
+        }
         found
     }
 

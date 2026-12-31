@@ -26,6 +26,12 @@ fn midway_run(root: &JsonVal) -> Option<Option<MidwayRun>> {
     if mode != Some("dark_carnival") {
         return Some(None);
     }
+    if matches!(
+        map.get("game_state").and_then(JsonVal::as_str),
+        Some("DOTA_GAMERULES_STATE_POST_GAME" | "DOTA_GAMERULES_STATE_DISCONNECT")
+    ) {
+        return Some(None);
+    }
     let gold = root.get("player").and_then(|player| player.get("gold"));
     let skills = (0..MAX_ABILITIES).map_while(|slot| {
         let ability = root.get("abilities")?.get(&format!("ability{slot}"))?;

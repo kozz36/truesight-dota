@@ -6,7 +6,7 @@ use super::i18n as t;
 use super::skin::pal;
 use super::surfaces::{OVERLAY_DIRE_TEXT, overlay_scrim_label, overlay_text_scrim, translucent};
 use super::theme::*;
-use crate::session::{ItemsView, MidwaySection, MidwayState, UiLanguage};
+use crate::session::{ItemsView, MidwaySection, MidwayState, RecipesView, UiLanguage};
 use eframe::egui::{
     self, Align, Color32, Id, Layout, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind,
     TextureHandle, Ui, pos2, vec2,
@@ -21,6 +21,8 @@ pub(super) enum MidwayAction {
     Add(HeroId),
     Focus(HeroId),
     Remove(HeroId),
+    /// How many secret antique recipes are shown at once.
+    CycleRecipesView,
 }
 
 /// What the sections are drawn with.
@@ -190,7 +192,7 @@ impl TrueSightGuiApp {
             (MidwaySection::NextHeroes, _) => self.midway_next_heroes(ui, view, action),
             (MidwaySection::Shop, _) => self.midway_shop(ui, view, turned),
             (MidwaySection::Purchases, _) => self.midway_purchases(ui, view),
-            (MidwaySection::Recipes, _) => self.midway_recipes(ui, view),
+            (MidwaySection::Recipes, _) => self.midway_recipes(ui, view, action),
             (MidwaySection::Items, Some((hero, build))) => {
                 if !compact {
                     let name = self.hero_name(hero);
@@ -215,6 +217,11 @@ impl TrueSightGuiApp {
     }
 
     pub(super) fn apply_midway_action(&mut self, action: MidwayAction) {
+        if matches!(action, MidwayAction::CycleRecipesView) {
+            self.session.midway_layout.turn(MidwaySection::Recipes);
+            self.session.save_midway_layout();
+            return;
+        }
         let Some(midway) = &mut self.session.midway else {
             return;
         };
@@ -222,6 +229,7 @@ impl TrueSightGuiApp {
             MidwayAction::Add(hero) => midway.add(hero),
             MidwayAction::Focus(hero) => midway.focus(hero),
             MidwayAction::Remove(hero) => midway.remove(hero),
+            MidwayAction::CycleRecipesView => unreachable!(),
         }
     }
 
@@ -442,14 +450,18 @@ impl TrueSightGuiApp {
         });
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0 * k;
+            overlay_scrim_label(
+                ui,
+                t::MIDWAY_BUY_NEXT_TAG.get(lang),
+                8.5 * k,
+                true,
+                pal().accent,
+            );
             let size = vec2(38.0, 28.0) * k;
             let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().accent, false);
             mark_next(ui, icon.rect);
             ui.interact(icon.rect, purchase_id(0), Sense::hover())
                 .on_hover_text(t::MIDWAY_BUY_HOVER.fill(lang, &[&name]));
-            for part in &next.parts {
-                self.midway_part(ui, *part, view);
-            }
             for (place, step) in later.iter().enumerate() {
                 // A narrow overlay shows fewer of them instead of cutting one.
                 if ui.available_width() < 46.0 * k {
@@ -464,6 +476,16 @@ impl TrueSightGuiApp {
                     .on_hover_text(format!("{name}: {left}"));
             }
         });
+        if !next.parts.is_empty() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0 * k;
+                for (index, part) in next.parts.iter().enumerate() {
+                    let sign = if index == 0 { "=" } else { "+" };
+                    ui.label(RichText::new(sign).size(9.0 * k).color(pal().muted));
+                    self.midway_part(ui, *part, view);
+                }
+            });
+        }
     }
 
     /// A part of an item, checked when the user carries it.
@@ -482,15 +504,34 @@ impl TrueSightGuiApp {
     }
 
     /// How to build the antiques of the hero, one per row, with how many winners ended with each.
-    fn midway_recipes(&self, ui: &mut Ui, view: View<'_>) {
+    fn midway_recipes(&self, ui: &mut Ui, view: View<'_>, action: &mut Option<MidwayAction>) {
         let (lang, k) = (self.session.ui_language, view.k);
         let recipes = self.session.midway_recipes();
         if recipes.is_empty() {
             return;
         }
-        let title = t::MIDWAY_RECIPES.get(lang);
-        overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
-        for (place, recipe) in recipes.iter().enumerate() {
+        let mode_label = match self.session.midway_layout.recipes {
+            RecipesView::Top3 => "3",
+            RecipesView::Top6 => "6",
+            RecipesView::Relevant => ">=10%",
+            RecipesView::All => t::MIDWAY_RECIPES_ALL.get(lang),
+        };
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0 * k;
+            let title = t::MIDWAY_RECIPES.get(lang);
+            overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
+            let pill =
+                egui::Button::new(RichText::new(mode_label).size(8.0 * k).color(pal().accent))
+                    .min_size(egui::Vec2::ZERO);
+            if ui
+                .add(pill)
+                .on_hover_text(t::MIDWAY_RECIPES_MODE_HOVER.get(lang))
+                .clicked()
+            {
+                *action = Some(MidwayAction::CycleRecipesView);
+            }
+        });
+        let draw_row = |ui: &mut Ui, place: usize, recipe: &crate::session::AntiqueRecipe| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0 * k;
                 let (name, texture) = self.midway_item(recipe.step.item, view.textures);
@@ -510,6 +551,28 @@ impl TrueSightGuiApp {
                 };
                 ui.label(RichText::new(share).size(8.5 * k).color(pal().text));
             });
+        };
+        if recipes.len() > 6 {
+            let mid = recipes.len().div_ceil(2);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0 * k;
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0 * k;
+                    for (place, recipe) in recipes[..mid].iter().enumerate() {
+                        draw_row(ui, place, recipe);
+                    }
+                });
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0 * k;
+                    for (offset, recipe) in recipes[mid..].iter().enumerate() {
+                        draw_row(ui, mid + offset, recipe);
+                    }
+                });
+            });
+        } else {
+            for (place, recipe) in recipes.iter().enumerate() {
+                draw_row(ui, place, recipe);
+            }
         }
     }
 

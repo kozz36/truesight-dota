@@ -252,6 +252,36 @@ impl AppSession {
         }
     }
 
+    /// Returns `true` when Dota 2 is running outside an active match/draft and no picks were entered
+    /// manually, so the overlay collapses into its compact header-only idle bar.
+    pub fn is_overlay_idle(&self) -> bool {
+        if !self.dota_process_running || self.midway.is_some() {
+            return false;
+        }
+        if matches!(
+            self.last_rules_state.as_deref(),
+            Some("DOTA_GAMERULES_STATE_POST_GAME" | "DOTA_GAMERULES_STATE_DISCONNECT")
+        ) {
+            return true;
+        }
+        let active_match = self.match_bar_seen
+            || matches!(
+                self.last_rules_state.as_deref(),
+                Some(
+                    "DOTA_GAMERULES_STATE_HERO_SELECTION"
+                        | "DOTA_GAMERULES_STATE_STRATEGY_TIME"
+                        | "DOTA_GAMERULES_STATE_TEAM_SHOWCASE"
+                        | "DOTA_GAMERULES_STATE_WAIT_FOR_MAP_TO_LOAD"
+                        | "DOTA_GAMERULES_STATE_PRE_GAME"
+                        | "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"
+                )
+            );
+        let has_picks = self.draft.allies.iter().any(Option::is_some)
+            || self.draft.enemies.iter().any(Option::is_some)
+            || self.draft.bans.iter().any(Option::is_some);
+        !active_match && !has_picks
+    }
+
     /// Updates and persists the compact overlay glass opacity (`0.35..=0.95`).
     pub fn set_overlay_opacity(&mut self, opacity: f32) {
         self.overlay_opacity = Self::sanitize_overlay_opacity(opacity);

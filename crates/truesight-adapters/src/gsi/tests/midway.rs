@@ -64,3 +64,14 @@ fn the_queue_keeps_the_newest_run_even_when_a_map_loads() {
         [Some(expected())]
     );
 }
+
+#[test]
+fn post_game_and_disconnect_end_the_event_run() {
+    for state in [
+        "DOTA_GAMERULES_STATE_POST_GAME",
+        "DOTA_GAMERULES_STATE_DISCONNECT",
+    ] {
+        let json = RUN.replace("DOTA_GAMERULES_STATE_WAIT_FOR_PLAYERS_TO_LOAD", state);
+        assert_eq!(runs(&json), [None], "{state}");
+    }
+}

@@ -2,7 +2,8 @@
 
 use crate::session::MidwaySection::*;
 use crate::session::{
-    Dock, ItemsView, MidwayFrame, MidwayLayout, MidwaySection, UiConfig, load_ui_config_from_dir,
+    Dock, ItemsView, MidwayFrame, MidwayLayout, MidwaySection, RecipesView, UiConfig,
+    load_ui_config_from_dir,
 };
 
 /// Columns of every panel.
@@ -151,4 +152,30 @@ fn a_name_repeated_in_a_damaged_arrangement_is_undone_with_one_click() {
     layout.turn(MidwaySection::Team);
     assert!(layout.is_shown(MidwaySection::Shop));
     assert!(!layout.is_turned(MidwaySection::Team));
+}
+
+#[test]
+fn recipes_view_cycles_and_round_trips_while_old_configs_default_to_top3() {
+    let mut layout = MidwayLayout::default();
+    assert_eq!(layout.recipes, RecipesView::Top3);
+
+    layout.turn(Recipes);
+    assert_eq!(layout.recipes, RecipesView::Top6);
+    layout.turn(Recipes);
+    assert_eq!(layout.recipes, RecipesView::Relevant);
+    layout.turn(Recipes);
+    assert_eq!(layout.recipes, RecipesView::All);
+    layout.turn(Recipes);
+    assert_eq!(layout.recipes, RecipesView::Top3);
+
+    layout.turn(Recipes);
+    layout.turn(Recipes);
+    assert_eq!(layout.recipes, RecipesView::Relevant);
+    let saved = layout.to_config();
+    assert!(saved.contains("recipes relevant"), "{saved}");
+    assert_eq!(MidwayLayout::parse(&saved), layout);
+
+    let legacy =
+        "2;items two;hidden ;turned ;full 0 0 1.00 team,next,recipes/shop,buy,items,skills";
+    assert_eq!(MidwayLayout::parse(legacy).recipes, RecipesView::Top3);
 }

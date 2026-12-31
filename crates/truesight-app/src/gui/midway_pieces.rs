@@ -8,7 +8,9 @@ use super::midway_shape::{ColumnArea, clear_of, panel_shape};
 use super::skin::{self, LOOSE_FIT, overlay_outline, overlay_pad};
 use super::surfaces::overlay_scrim_label;
 use super::theme::GuiTextureCache;
-use crate::session::{ItemsView, MidwayFrame, MidwayLayout, MidwaySection, MidwayState};
+use crate::session::{
+    ItemsView, MidwayFrame, MidwayLayout, MidwaySection, MidwayState, RecipesView,
+};
 use eframe::egui::{
     self, Align, Layout, Margin, Pos2, Rect, ScrollArea, Shape, Ui, UiBuilder, Vec2, pos2, vec2,
 };
@@ -47,7 +49,10 @@ fn natural_width(section: MidwaySection, layout: &MidwayLayout) -> f32 {
         (MidwaySection::Shop, false) => 160.0,
         (MidwaySection::Shop, true) => 64.0,
         (MidwaySection::Purchases, _) => 214.0,
-        (MidwaySection::Recipes, _) => 178.0,
+        (MidwaySection::Recipes, _) => match layout.recipes {
+            RecipesView::Top3 | RecipesView::Top6 => 178.0,
+            RecipesView::Relevant | RecipesView::All => 356.0,
+        },
         (MidwaySection::Skills, false) => 140.0,
         (MidwaySection::Skills, true) => 25.0,
         (MidwaySection::Items, _) => match layout.items {
@@ -103,6 +108,22 @@ impl TrueSightGuiApp {
         let fit = skin::overlay_frame_fit(window.size(), false);
         let pad = margin.leftf();
         Some(overlay_outline(ctx, &boxes, pad, frame, opacity, fit))
+    }
+
+    /// Compact header-only pill frame used when Dota 2 is running outside an active match.
+    pub(super) fn idle_window_frame(
+        &self,
+        ctx: &egui::Context,
+        window: Rect,
+        margin: Margin,
+        header_height: f32,
+    ) -> Shape {
+        let inner = window - margin;
+        let head = Rect::from_min_size(inner.min, vec2(inner.width(), header_height.max(18.0)));
+        let opacity = crate::AppSession::sanitize_overlay_opacity(self.session.overlay_opacity);
+        let fit = skin::overlay_frame_fit(window.size(), false);
+        let pad = margin.leftf();
+        overlay_outline(ctx, &[head], pad, MidwayFrame::Full, opacity, fit)
     }
 
     /// Draws the columns of `panel` at the cursor. With a `width` they share it in proportion and

@@ -100,6 +100,7 @@ pub(in crate::gui) const MIDWAY_PART_MISSING: Phrase = p(
     "{}: ещё нет",
     "{}: ainda falta",
 );
+pub(in crate::gui) const MIDWAY_BUY_NEXT_TAG: Phrase = p("NEXT", "NEXT", "ДАЛЕЕ", "NEXT");
 pub(in crate::gui) const MIDWAY_SKILL_LEVEL: Phrase =
     p("Level {}", "Nivel {}", "Уровень {}", "Nível {}");
 pub(in crate::gui) const MIDWAY_SHOP: Phrase =
@@ -167,6 +168,13 @@ pub(in crate::gui) const MIDWAY_RECIPE_HOVER: Phrase = p(
     "{}: el {}% de los ganadores terminó con él. Oro que falta: {}",
     "{}: был в конце у {}% победителей. Не хватает золота: {}",
     "{}: {}% dos vencedores terminaram com ele. Ouro que falta: {}",
+);
+pub(in crate::gui) const MIDWAY_RECIPES_ALL: Phrase = p("All", "Todos", "Все", "Todos");
+pub(in crate::gui) const MIDWAY_RECIPES_MODE_HOVER: Phrase = p(
+    "Switch how many secret recipes are shown (3 / 6 / >=10% / All)",
+    "Cambiar cuántas recetas secretas mostrar (3 / 6 / >=10% / Todos)",
+    "Переключить число рецептов (3 / 6 / >=10% / Все)",
+    "Alternar quantas receitas secretas mostrar (3 / 6 / >=10% / Todos)",
 );
 pub(in crate::gui) const EDIT_EMPTY: Phrase = p(
     "Nothing to show right now",
