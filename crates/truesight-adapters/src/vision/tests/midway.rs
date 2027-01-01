@@ -165,3 +165,25 @@ fn only_the_event_reads_below_the_top_bar() {
     assert_eq!(height(CaptureRegion::TopBar), 87);
     assert_eq!(height(CaptureRegion::Midway), 249);
 }
+
+#[test]
+fn a_change_is_confirmed_soon_and_a_flickering_picture_does_not_keep_the_reader_busy() {
+    let (open, closed) = (|| frame(&[RUN, SHOP], 899), || frame(&[RUN], 899));
+    let frames = vec![open(), open(), open(), closed(), closed(), open(), closed()];
+    let polls = frames.len();
+    let source = Script {
+        frames: frames.into_iter(),
+        region: CaptureRegion::TopBar,
+    };
+    let mut adapter =
+        VisionCaptureAdapter::new(source, HeroVisionCatalog::from_embedded().unwrap());
+    adapter.set_capture_mode(VisionCaptureMode::Midway);
+    let soon: Vec<bool> = (0..polls)
+        .map(|_| {
+            adapter.poll_events().unwrap();
+            adapter.take_recheck_soon()
+        })
+        .collect();
+    // Opened, confirmed, still open, closed, confirmed, and then a different picture every time.
+    assert_eq!(soon, [true, false, false, true, false, true, false]);
+}

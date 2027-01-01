@@ -263,6 +263,12 @@ pub(super) struct MidwayTracker {
 }
 
 impl MidwayTracker {
+    /// Whether the last picture showed a change that a second one has to confirm.
+    pub(super) fn is_unconfirmed(&self) -> bool {
+        let team = &self.pending.team;
+        self.pending.shop != self.sent.shop || (team.is_some() && *team != self.sent.team)
+    }
+
     pub(super) fn accept(&mut self, reading: MidwayReading) -> Vec<DraftEvent> {
         let mut events = Vec::new();
         if let Some((picking, heroes)) = reading.team

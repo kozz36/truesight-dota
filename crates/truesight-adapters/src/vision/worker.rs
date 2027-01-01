@@ -126,6 +126,7 @@ pub struct VisionCaptureAdapter<S: ScreenFrameSource> {
     /// Loaded the first time the event view is used.
     midway_catalog: Option<MidwayCatalog>,
     midway_tracker: MidwayTracker,
+    rechecked_soon: bool,
     match_bar: MatchBarTracker,
 }
 
@@ -145,6 +146,7 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
             last_capture_strip_rect: None,
             midway_catalog: None,
             midway_tracker: MidwayTracker::default(),
+            rechecked_soon: false,
             match_bar: MatchBarTracker::default(),
         }
     }
@@ -152,6 +154,14 @@ impl<S: ScreenFrameSource> VisionCaptureAdapter<S> {
     #[cfg(test)]
     pub(super) fn source_mut(&mut self) -> &mut S {
         &mut self.source
+    }
+
+    /// Whether to take the next picture early because the shop or the team of the event changed.
+    /// Never twice in a row, so a flickering picture does not double the work for long.
+    pub(super) fn take_recheck_soon(&mut self) -> bool {
+        let event = self.capture_mode == VisionCaptureMode::Midway;
+        self.rechecked_soon = event && !self.rechecked_soon && self.midway_tracker.is_unconfirmed();
+        self.rechecked_soon
     }
 
     pub fn set_ally_faction(&mut self, faction: Faction) {
@@ -468,6 +478,10 @@ impl<S: ScreenFrameSource> DraftEventSource for VisionCaptureAdapter<S> {
     }
 }
 
+/// The pause between pictures is slept in slices so a reset does not wait for it.
+const POLL_SLICE: Duration = Duration::from_millis(50);
+const POLL_SLICES: u32 = 24;
+const RECHECK_SLICES: u32 = 4;
 const VISION_QUEUE_CAPACITY: usize = 32;
 const DROP_JOIN_TIMEOUT: Duration = Duration::from_millis(350);
 
@@ -732,11 +746,16 @@ fn run_vision_loop<S: ScreenFrameSource>(
             }
         }
 
-        for _ in 0..24 {
+        let slices = if adapter.take_recheck_soon() {
+            RECHECK_SLICES
+        } else {
+            POLL_SLICES
+        };
+        for _ in 0..slices {
             if shutdown.load(Ordering::Acquire) || queue.needs_reset_or_resync() {
                 break;
             }
-            thread::sleep(Duration::from_millis(50));
+            thread::sleep(POLL_SLICE);
         }
     }
 }
