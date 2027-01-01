@@ -3,13 +3,13 @@
 
 use super::TrueSightGuiApp;
 use super::i18n as t;
-use super::midway_panel::{MidwayAction, View};
+use super::midway_panel::{MidwayAction, PURCHASES_WIDTH, View};
 use super::midway_shape::{ColumnArea, clear_of, panel_shape};
 use super::skin::{self, LOOSE_FIT, overlay_outline, overlay_pad};
 use super::surfaces::overlay_scrim_label;
 use super::theme::GuiTextureCache;
 use crate::session::{
-    ItemsView, MidwayFrame, MidwayLayout, MidwaySection, MidwayState, RecipesView,
+    ItemsView, MidwayFrame, MidwayLayout, MidwaySection, MidwayState, PurchasesView, RecipesView,
 };
 use eframe::egui::{
     self, Align, Layout, Margin, Pos2, Rect, ScrollArea, Shape, Ui, UiBuilder, Vec2, pos2, vec2,
@@ -48,7 +48,10 @@ fn natural_width(section: MidwaySection, layout: &MidwayLayout) -> f32 {
         (MidwaySection::NextHeroes, _) => 160.0,
         (MidwaySection::Shop, false) => 160.0,
         (MidwaySection::Shop, true) => 64.0,
-        (MidwaySection::Purchases, _) => 214.0,
+        (MidwaySection::Purchases, _) => match layout.purchases {
+            PurchasesView::Three => PURCHASES_WIDTH,
+            PurchasesView::One => 214.0,
+        },
         (MidwaySection::Recipes, _) => match layout.recipes {
             RecipesView::Top3 | RecipesView::Top6 => 178.0,
             RecipesView::Relevant | RecipesView::All => 356.0,

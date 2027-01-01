@@ -462,20 +462,14 @@ fn recipes_start_with_what_is_started_and_leave_out_what_is_owned() {
     assert_eq!(none[0].share, known[0].1);
     assert!(none[0].step.parts.iter().all(|(_, owned)| !owned));
 
-    // Crystalys is a good part of Khanda, which few winners built.
+    // Crystalys is a good part of Khanda, which almost no winner of Lina built.
     let khanda = 12724;
-    assert!(!common.contains(&khanda));
-    let started = recipes(&["lesser_crit"]);
-    assert_eq!(items(&started), [khanda, common[0], common[1]]);
-    assert_eq!(
-        started[0]
-            .step
-            .parts
+    assert!(
+        known
             .iter()
-            .filter(|(_, owned)| *owned)
-            .count(),
-        1
+            .any(|(item, share)| *item == khanda && *share < 5)
     );
+    assert_eq!(items(&recipes(&["lesser_crit"])), common);
     // Plain boots start every pair, so they say nothing.
     assert_eq!(items(&recipes(&["boots"])), common);
     assert!(!items(&recipes(&["treads_of_ermacor"])).contains(&12326));
@@ -590,4 +584,53 @@ fn idle_overlay_collapses_in_menu_and_expands_on_match_or_event() {
 
     session.set_dota_process_running(false);
     assert!(!session.is_overlay_idle());
+}
+
+#[test]
+fn a_started_recipe_that_almost_nobody_uses_does_not_go_first() {
+    let kunkka = HeroId(23);
+    let mut session = event_session();
+    session.apply_event(local_hero("kunkka"));
+    session.apply_event(DraftEvent::InventoryUpdated {
+        hero_slug: Some("kunkka".into()),
+        item_slugs: [
+            "ogre_axe",
+            "staff_of_wizardry",
+            "lesser_crit",
+            "arcane_boots",
+        ]
+        .map(Into::into)
+        .into(),
+    });
+    let recipes = session.midway_recipes();
+    let shares: Vec<u8> = recipes.iter().map(|recipe| recipe.share).collect();
+    assert_eq!(shares, [6, 24, 18], "started at 5% or more, then by share");
+    let best = truesight_adapters::midway::antiques(kunkka)[0];
+    assert_eq!(recipes[1].step.item.0, best.0);
+}
+
+#[test]
+fn a_purchase_knows_how_many_winners_had_the_item() {
+    let mut session = event_session();
+    session.apply_event(local_hero("kunkka"));
+    assert_eq!(session.midway_item_share(ItemId(108)), Some(53));
+    // Rare items come from the table of the shop.
+    assert_eq!(session.midway_item_share(ItemId(116)), Some(3));
+}
+
+#[test]
+fn a_started_recipe_that_some_winners_use_goes_first_with_its_part_checked() {
+    let (hoodwink, khanda) = (HeroId(123), 12724);
+    let known = truesight_adapters::midway::antiques(hoodwink);
+    assert!(known.iter().take(3).all(|(item, _)| *item != khanda));
+    let mut session = event_session();
+    session.apply_event(local_hero("hoodwink"));
+    session.apply_event(DraftEvent::InventoryUpdated {
+        hero_slug: Some("hoodwink".into()),
+        item_slugs: vec!["lesser_crit".into()],
+    });
+    let first = &session.midway_recipes()[0];
+    assert_eq!(first.step.item.0, khanda);
+    let owned = first.step.parts.iter().filter(|(_, owned)| *owned);
+    assert_eq!(owned.count(), 1);
 }

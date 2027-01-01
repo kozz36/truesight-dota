@@ -2,8 +2,8 @@
 
 use crate::session::MidwaySection::*;
 use crate::session::{
-    Dock, ItemsView, MidwayFrame, MidwayLayout, MidwaySection, RecipesView, UiConfig,
-    load_ui_config_from_dir,
+    Dock, ItemsView, MidwayFrame, MidwayLayout, MidwaySection, PurchasesView, RecipesView,
+    UiConfig, load_ui_config_from_dir,
 };
 
 /// Columns of every panel.
@@ -97,11 +97,16 @@ fn the_arrangement_of_the_overlay_survives_a_restart() {
     layout.toggle(Shop);
     layout.turn(Team);
     layout.turn(Items);
+    layout.turn(Purchases);
     session.set_midway_layout(layout.clone());
     let read = load_ui_config_from_dir(&dir).midway_layout;
     assert_eq!(read, layout);
     assert!(!read.is_shown(Shop) && read.is_turned(Team));
     assert_eq!(read.items, ItemsView::OneRow);
+    assert_eq!(read.purchases, PurchasesView::One);
+    // Arrangements saved before the choice existed show three.
+    let before = MidwayLayout::parse("2;items one;recipes 3;hidden ;turned ;full 0 0 1.00 team");
+    assert_eq!(before.purchases, PurchasesView::Three);
     assert_eq!(UiConfig::default().midway_layout, MidwayLayout::default());
     let _ = std::fs::remove_dir_all(&dir);
 }

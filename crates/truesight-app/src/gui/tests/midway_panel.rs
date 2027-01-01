@@ -352,25 +352,86 @@ pub(super) fn shopping_app(gold: u32) -> TrueSightGuiApp {
 }
 
 #[test]
-fn the_next_purchase_says_what_is_missing_and_can_be_hidden() {
+fn the_next_purchases_are_numbered_with_their_share_and_missing_gold() {
     let ctx = egui::Context::default();
     let mut app = shopping_app(0);
-    let left = app.session.midway_purchases()[0].left;
+    let steps = app.session.midway_purchases();
     let texts = settled(&mut app, &ctx);
     assert!(find(&texts, "NEXT PURCHASE").is_some(), "{texts:?}");
+    let window = Rect::from_min_size(Pos2::ZERO, OPEN_SIZE);
+    let mut last = f32::MIN;
+    for (place, step) in steps.iter().take(3).enumerate() {
+        let id = crate::gui::midway_panel::purchase_id(place);
+        let icon = ctx.read_response(id).expect("an icon per purchase").rect;
+        assert!(icon.top() > last, "one below the other");
+        last = icon.bottom();
+        let left = find(&texts, &step.left.to_string()).expect("missing gold");
+        assert!(window.contains_rect(icon) && window.contains_rect(*left));
+        assert!(left.left() > icon.right());
+        // The joined panel has narrow columns, and the share still fits.
+        let share = app.session.midway_item_share(step.item).unwrap();
+        let shares = texts
+            .iter()
+            .filter(|(text, _)| *text == format!("{share}%"));
+        let mut beside = shares.filter(|(_, rect)| rect.y_range().contains(left.center().y));
+        assert!(beside.any(|(_, rect)| rect.left() > icon.right() && rect.right() <= left.left()));
+        assert!(
+            find(&texts, &(place + 1).to_string()).is_some(),
+            "{texts:?}"
+        );
+    }
+    let fourth = crate::gui::midway_panel::purchase_id(3);
+    assert!(ctx.read_response(fourth).is_none());
+
+    app.session.midway_layout.toggle(MidwaySection::Purchases);
+    assert!(find(&settled(&mut app, &ctx), "NEXT PURCHASE").is_none());
+}
+
+#[test]
+fn a_loose_piece_of_purchases_has_room_for_the_share_of_winners() {
+    let (mut app, ctx) = (shopping_app(0), egui::Context::default());
+    let steps = app.session.midway_purchases();
+    let layout = &mut app.session.midway_layout;
+    layout.take_out(MidwaySection::Purchases, (20.0, 20.0));
+    let input = || egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 400.0))),
+        ..Default::default()
+    };
+    let mut texts = Vec::new();
+    for _ in 0..2 {
+        let mut output = ctx.run_ui(input(), |ui| {
+            app.midway_loose_pieces(ui, Pos2::ZERO, vec2(600.0, 400.0), &app.overlay_textures);
+        });
+        output.textures_delta.clear();
+        texts.clear();
+        for clipped in &output.shapes {
+            collect(&clipped.shape, clipped.clip_rect, &mut texts);
+        }
+    }
+    for step in steps.iter().take(3) {
+        let share = app.session.midway_item_share(step.item).unwrap();
+        let (share, left) = (format!("{share}%"), step.left.to_string());
+        let share = find(&texts, &share).expect("share of winners");
+        assert!(share.right() <= find(&texts, &left).unwrap().left());
+    }
+}
+
+#[test]
+fn a_single_purchase_says_what_is_missing() {
+    let ctx = egui::Context::default();
+    let mut app = shopping_app(0);
+    app.session.midway_layout.turn(MidwaySection::Purchases);
+    let left = app.session.midway_purchases()[0].left;
+    let texts = settled(&mut app, &ctx);
     assert!(find(&texts, &format!("{left} gold to go")).is_some());
     let first = crate::gui::midway_panel::purchase_id(0);
     let icon = ctx.read_response(first).expect("next item").rect;
     assert!(Rect::from_min_size(Pos2::ZERO, OPEN_SIZE).contains_rect(icon));
 
     let mut rich = shopping_app(left);
+    rich.session.midway_layout.turn(MidwaySection::Purchases);
     let texts = settled(&mut rich, &ctx);
     assert!(find(&texts, &format!("{left}: you have the gold")).is_some());
-
-    let mut layout = app.session.midway_layout.clone();
-    layout.toggle(MidwaySection::Purchases);
-    app.session.set_midway_layout(layout);
-    assert!(find(&settled(&mut app, &ctx), "NEXT PURCHASE").is_none());
 }
 
 #[test]

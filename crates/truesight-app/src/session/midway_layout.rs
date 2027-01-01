@@ -152,6 +152,30 @@ impl RecipesView {
     }
 }
 
+/// How many purchases are shown with their parts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PurchasesView {
+    #[default]
+    Three,
+    One,
+}
+
+impl PurchasesView {
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Three => Self::One,
+            Self::One => Self::Three,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Three => "3",
+            Self::One => "1",
+        }
+    }
+}
+
 /// Smallest and largest size of a loose piece, relative to its natural size.
 pub const ZOOM_RANGE: (f32, f32) = (0.7, 1.6);
 
@@ -267,6 +291,7 @@ pub struct MidwayLayout {
     turned: Vec<MidwaySection>,
     pub items: ItemsView,
     pub recipes: RecipesView,
+    pub purchases: PurchasesView,
 }
 
 impl Default for MidwayLayout {
@@ -277,6 +302,7 @@ impl Default for MidwayLayout {
             turned: Vec::new(),
             items: ItemsView::default(),
             recipes: RecipesView::default(),
+            purchases: PurchasesView::default(),
         }
     }
 }
@@ -319,6 +345,8 @@ impl MidwayLayout {
             self.items = self.items.next();
         } else if section == MidwaySection::Recipes {
             self.recipes = self.recipes.next();
+        } else if section == MidwaySection::Purchases {
+            self.purchases = self.purchases.next();
         } else if section.can_turn() {
             flip(&mut self.turned, section);
         }
@@ -468,12 +496,13 @@ impl MidwayLayout {
         self
     }
 
-    /// `2;items two;recipes 3;hidden shop;turned team;full 0 0 1.00 team/shop;thin 120 300 1.25 items`.
+    /// `2;items two;recipes 3;purchases 3;hidden shop;turned team;full 0 0 1.00 team/shop;thin 120 300 1.25 items`.
     pub(super) fn to_config(&self) -> String {
         let mut parts = vec![
             "2".to_owned(),
             format!("items {}", self.items.as_config_str()),
             format!("recipes {}", self.recipes.as_config_str()),
+            format!("purchases {}", self.purchases.as_str()),
             format!("hidden {}", names(self.hidden.iter().copied())),
             format!("turned {}", names(self.turned.iter().copied())),
         ];
@@ -504,6 +533,9 @@ impl MidwayLayout {
                     let mut views = RecipesView::ALL.into_iter();
                     let view = views.find(|view| view.as_config_str() == value.trim());
                     layout.recipes = view.unwrap_or_default();
+                }
+                "purchases" if value.trim() == PurchasesView::One.as_str() => {
+                    layout.purchases = PurchasesView::One;
                 }
                 "hidden" => layout.hidden = parse_names(value).collect(),
                 "turned" => {

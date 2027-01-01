@@ -313,17 +313,34 @@ impl TrueSightGuiApp {
             if tagged(&bar, &eye, "eye", section) {
                 *clicked = Some(Click::Eye(section));
             }
-            if matches!(section, MidwaySection::Items | MidwaySection::Recipes)
+            // These say how many are shown instead of having an icon.
+            let count = match section {
+                MidwaySection::Recipes => Some((
+                    t::MIDWAY_RECIPES_MODE_HOVER,
+                    recipes_view_name(layout.recipes, lang),
+                )),
+                MidwaySection::Purchases => {
+                    Some((t::MIDWAY_BUY_MODE_HOVER, layout.purchases.as_str()))
+                }
+                _ => None,
+            };
+            if matches!(section, MidwaySection::Items)
+                || count.is_some()
                 || (section.can_turn() && panel > 0)
             {
-                let hover = if section == MidwaySection::Recipes {
-                    let now = recipes_view_name(layout.recipes, lang);
-                    t::MIDWAY_RECIPES_MODE_HOVER.fill(lang, &[&now])
-                } else {
-                    t::EDIT_TURN.get(lang).to_owned()
+                let (hover, count) = match count {
+                    Some((phrase, count)) => (phrase.fill(lang, &[&count]), count),
+                    None => (t::EDIT_TURN.get(lang).to_owned(), ""),
                 };
-                let turn =
-                    overlay_icon_button(&mut bar, size, P_CYAN, false, &hover, paint_turn_icon);
+                let paint = |painter: &egui::Painter, rect: Rect, color| {
+                    if count.is_empty() {
+                        return paint_turn_icon(painter, rect, color);
+                    }
+                    let size = if count.len() > 1 { 7.0 } else { 11.0 };
+                    let font = egui::FontId::proportional(size);
+                    painter.text(rect.center(), Align2::CENTER_CENTER, count, font, color);
+                };
+                let turn = overlay_icon_button(&mut bar, size, P_CYAN, false, &hover, paint);
                 if tagged(&bar, &turn, "turn", section) {
                     *clicked = Some(Click::Turn(section));
                 }

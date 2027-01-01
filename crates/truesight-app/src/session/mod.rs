@@ -45,8 +45,8 @@ pub use midway::{MidwayState, ShopOffer};
 pub use midway_buy::AntiqueRecipe;
 #[allow(unused_imports)]
 pub use midway_layout::{
-    Dock, ItemsView, MidwayFrame, MidwayLayout, MidwayPanel, MidwaySection, Place, RecipesView,
-    ZOOM_RANGE,
+    Dock, ItemsView, MidwayFrame, MidwayLayout, MidwayPanel, MidwaySection, Place, PurchasesView,
+    RecipesView, ZOOM_RANGE,
 };
 #[allow(unused_imports)]
 pub use overlay::{

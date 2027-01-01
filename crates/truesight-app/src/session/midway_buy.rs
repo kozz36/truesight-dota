@@ -17,6 +17,8 @@ const MAX_STEPS: usize = 4;
 
 /// Antiques shown at once with their parts.
 const MAX_RECIPES: usize = 3;
+/// A started antique goes first only if this share of winners (0-100) ended with it.
+const MIN_STARTED_SHARE: u8 = 5;
 
 /// An antique of the hero and what it is built from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -157,8 +159,8 @@ impl AppSession {
         steps
     }
 
-    /// Antiques of the hero on screen with their parts: the ones the user started, closest first,
-    /// then what most winners ended with. The ones already owned are left out.
+    /// Antiques of the hero on screen with their parts: the ones the user started that some winners
+    /// use, closest first, then what most winners ended with. The ones already owned are left out.
     pub fn midway_recipes(&self) -> Vec<AntiqueRecipe> {
         let Some(hero) = self.midway.as_ref().and_then(|midway| midway.focused()) else {
             return Vec::new();
@@ -181,7 +183,8 @@ impl AppSession {
             let whole = self
                 .event_recipe(item)
                 .map_or(1, |recipe| recipe.cost.max(1));
-            match self.is_started(item, &telling, 5) {
+            let leads = recipe.share >= MIN_STARTED_SHARE && self.is_started(item, &telling, 5);
+            match leads {
                 true => recipe.step.left * 100 / whole,
                 false => u32::MAX,
             }
@@ -206,6 +209,16 @@ impl AppSession {
             RecipesView::All => {}
         }
         found
+    }
+
+    /// Share of winners (0-100) with the hero on screen that had `item`.
+    pub fn midway_item_share(&self, item: ItemId) -> Option<u8> {
+        let hero = self.midway.as_ref()?.focused()?;
+        let build = data::build(hero)?;
+        let listed = build.items.iter().find(|(id, _)| *id == item.0);
+        listed
+            .map(|(_, share)| *share)
+            .or_else(|| data::shop_share(hero, item))
     }
 
     /// Gold the user can spend now, if the game reports it.

@@ -2,18 +2,20 @@
 //! winning players of the chosen hero buy and level.
 
 use super::TrueSightGuiApp;
-use super::i18n as t;
+use super::i18n::{self as t, Phrase};
 use super::skin::pal;
 use super::surfaces::{OVERLAY_DIRE_TEXT, overlay_scrim_label, overlay_text_scrim, translucent};
 use super::theme::*;
-use crate::session::{ItemsView, MidwaySection, MidwayState, RecipesView, UiLanguage};
+use crate::session::{
+    ItemsView, MidwaySection, MidwayState, PurchasesView, RecipesView, UiLanguage,
+};
 use eframe::egui::{
-    self, Align, Color32, Id, Layout, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind,
-    TextureHandle, Ui, pos2, vec2,
+    self, Align, Align2, Color32, Id, Layout, Rect, RichText, ScrollArea, Sense, Stroke,
+    StrokeKind, TextureHandle, Ui, pos2, vec2,
 };
 use truesight_adapters::midway::{self as data, MidwayBuild};
 use truesight_core::domain::{HeroId, ItemId};
-use truesight_core::midway::MIDWAY_TEAM_SIZE;
+use truesight_core::midway::{MIDWAY_TEAM_SIZE, PurchaseStep};
 use truesight_core::ports::ItemMetaRepository;
 
 /// What the user clicked in the panel.
@@ -428,6 +430,9 @@ impl TrueSightGuiApp {
         let Some((next, later)) = steps.split_first() else {
             return;
         };
+        if self.session.midway_layout.purchases == PurchasesView::Three {
+            return self.midway_purchase_rows(ui, &steps, view);
+        }
         let lang = self.session.ui_language;
         let ready = (self.session.midway_gold()).is_some_and(|gold| gold >= next.left);
         let (name, texture) = self.midway_item(next.item, textures);
@@ -444,13 +449,6 @@ impl TrueSightGuiApp {
         });
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0 * k;
-            overlay_scrim_label(
-                ui,
-                t::MIDWAY_BUY_NEXT_TAG.get(lang),
-                8.5 * k,
-                true,
-                pal().accent,
-            );
             let size = vec2(38.0, 28.0) * k;
             let icon = paint_item_icon_named(ui, texture, Some(name), size, pal().accent, false);
             mark_next(ui, icon.rect);
@@ -480,6 +478,104 @@ impl TrueSightGuiApp {
                 }
             });
         }
+    }
+
+    /// The first three purchases, numbered, with their parts, share of winners and missing gold.
+    fn midway_purchase_rows(&self, ui: &mut Ui, steps: &[PurchaseStep], view: View<'_>) {
+        // Rows shrink to fit a narrow column. The shares go first when that would be unreadable.
+        let widest = steps.iter().take(3).map(|step| step.parts.len()).max();
+        let parts = widest.unwrap_or(0) as f32;
+        let full = PURCHASES_WIDTH - 5.0 + 28.0 * (parts - 4.0);
+        let shares = ui.available_width() >= full * 0.8 * view.k;
+        let needed = if shares { full } else { full - 26.0 };
+        let k = view.k.min(ui.available_width() / needed);
+        let view = View { k, ..view };
+        let lang = self.session.ui_language;
+        ui.horizontal(|ui| {
+            let title = t::MIDWAY_BUY.get(lang);
+            overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 3.0 * k;
+                let head = |text: Phrase, color| {
+                    let text = RichText::new(text.get(lang)).size(8.0 * k).color(color);
+                    egui::Label::new(text).extend()
+                };
+                ui.add_space(2.0);
+                ui.add_sized(GOLD_COLUMN * k, head(t::MIDWAY_BUY_HEAD_LEFT, P_GOLD));
+                if shares {
+                    ui.add(head(t::MIDWAY_BUY_HEAD_SHARE, pal().muted));
+                }
+            });
+        });
+        for (place, step) in steps.iter().take(3).enumerate() {
+            let fill = if place == 0 {
+                pal().accent.gamma_multiply(0.16)
+            } else {
+                Color32::TRANSPARENT
+            };
+            egui::Frame::new()
+                .fill(fill)
+                .corner_radius(3.0)
+                .inner_margin(egui::Margin::symmetric(2, 1))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| self.midway_purchase_row(ui, place, step, shares, view));
+                });
+        }
+    }
+
+    fn midway_purchase_row(
+        &self,
+        ui: &mut Ui,
+        place: usize,
+        step: &PurchaseStep,
+        shares: bool,
+        view: View<'_>,
+    ) {
+        let (lang, k, first) = (self.session.ui_language, view.k, place == 0);
+        ui.spacing_mut().item_spacing.x = 2.5 * k;
+        ui.set_min_height(if first { 27.0 } else { 23.0 } * k);
+        let (dot, _) = ui.allocate_exact_size(vec2(13.0, 13.0) * k, Sense::hover());
+        let (disc, ink) = if first {
+            (pal().accent, Color32::BLACK)
+        } else {
+            (pal().line, pal().text)
+        };
+        let font = egui::FontId::proportional(9.0 * k);
+        ui.painter().circle_filled(dot.center(), 6.5 * k, disc);
+        ui.painter()
+            .text(dot.center(), Align2::CENTER_CENTER, place + 1, font, ink);
+        let (name, texture) = self.midway_item(step.item, view.textures);
+        let (size, line) = if first {
+            (vec2(36.0, 26.0) * k, pal().accent)
+        } else {
+            (vec2(30.0, 22.0) * k, pal().line)
+        };
+        let icon = paint_item_icon_named(ui, texture, Some(name), size, line, false);
+        let ready = (self.session.midway_gold()).is_some_and(|gold| gold >= step.left);
+        let left = if ready {
+            t::MIDWAY_BUY_READY.fill(lang, &[&step.left])
+        } else {
+            t::MIDWAY_BUY_LEFT.fill(lang, &[&step.left])
+        };
+        ui.interact(icon.rect, purchase_id(place), Sense::hover())
+            .on_hover_text(format!("{name}: {left}"));
+        for (index, part) in step.parts.iter().enumerate() {
+            let sign = if index == 0 { "=" } else { "+" };
+            ui.label(RichText::new(sign).size(9.0 * k).color(pal().muted));
+            self.midway_part(ui, *part, view);
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let color = if ready { P_GEM } else { P_GOLD };
+            let text = RichText::new(step.left.to_string()).size(9.5 * k);
+            let label = egui::Label::new(text.strong().color(color)).extend();
+            ui.add_sized(GOLD_COLUMN * k, label);
+            if let Some(share) = self.session.midway_item_share(step.item)
+                && shares
+            {
+                let text = RichText::new(format!("{share}%")).size(9.0 * k);
+                ui.add(egui::Label::new(text.color(pal().text)).extend());
+            }
+        });
     }
 
     /// A part of an item, checked when the user carries it.
@@ -627,12 +723,17 @@ fn paint_check(ui: &Ui, icon: Rect) {
     ui.painter().line(points.to_vec(), stroke);
 }
 
+/// Natural width of the numbered purchases with all their columns.
+pub(super) const PURCHASES_WIDTH: f32 = 250.0;
+const GOLD_COLUMN: egui::Vec2 = vec2(28.0, 13.0);
+const P_GOLD: Color32 = Color32::from_rgb(0xff, 0xcf, 0x5a);
+
 /// Name of the number of secret recipes shown, for the editor.
 pub(super) fn recipes_view_name(view: RecipesView, lang: UiLanguage) -> &'static str {
     match view {
         RecipesView::Top3 => "3",
         RecipesView::Top6 => "6",
-        RecipesView::Relevant => ">=10%",
+        RecipesView::Relevant => "10%",
         RecipesView::All => t::MIDWAY_RECIPES_ALL.get(lang),
     }
 }

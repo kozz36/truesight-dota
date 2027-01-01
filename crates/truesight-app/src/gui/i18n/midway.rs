@@ -106,7 +106,15 @@ pub(in crate::gui) const MIDWAY_PART_MISSING: Phrase = p(
     "{}: ещё нет",
     "{}: ainda falta",
 );
-pub(in crate::gui) const MIDWAY_BUY_NEXT_TAG: Phrase = p("NEXT", "NEXT", "ДАЛЕЕ", "NEXT");
+/// Column heads of the next purchases: winners that had the item, and gold still missing.
+pub(in crate::gui) const MIDWAY_BUY_HEAD_SHARE: Phrase = p("used", "usan", "берут", "usam");
+pub(in crate::gui) const MIDWAY_BUY_HEAD_LEFT: Phrase = p("left", "falta", "ещё", "falta");
+pub(in crate::gui) const MIDWAY_BUY_MODE_HOVER: Phrase = p(
+    "How many purchases are shown with their parts: {}",
+    "Cuántas compras se muestran con sus partes: {}",
+    "Сколько покупок показано с частями: {}",
+    "Quantas compras são mostradas com suas partes: {}",
+);
 pub(in crate::gui) const MIDWAY_SKILL_LEVEL: Phrase =
     p("Level {}", "Nivel {}", "Уровень {}", "Nível {}");
 pub(in crate::gui) const MIDWAY_SHOP: Phrase =
