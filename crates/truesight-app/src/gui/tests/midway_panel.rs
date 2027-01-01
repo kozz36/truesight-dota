@@ -216,7 +216,7 @@ fn settings_offer_the_event_view() {
     };
     paint(&mut app);
     let texts = paint(&mut app);
-    assert!(find(&texts, "Midway of Madness event view").is_some());
+    assert!(find(&texts, "Open the Midway of Madness view now").is_some());
 }
 
 pub(super) const FULL_TEAM: [HeroId; 4] = [LEGION, MARCI, HeroId(155), HeroId(2)];
@@ -318,15 +318,17 @@ fn antiques_show_how_they_are_built_and_can_be_hidden() {
     assert_eq!(recipes.len(), 3);
     app.session.midway_layout.toggle(MidwaySection::NextHeroes);
     let texts = settled(&mut app, &ctx);
-    assert!(find(&texts, "HOW TO BUILD ANTIQUES").is_some(), "{texts:?}");
+    assert!(find(&texts, "SECRET ITEMS").is_some(), "{texts:?}");
     for (place, recipe) in recipes.iter().enumerate() {
         assert!(find(&texts, &format!("{}%", recipe.share)).is_some());
         let id = crate::gui::midway_panel::recipe_id(place);
         assert!(ctx.read_response(id).is_some(), "an icon per antique");
     }
+    // How many are shown is chosen in the editor, so nothing here looks like a button.
+    assert!(find(&texts, "3").is_none(), "{texts:?}");
     app.session.midway_layout.toggle(MidwaySection::Recipes);
     let texts = settled(&mut app, &ctx);
-    assert!(find(&texts, "HOW TO BUILD ANTIQUES").is_none());
+    assert!(find(&texts, "SECRET ITEMS").is_none());
 }
 
 /// Largo as the user's hero with `gold` and a Wind Lace.

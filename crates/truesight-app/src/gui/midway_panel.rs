@@ -21,8 +21,6 @@ pub(super) enum MidwayAction {
     Add(HeroId),
     Focus(HeroId),
     Remove(HeroId),
-    /// How many secret antique recipes are shown at once.
-    CycleRecipesView,
 }
 
 /// What the sections are drawn with.
@@ -146,9 +144,11 @@ impl TrueSightGuiApp {
         let lang = self.session.ui_language;
         let mut on = self.session.midway.is_some();
         let label = RichText::new(t::MIDWAY_VIEW.get(lang)).size(10.5);
+        let (why, what) = (t::MIDWAY_VIEW_WHY.get(lang), t::MIDWAY_VIEW_HOVER.get(lang));
+        let hover = format!("{why}\n\n{what}");
         if ui
             .checkbox(&mut on, label.color(pal().text))
-            .on_hover_text(t::MIDWAY_VIEW_HOVER.get(lang))
+            .on_hover_text(hover)
             .changed()
         {
             self.session.set_midway_view(on);
@@ -192,7 +192,7 @@ impl TrueSightGuiApp {
             (MidwaySection::NextHeroes, _) => self.midway_next_heroes(ui, view, action),
             (MidwaySection::Shop, _) => self.midway_shop(ui, view, turned),
             (MidwaySection::Purchases, _) => self.midway_purchases(ui, view),
-            (MidwaySection::Recipes, _) => self.midway_recipes(ui, view, action),
+            (MidwaySection::Recipes, _) => self.midway_recipes(ui, view),
             (MidwaySection::Items, Some((hero, build))) => {
                 if !compact {
                     let name = self.hero_name(hero);
@@ -217,11 +217,6 @@ impl TrueSightGuiApp {
     }
 
     pub(super) fn apply_midway_action(&mut self, action: MidwayAction) {
-        if matches!(action, MidwayAction::CycleRecipesView) {
-            self.session.midway_layout.turn(MidwaySection::Recipes);
-            self.session.save_midway_layout();
-            return;
-        }
         let Some(midway) = &mut self.session.midway else {
             return;
         };
@@ -229,7 +224,6 @@ impl TrueSightGuiApp {
             MidwayAction::Add(hero) => midway.add(hero),
             MidwayAction::Focus(hero) => midway.focus(hero),
             MidwayAction::Remove(hero) => midway.remove(hero),
-            MidwayAction::CycleRecipesView => unreachable!(),
         }
     }
 
@@ -504,33 +498,14 @@ impl TrueSightGuiApp {
     }
 
     /// How to build the antiques of the hero, one per row, with how many winners ended with each.
-    fn midway_recipes(&self, ui: &mut Ui, view: View<'_>, action: &mut Option<MidwayAction>) {
+    fn midway_recipes(&self, ui: &mut Ui, view: View<'_>) {
         let (lang, k) = (self.session.ui_language, view.k);
         let recipes = self.session.midway_recipes();
         if recipes.is_empty() {
             return;
         }
-        let mode_label = match self.session.midway_layout.recipes {
-            RecipesView::Top3 => "3",
-            RecipesView::Top6 => "6",
-            RecipesView::Relevant => ">=10%",
-            RecipesView::All => t::MIDWAY_RECIPES_ALL.get(lang),
-        };
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0 * k;
-            let title = t::MIDWAY_RECIPES.get(lang);
-            overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
-            let pill =
-                egui::Button::new(RichText::new(mode_label).size(8.0 * k).color(pal().accent))
-                    .min_size(egui::Vec2::ZERO);
-            if ui
-                .add(pill)
-                .on_hover_text(t::MIDWAY_RECIPES_MODE_HOVER.get(lang))
-                .clicked()
-            {
-                *action = Some(MidwayAction::CycleRecipesView);
-            }
-        });
+        let title = t::MIDWAY_RECIPES.get(lang);
+        overlay_scrim_label(ui, title, 9.0 * k, true, pal().text);
         let draw_row = |ui: &mut Ui, place: usize, recipe: &crate::session::AntiqueRecipe| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0 * k;
@@ -650,4 +625,14 @@ fn paint_check(ui: &Ui, icon: Rect) {
     let (c, stroke) = (badge.center(), Stroke::new(1.6_f32, P_GEM));
     let points = [vec2(-3.2, 0.2), vec2(-0.8, 2.6), vec2(3.4, -2.6)].map(|at| c + at);
     ui.painter().line(points.to_vec(), stroke);
+}
+
+/// Name of the number of secret recipes shown, for the editor.
+pub(super) fn recipes_view_name(view: RecipesView, lang: UiLanguage) -> &'static str {
+    match view {
+        RecipesView::Top3 => "3",
+        RecipesView::Top6 => "6",
+        RecipesView::Relevant => ">=10%",
+        RecipesView::All => t::MIDWAY_RECIPES_ALL.get(lang),
+    }
 }

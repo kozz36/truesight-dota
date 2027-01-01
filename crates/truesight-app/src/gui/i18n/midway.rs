@@ -3,16 +3,22 @@
 use super::phrases::{Phrase, p};
 
 pub(in crate::gui) const MIDWAY_VIEW: Phrase = p(
-    "Midway of Madness event view",
-    "Vista del evento Midway of Madness",
-    "Режим события Midway of Madness",
-    "Modo do evento Midway of Madness",
+    "Open the Midway of Madness view now",
+    "Abrir ahora la vista de Midway of Madness",
+    "Открыть вид Midway of Madness сейчас",
+    "Abrir agora a visão de Midway of Madness",
 );
 pub(in crate::gui) const MIDWAY_VIEW_HOVER: Phrase = p(
     "The overlay shows four-player lineups, items and skills for the event instead of the 5v5 draft. Your team is read from the screen.",
     "El overlay muestra equipos de cuatro, objetos y habilidades del evento en lugar del draft 5v5. Tu equipo se lee de la pantalla.",
     "Оверлей показывает составы из четырёх героев, предметы и умения события вместо драфта 5 на 5. Команда читается с экрана.",
     "O overlay mostra equipes de quatro, itens e habilidades do evento em vez do draft 5v5. Sua equipe é lida da tela.",
+);
+pub(in crate::gui) const MIDWAY_VIEW_WHY: Phrase = p(
+    "It opens by itself when you enter the event. Use this to arrange the overlay before playing, or if Dota 2 is not connected.",
+    "Se abre sola al entrar en el evento. Úsalo para preparar el overlay antes de jugar o si Dota 2 no está conectado.",
+    "Открывается сам при входе в событие. Нужен, чтобы настроить оверлей заранее или если Dota 2 не подключена.",
+    "Abre sozinha ao entrar no evento. Use para preparar o overlay antes de jogar ou se o Dota 2 não estiver conectado.",
 );
 pub(in crate::gui) const MIDWAY_RATE_HOVER: Phrase = p(
     "Estimated win rate of this team; the event average is {}%. All difficulties together.",
@@ -152,16 +158,16 @@ pub(in crate::gui) const SECTION_ITEMS: Phrase = p("Items", "Objetos", "Пред
 pub(in crate::gui) const SECTION_SKILLS: Phrase =
     p("Skills", "Habilidades", "Умения", "Habilidades");
 pub(in crate::gui) const SECTION_RECIPES: Phrase = p(
-    "Hero antiques",
-    "Objetos secretos del héroe",
-    "Секретные предметы героя",
-    "Itens secretos do herói",
+    "Secret items",
+    "Objetos secretos",
+    "Секретные предметы",
+    "Itens secretos",
 );
 pub(in crate::gui) const MIDWAY_RECIPES: Phrase = p(
-    "HOW TO BUILD ANTIQUES",
-    "CÓMO SE ARMAN LOS SECRETOS",
-    "СБОРКА СЕКРЕТНЫХ",
-    "COMO MONTAR OS SECRETOS",
+    "SECRET ITEMS",
+    "OBJETOS SECRETOS",
+    "СЕКРЕТНЫЕ ПРЕДМЕТЫ",
+    "ITENS SECRETOS",
 );
 pub(in crate::gui) const MIDWAY_RECIPE_HOVER: Phrase = p(
     "{}: {}% of the winners ended with it. Missing gold: {}",
@@ -171,10 +177,10 @@ pub(in crate::gui) const MIDWAY_RECIPE_HOVER: Phrase = p(
 );
 pub(in crate::gui) const MIDWAY_RECIPES_ALL: Phrase = p("All", "Todos", "Все", "Todos");
 pub(in crate::gui) const MIDWAY_RECIPES_MODE_HOVER: Phrase = p(
-    "Switch how many secret recipes are shown (3 / 6 / >=10% / All)",
-    "Cambiar cuántas recetas secretas mostrar (3 / 6 / >=10% / Todos)",
-    "Переключить число рецептов (3 / 6 / >=10% / Все)",
-    "Alternar quantas receitas secretas mostrar (3 / 6 / >=10% / Todos)",
+    "How many recipes are shown: {}",
+    "Cuántas recetas se muestran: {}",
+    "Сколько рецептов показано: {}",
+    "Quantas receitas são mostradas: {}",
 );
 pub(in crate::gui) const EDIT_EMPTY: Phrase = p(
     "Nothing to show right now",

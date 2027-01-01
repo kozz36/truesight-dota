@@ -3,7 +3,7 @@
 
 use super::TrueSightGuiApp;
 use super::i18n as t;
-use super::midway_panel::View;
+use super::midway_panel::{View, recipes_view_name};
 use super::midway_pieces::{PanelArea, TAB_HEIGHT, section_title};
 use super::midway_shape::{clear_of, dock_at, free_place, snapped};
 use super::overlay_icons::{paint_eye_icon, paint_frame_icon, paint_piece_icon, paint_turn_icon};
@@ -316,9 +316,14 @@ impl TrueSightGuiApp {
             if matches!(section, MidwaySection::Items | MidwaySection::Recipes)
                 || (section.can_turn() && panel > 0)
             {
-                let hover = t::EDIT_TURN.get(lang);
+                let hover = if section == MidwaySection::Recipes {
+                    let now = recipes_view_name(layout.recipes, lang);
+                    t::MIDWAY_RECIPES_MODE_HOVER.fill(lang, &[&now])
+                } else {
+                    t::EDIT_TURN.get(lang).to_owned()
+                };
                 let turn =
-                    overlay_icon_button(&mut bar, size, P_CYAN, false, hover, paint_turn_icon);
+                    overlay_icon_button(&mut bar, size, P_CYAN, false, &hover, paint_turn_icon);
                 if tagged(&bar, &turn, "turn", section) {
                     *clicked = Some(Click::Turn(section));
                 }
